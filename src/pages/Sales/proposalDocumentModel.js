@@ -118,6 +118,9 @@ export function blocksToDoc(blocks = []) {
       content.push({ type: 'heading', attrs: { ref, role: null, level, ...blockAttrs(block) }, content: inline(block.text, block.runs) });
     } else if (block.type === 'paragraph') {
       content.push(paragraph(block.text, block.runs, { ref, ...blockAttrs(block) }));
+    } else if (block.type === 'figure') {
+      // A tender figure (DEC-TP-001): its caption is editable; the image itself comes from the tender.
+      content.push(paragraph(block.text || block.caption || '', null, { ref, role: 'figure', textAlign: 'center' }));
     } else if (block.type === 'bullets') {
       intro();
       const values = block.items?.length ? block.items : [''];
@@ -241,6 +244,11 @@ export function docToBlocks(doc) {
     } else if (node.type === 'paragraph') {
       const fields = textFields(node);
       const next = nodes[index + 1];
+      if (node.attrs?.role === 'figure' && ref !== null) {
+        // Deleting the caption text removes the figure; otherwise it stays with its new caption.
+        if (fields.text) blocks.push({ type: 'figure', ref, text: fields.text });
+        continue;
+      }
       // An introduction stays with its list or table while both still come from the same block.
       if (node.attrs?.role === 'intro' && ref !== null && next && refOf(next) === ref && (LIST_TYPES.includes(next.type) || next.type === 'table')) {
         if (next.type === 'table') {

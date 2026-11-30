@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { ArrowDown, ArrowUp, Link2, Plus, Save, Trash2, Undo2 } from 'lucide-react';
 import { NEW_BLOCK_TYPES, editProblem, isDirty, moveRow, newRow, toEditable, toPayload } from './proposalSectionEdit';
 
-const TYPE_LABEL = { part: 'Chapter', heading: 'Sub-heading', paragraph: 'Paragraph', bullets: 'Bullet list', table: 'Table' };
+const TYPE_LABEL = { part: 'Chapter', heading: 'Sub-heading', paragraph: 'Paragraph', bullets: 'Bullet list', table: 'Table', figure: 'Tender figure' };
 
 function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
   const label = `${TYPE_LABEL[row.type]} ${index + 1}`;
@@ -25,6 +25,14 @@ function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
       </div>
       {row.type === 'heading' && (
         <input aria-label={`${label} text`} value={row.text} maxLength={200} disabled={disabled} onChange={(event) => set({ text: event.target.value })} />
+      )}
+      {row.type === 'figure' && (
+        <>
+          <input aria-label={`${label} caption`} value={row.text} maxLength={300} disabled={disabled} onChange={(event) => set({ text: event.target.value })} />
+          <span className="spe-muted">
+            {`Image from ${row.original?.source || 'the tender'}${row.original?.page ? `, page ${row.original.page}` : ''} (used as issued)`}
+          </span>
+        </>
       )}
       {row.type === 'paragraph' && (
         <textarea aria-label={`${label} text`} rows={Math.min(12, Math.max(3, Math.ceil(row.text.length / 90)))} value={row.text} maxLength={4000} disabled={disabled} onChange={(event) => set({ text: event.target.value })} />

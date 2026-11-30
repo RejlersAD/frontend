@@ -41,7 +41,6 @@ test('reference layout uses real PDF, selected text anchors and the existing app
 
 test('proposal register opens the PDF review and returns to the selected proposal', async ({ page }) => {
   const state = await prepareProposalReview(page, { entry: '/sales/proposals' });
-  await page.getByLabel('Selected proposal', { exact: true }).getByRole('tab', { name: 'Documents', exact: true }).click();
   await page.getByRole('link', { name: 'Preview & comment', exact: true }).first().click();
   await ready(page);
   await expect(page.getByRole('heading', { name: 'FEED Engineering Services', exact: true })).toBeVisible();
@@ -49,7 +48,6 @@ test('proposal register opens the PDF review and returns to the selected proposa
   const record = page.getByLabel('Selected proposal', { exact: true });
   await expect(record).toBeVisible();
   await expect(record).toContainText('FEED Engineering Services');
-  await record.getByRole('tab', { name: 'Documents', exact: true }).click();
   await expect(record.getByRole('link', { name: 'Preview & comment', exact: true }).first()).toHaveAttribute('href', '/sales/proposals/proposal-one/preview');
   expect(state.pageErrors).toEqual([]);
 });
@@ -324,6 +322,88 @@ test('standard proposals can be edited in the canvas and the PDF is rebuilt as t
   expect(edit.body).toMatchObject({ expected_version: 3, reason: 'Client asked for months' });
   expect(edit.body.blocks.map(block => [block.type, block.ref])).toEqual([['part', 0], ['paragraph', 1], ['table', 2]]);
   expect(edit.body.blocks[2].rows).toEqual([['FEED', '6 months']]);
+  const axe = await new AxeBuilder({ page }).include('.spr-review').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(axe.violations).toEqual([]);
+  expect(state.pageErrors).toEqual([]);
+});
+
+test('sections are approved and rewritten from the review canvas, following the PDF page', async ({ page }) => {
+  test.setTimeout(90000);   // the rewrite is followed through job polling
+  await page.setViewportSize({ width: 1586, height: 992 });
+  const state = await prepareProposalReview(page, { technicalWorkspace: technicalWorkspace() });
+  await ready(page);
+  await page.getByRole('tab', { name: 'Section review', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Section review' });
+  await expect(panel.getByLabel('Section', { exact: true })).toHaveValue('cover');
+  await panel.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(panel.getByLabel('Section', { exact: true })).toHaveValue('schedule');
+  await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('2');
+  await expect(panel.getByRole('button', { name: 'Approve section' })).toBeDisabled();
+  await panel.getByLabel('Review note', { exact: false }).fill('Checked against the tender schedule');
+  await panel.getByRole('button', { name: 'Approve section' }).click();
+  await expect(panel.getByText('2.4 WORK SCHEDULE approved.')).toBeVisible();
+  const approval = state.mutations.find(item => item.action === 'section-review');
+  expect(approval.body).toMatchObject({ expected_version: 3, section_key: 'schedule', approved: true,
+    reason: 'Checked against the tender schedule' });
+  await panel.getByLabel('Review note', { exact: false }).fill('Use months instead of weeks');
+  await panel.getByRole('button', { name: 'Rewrite section' }).click();
+  await expect(panel.getByText('Rewritten as proposal version 4.', { exact: false })).toBeVisible({ timeout: 20000 });
+  const rewrite = state.mutations.find(item => item.action === 'regenerate');
+  expect(rewrite.path).toContain('/workspace/sections/schedule/regenerate/');
+  expect(rewrite.body).toMatchObject({ expected_version: 3, reason: 'Use months instead of weeks' });
+  const axe = await new AxeBuilder({ page }).include('.spr-review').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(axe.violations).toEqual([]);
+  expect(state.pageErrors).toEqual([]);
+});
+
+test('"Continue review" opens the preview on the Section review tab at the next section to approve', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.setViewportSize({ width: 1586, height: 992 });
+  const workspace = technicalWorkspace();
+  workspace.current.content.sections[0].approved = true;   // the cover is done: the schedule is next
+  const state = await prepareProposalReview(page, { technicalWorkspace: workspace,
+    entry: '/sales/proposals/proposal-one/preview?panel=sections&focus=next-unapproved' });
+  const panel = page.getByRole('complementary', { name: 'Section review' });
+  await expect(panel).toBeVisible({ timeout: 70000 });
+  await expect(page.getByRole('tab', { name: 'Section review', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByLabel('Section', { exact: true })).toHaveValue('schedule', { timeout: 20000 });
+  await expect(page.getByLabel('Page number', { exact: true })).toHaveValue('2');
+  // After the jump the panel follows the reader again.
+  await page.getByLabel('Page number', { exact: true }).fill('1');
+  await page.getByLabel('Page number', { exact: true }).press('Enter');
+  await expect(panel.getByLabel('Section', { exact: true })).toHaveValue('cover');
+  expect(state.pageErrors).toEqual([]);
+});
+
+test('New version lists missing content with suggestions, rewrites a section with it and regenerates', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1586, height: 992 });
+  const workspace = technicalWorkspace();
+  Object.assign(workspace.current.content, {
+    requirement_matrix: [{ id: 'TR-1', requirement_text: 'The Contractor shall submit a HAZOP report.', source_file: 'TOR.pdf' }],
+    compliance_matrix: [{ requirement_id: 'TR-1', compliance_status: 'To be confirmed', authority: 'Tender Bulletin 2' }],
+    build_findings: [{ severity: 'WARN', code: 'OPEN_POINT', message: 'Work schedule: site access dates are not stated', section: 'schedule' }],
+  });
+  const state = await prepareProposalReview(page, { technicalWorkspace: workspace, technicalPlan: { plan: [], facts: {},
+    findings: [{ severity: 'ERROR', code: 'EVIDENCE_REQUIRED', message: 'Previous Experience: company evidence required' }] } });
+  await ready(page);
+  await page.getByRole('tab', { name: 'New version', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'New proposal version' });
+  const requirements = panel.getByRole('region', { name: 'Tender requirements not addressed' });
+  await expect(requirements).toContainText('The Contractor shall submit a HAZOP report.');
+  await expect(requirements).toContainText('Tender Bulletin 2');
+  await expect(panel.getByRole('region', { name: 'Information the writer could not find' })).toContainText('site access dates');
+  await expect(panel.getByRole('region', { name: 'Before the next version' })).toContainText('company evidence required');
+  await expect(panel.getByText('Enclose the company evidence', { exact: false })).toBeVisible();
+  await requirements.getByRole('button', { name: 'Rewrite with this' }).click();
+  await expect(panel.getByText('Proposal version 4 is ready.', { exact: false })).toBeVisible({ timeout: 20000 });
+  const rewrite = state.mutations.find(item => item.action === 'regenerate');
+  expect(rewrite.path).toContain('/workspace/sections/schedule/regenerate/');
+  expect(rewrite.body).toMatchObject({ expected_version: 3,
+    reason: 'Address this tender requirement: The Contractor shall submit a HAZOP report.' });
+  await panel.getByRole('button', { name: 'Generate new version' }).click();
+  await expect(panel.getByText('Proposal version 5 is ready.', { exact: false })).toBeVisible({ timeout: 20000 });
+  expect(state.mutations.some(item => item.action === 'generate')).toBe(true);
   const axe = await new AxeBuilder({ page }).include('.spr-review').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(axe.violations).toEqual([]);
   expect(state.pageErrors).toEqual([]);

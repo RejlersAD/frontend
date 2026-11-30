@@ -308,6 +308,7 @@ class SalesService {
     folderKey,
     cursor = null,
     storage = "sharepoint",
+    subfolder = null,
   ) {
     const response = await apiClient.get(
       `${BASE_URL}/deals/${encodeURIComponent(dealId)}/workspace/folders/${encodeURIComponent(folderKey)}/files/`,
@@ -316,9 +317,29 @@ class SalesService {
         params: {
           ...(cursor ? { cursor } : {}),
           ...(storage === "radai" ? { storage } : {}),
+          ...(subfolder ? { subfolder } : {}),
         },
 
       },
+    );
+    return response.data;
+  }
+
+  async createOpportunityWorkspaceSubfolder(
+    dealId,
+    folderKey,
+    name,
+    parent = null,
+    storage = "sharepoint",
+  ) {
+    const response = await apiClient.post(
+      `${BASE_URL}/deals/${encodeURIComponent(dealId)}/workspace/folders/${encodeURIComponent(folderKey)}/subfolders/`,
+      {
+        name,
+        ...(parent ? { parent } : {}),
+        ...(storage === "radai" ? { storage } : {}),
+      },
+      EMAIL_REQUEST_OPTIONS,
     );
     return response.data;
   }
@@ -335,6 +356,7 @@ class SalesService {
     body.append("file", file);
     body.append("upload_request_id", requestId);
     if (storage === "radai") body.append("storage", storage);
+    if (options.subfolder) body.append("subfolder", options.subfolder);
     const response = await apiClient.post(
       `${BASE_URL}/deals/${encodeURIComponent(dealId)}/workspace/folders/${encodeURIComponent(folderKey)}/upload/`,
       body,
@@ -1395,6 +1417,29 @@ class SalesService {
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/sections/${encodeURIComponent(sectionKey)}/content/`,
       payload,
       EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  /** Technical Proposal folder updated in place (DEC-TP-001): preview, or store new versions. */
+  async previewTechnicalProposalFolderUpdate(quoteId) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-update/`,
+      { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD },
+    )).data;
+  }
+
+  async applyTechnicalProposalFolderUpdate(quoteId, requestId) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-update/`,
+      { request_id: requestId },
+      { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD },
+    )).data;
+  }
+
+  async getTechnicalProposalReviewSummary(quoteId) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/artifacts/review-summary/`,
+      { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD },
     )).data;
   }
 

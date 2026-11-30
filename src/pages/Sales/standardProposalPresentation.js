@@ -161,9 +161,28 @@ const FINDINGS = {
   }),
 };
 
-// ERROR → must fix before submission, WARN → check. INFO is internal and never shown.
+// A section the writing service failed to draft ("<label>: could not be drafted (<error_code>)").
+// The user cannot fix it by editing documents; retrying generation is the remedy.
+const SYSTEM_FAILURE = /^(.+?):\s*could not be drafted \(([^)]*)\)/i;
+export function systemFailure(finding) {
+  if (finding?.code !== "SECTION_NOT_DRAFTED") return null;
+  const match = SYSTEM_FAILURE.exec(String(finding.message || ""));
+  return match ? { section: plainText(match[1]), code: match[2] } : null;
+}
+
+// ERROR → must fix before submission, WARN → check, provider failure → system.
+// INFO is internal and never shown.
 export function presentFinding(finding) {
   if (!finding || finding.severity === "INFO") return null;
+  const failure = systemFailure(finding);
+  if (failure)
+    return {
+      tone: "system",
+      title: `${failure.section} was not drafted`,
+      detail: "The writing service did not respond. Retry generation.",
+      code: failure.code,
+      section: failure.section,
+    };
   const build = FINDINGS[finding.code];
   const text = build
     ? build(String(finding.message || ""))
@@ -187,6 +206,7 @@ export function presentFindings(findings) {
   return {
     blockers: unique.filter((item) => item.tone === "blocker"),
     checks: unique.filter((item) => item.tone === "check"),
+    system: unique.filter((item) => item.tone === "system"),
   };
 }
 
@@ -294,6 +314,7 @@ export function reviewSections(content) {
       paragraphs: authored.length,
       blockers: issues.blockers,
       checks: issues.checks,
+      system: issues.system,
       pages,
       firstPage: pages?.[0] || paragraphs.find((item) => item?.binder_pages)?.binder_pages?.[0] || null,
     };
@@ -337,37 +358,29 @@ export function presentJob(job) {
   };
 }
 
-// Overall proposal status for the workspace header.
+// Progress of the technical document. Labels deliberately avoid the proposal stage names
+// (Draft, In review, Approved, Submitted) so the two are never confused.
 export function proposalStatus(content, job) {
   const running = job && (job.status === "queued" || job.status === "running");
-  if (running) return { key: "generating", label: "Generating" };
-  if (!content) return { key: "empty", label: "Not generated" };
+  if (running) return { key: "generating", label: "Generating", approved: 0, total: 0, blockers: 0, system: 0 };
+  if (!content) {
+    const failed = job?.status === "failed" && !job.section_key;
+    return { key: failed ? "failed" : "empty", label: failed ? "Generation failed" : "Not generated", approved: 0, total: 0, blockers: 0, system: 0 };
+  }
   const sections = reviewSections(content);
   const approved = sections.filter((item) => item.approved).length;
-  const blockers = presentFindings(content.build_findings).blockers.length;
+  const found = presentFindings(content.build_findings);
+  const system = new Set([
+    ...found.system.map((item) => item.title),
+    ...sections.flatMap((section) => section.system.map((item) => item.title)),
+  ]).size;
+  const blockers = found.blockers.length;
+  const base = { approved, total: sections.length, blockers, system };
+  if (system) return { ...base, key: "failed", label: "Draft incomplete" };
   if (content.publication_validation?.ready)
-    return {
-      key: "ready",
-      label: "Ready to submit",
-      approved,
-      total: sections.length,
-      blockers,
-    };
-  if (blockers)
-    return {
-      key: "attention",
-      label: "Needs attention",
-      approved,
-      total: sections.length,
-      blockers,
-    };
-  return {
-    key: "review",
-    label: "In review",
-    approved,
-    total: sections.length,
-    blockers,
-  };
+    return { ...base, key: "ready", label: "All sections approved" };
+  if (blockers) return { ...base, key: "attention", label: "Issues to fix" };
+  return { ...base, key: "review", label: "Sections to review" };
 }
 
 export const pageLabel = (pages) =>

@@ -76,6 +76,7 @@ function payloadOf(row) {
   if (row.type === 'part') return { ...base, text: row.text };
   if (row.type === 'heading') return { ...base, text: row.text.trim(), level: row.level };
   if (row.type === 'paragraph') return { ...base, text: row.text.trim() };
+  if (row.type === 'figure') return { ...base, text: row.text.trim() };
   if (row.type === 'bullets') return { ...base, text: row.text.trim(), items: row.items.map((item) => item.trim()) };
   return {
     ...base,

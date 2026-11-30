@@ -9,7 +9,7 @@ const fields = ['scope', 'deliverables', 'assumptions', 'exclusions', 'disciplin
 
 export async function openPreparation(page, options = {}) {
   const register = await prepareProposalRegister(page, options.register || {})
-  await expect(page.getByLabel('Selected proposal', { exact: true }).getByRole('tab', { name: 'Preparation', exact: true })).toBeVisible()
+  await expect(page.getByLabel('Selected proposal', { exact: true }).getByRole('tab', { name: 'Overview', exact: true })).toBeVisible()
   const state = { register, connection: { id: 'connection-1', planning_project: { id: '21', name: 'Opportunity bid preparation' } }, history: [],
     mutations: [], requests: [], saved: new Map(), version: 1, sourceId: '71', canPrepare: true, canConnect: true, requiresDuration: false,
     prepareStatuses: [], connectionStatuses: [], previewStatuses: [], sourcePageSize: 10, workspacePageSize: 10, sourceState: 'current',
@@ -68,9 +68,22 @@ export async function openPreparation(page, options = {}) {
   })
   // Optional extra API routes (registered last, so they take precedence) before the tab mounts.
   if (options.beforeOpen) await options.beforeOpen(page, state)
-  await page.getByLabel('Selected proposal', { exact: true }).getByRole('tab', { name: 'Preparation', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Proposal preparation', exact: true })).toBeVisible()
+  await openProposalTarget(page, options.target)
   return state
+}
+
+// Opens either the technical proposal (Write tab) or the optional Planning sources drawer
+// from the selected proposal's side panel.
+export async function openProposalTarget(page, target = 'planning') {
+  const workspace = page.getByLabel('Selected proposal', { exact: true })
+  await expect(workspace.getByRole('tab', { name: 'Overview', exact: true })).toBeVisible()
+  if (target !== 'write') await workspace.getByRole('tab', { name: 'Overview', exact: true }).click()
+  if (target === 'write') {
+    await workspace.getByRole('tab', { name: /^Write/ }).click()
+    return
+  }
+  await workspace.getByRole('button', { name: 'Open planning sources', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'Proposal preparation', exact: true })).toBeVisible()
 }
 
 export { proposalRegisterId }
