@@ -7,7 +7,13 @@ const register = page => page.getByRole('region', { name: 'Proposal register', e
 const selected = page => page.getByLabel('Selected proposal', { exact: true });
 const form = page => page.getByRole('dialog', { name: 'Create proposal from opportunity', exact: true });
 const candidate = page => form(page).getByRole('combobox', { name: /^Qualified opportunity/ });
-const ready = async page => { await expect(register(page).getByRole('button', { name: 'Prepare proposal for Q-103100', exact: true })).toBeVisible(); };
+const strip = page => register(page).getByRole('region', { name: 'Opportunities ready for a proposal', exact: true });
+const ready = async page => {
+  await expect(strip(page)).toContainText('4 Go opportunities have no proposal yet');
+  if (await strip(page).getByRole('button', { name: /Show/ }).count()) await strip(page).getByRole('button', { name: /Show/ }).click();
+  await expect(strip(page).getByRole('button', { name: 'Start proposal for Q-103100', exact: true })).toBeVisible();
+};
+const editDetails = async page => { await selected(page).getByLabel('More proposal actions', { exact: true }).click(); await selected(page).getByRole('button', { name: 'Edit details', exact: true }).click(); };
 
 async function prepare(page, options = {}) {
   const rows = Array.from({ length: 3 }, (_, index) => proposalRegisterRow(index, index === 0 ? { status: 'draft' } : {}));
@@ -33,32 +39,30 @@ async function required(page) {
   await form(page).getByLabel(/^Proposal number/).fill('PROP-REVIEWED-100');
 }
 
-test('Go opportunities appear as preparation rows without Quote identity or lifecycle actions', async ({ page }) => {
+test('Go opportunities without a proposal sit apart from proposals and carry no lifecycle actions', async ({ page }) => {
   const { state } = await prepare(page); await ready(page);
-  await register(page).getByRole('button', { name: 'Prepare proposal for Q-103100', exact: true }).dblclick();
-  const panel = page.getByRole('region', { name: 'Proposal preparation opportunity' });
-  await expect(panel).toContainText('Proposal preparation'); await expect(panel).toContainText('Not created');
-  await expect(panel.getByRole('button', { name: /Approve|Submit|Edit/ })).toHaveCount(0);
+  await expect(register(page).getByRole('button', { name: /^Select proposal / })).toHaveCount(3);
+  await expect(register(page).getByRole('tab', { name: /^Preparation/ })).toHaveCount(0);
+  await expect(strip(page).getByRole('button', { name: /Approve|Submit|Edit/ })).toHaveCount(0);
   expect(state.requests.some(item => item.path.includes('/quotes/pending-'))).toBe(false);
   const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Export', exact: true }).click(); await download;
   expect(state.exports[0].body.ids.split(',')).toEqual(state.rows.map(row => row.id));
-  await register(page).getByRole('tab', { name: 'Preparation', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Export', exact: true })).toBeDisabled();
-  await register(page).getByRole('button', { name: 'Prepare proposal for Q-103102', exact: true }).click();
-  await expect(panel).toContainText('Client is inactive'); await expect(panel.getByRole('button', { name: 'Prepare proposal', exact: true })).toBeDisabled();
-  await expect(panel.getByRole('link', { name: 'View client', exact: true })).toHaveAttribute('href', '/sales/clients?record=prospect-2');
+  await expect(strip(page).getByRole('button', { name: 'Start proposal for Q-103102', exact: true })).toBeDisabled();
+  await expect(strip(page)).toContainText('Client is inactive');
+  await expect(strip(page).getByRole('link', { name: 'Q-103100', exact: true })).toHaveAttribute('href', '/sales/opportunities?record=pending-0');
 });
 
-test('Prepare proposal preselects an authoritative paginated Prospect candidate and removes pending row after explicit creation', async ({ page }) => {
+test('Start proposal preselects an authoritative paginated Prospect candidate, opens the new workspace and removes the pending item', async ({ page }) => {
   const { state } = await prepare(page); await ready(page);
-  await register(page).getByRole('button', { name: 'Prepare proposal for Q-103103', exact: true }).click();
-  await page.getByRole('button', { name: 'Prepare proposal', exact: true }).click();
+  await strip(page).getByRole('button', { name: 'Start proposal for Q-103103', exact: true }).click();
   await expect(candidate(page)).toBeEnabled(); await expect(candidate(page)).toHaveValue('pending-3');
   expect(state.requests.filter(item => item.path.endsWith('/clients/'))).toEqual([]);
   expect(state.requests.some(item => item.path.endsWith('/preparation-opportunities/') && item.search.includes('pending_only=false') && item.search.includes('page=2'))).toBe(true);
   await required(page); await form(page).getByRole('button', { name: 'Create draft proposal', exact: true }).click();
-  await expect(form(page)).toHaveCount(0); await expect(selected(page)).toContainText('Go preparation 3');
-  await expect(register(page).getByRole('button', { name: 'Prepare proposal for Q-103103', exact: true })).toHaveCount(0);
+  await expect(form(page)).toHaveCount(0);
+  await expect(selected(page)).toContainText('Go preparation 3');
+  await expect(selected(page).getByRole('tab', { name: /^Write/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(strip(page)).toContainText('3 Go opportunities have no proposal yet');
   expect(state.mutations[0].body.client).toBe('prospect-3'); expect(state.mutations[0].body.quote_number).toBe('PROP-REVIEWED-100');
   for (const field of ['total_amount', 'estimated_cost', 'valid_until', 'scope', 'deliverables']) expect(state.mutations[0].body).not.toHaveProperty(field);
   expect(state.mutations[0].body).not.toHaveProperty('_opportunity'); expect(state.mutations[0].body).not.toHaveProperty('_editEpoch');
@@ -80,17 +84,16 @@ test('candidate denial and empty recovery keep manual form content', async ({ pa
 
 test('readiness failure stays visible without hiding saved proposals and retry restores pending rows', async ({ page }) => {
   const { state } = await prepare(page, { readinessStatus: 503 });
-  await expect(page.getByRole('alert')).toContainText('Preparation opportunities could not be loaded');
+  await expect(register(page).getByRole('alert')).toContainText('Opportunities ready for a proposal could not be loaded');
   await expect(register(page).getByRole('button', { name: /^Select proposal / })).toHaveCount(3);
-  state.readinessStatus = 200; await page.getByRole('button', { name: 'Retry preparation opportunities' }).click(); await ready(page);
+  state.readinessStatus = 200; await register(page).getByRole('button', { name: 'Retry', exact: true }).click(); await ready(page);
 });
 
 test('saved proposal content keeps structured evidence private and unchanged arrays out of failed and retried saves', async ({ page }) => {
   const rows = [proposalRegisterRow(0, { status: 'draft', deliverables: [{ name: 'Design basis', rate: 123, cost: 987, metadata: { hidden: 'private-evidence' } }], exclusions: [{ text: 'By others', internal: 'private-exclusion' }] })];
   const { state, generation } = await prepare(page, { rows, patchStatuses: { [rows[0].id]: [403, 200] } });
-  await expect(selected(page).getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
-  await selected(page).getByRole('tab', { name: 'Preparation', exact: true }).click();
-  await selected(page).getByRole('button', { name: 'Edit commercial proposal fields', exact: true }).click();
+  await expect(selected(page).getByRole('tab', { name: 'Overview', exact: true })).toBeVisible();
+  await editDetails(page);
   const editor = page.getByRole('dialog', { name: 'Proposal record', exact: true });
   await expect(editor.getByRole('textbox', { name: 'Deliverables', exact: true })).toHaveValue('Design basis');
   await editor.getByRole('button', { name: 'Rewrite scope with AI', exact: true }).click();
@@ -105,7 +108,7 @@ test('saved proposal content keeps structured evidence private and unchanged arr
 });
 
 test('saved form submission cancels pending generation and persists only explicit edited arrays', async ({ page }) => {
-  const { state, generation } = await prepare(page); await selected(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  const { state, generation } = await prepare(page); await editDetails(page);
   const editor = page.getByRole('dialog', { name: 'Proposal record', exact: true });
   await editor.getByRole('textbox', { name: 'Assumptions', exact: true }).fill('Reviewed assumption\nSecond assumption');
   let release; generation.hold = new Promise(resolve => { release = resolve; });
@@ -118,8 +121,7 @@ test('saved form submission cancels pending generation and persists only explici
 test('real shell preparation and the create dialog remain accessible at desktop and mobile widths', async ({ page }, testInfo) => {
   test.setTimeout(120000); await page.setViewportSize({ width: 1366, height: 900 });
   const { state } = await prepare(page, { entry: '/sales/proposals' }); await ready(page);
-  await register(page).getByRole('button', { name: 'Prepare proposal for Q-103100', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Proposal preparation opportunity' })).toBeVisible();
+  await expect(strip(page)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('preparation-register-desktop.png'), fullPage: true });
   const registerAudit = await new AxeBuilder({ page }).include('.spg-page').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze(); expect(registerAudit.violations).toEqual([]);
   await openCreate(page); await required(page);

@@ -1807,7 +1807,7 @@ export default function SalesLifecycleArea() {
       }
       await load();
       if (area === 'clients' && actionDialog.title === 'Register client' && result?.id) { await openRecord(String(result.id), false); return; }
-      if (area === 'proposals' && actionDialog.requiresOpportunity && result?.id) { await openRecord(String(result.id), false); return; }
+      if (area === 'proposals' && actionDialog.requiresOpportunity && result?.id) { setSearchParams({ record: String(result.id), tab: 'write', focus: 'sources' }); return; }
       if (selectedId && request === recordRequest.current) {
         if (area === "frameworks") {
           await openRecord(selectedId, fullRecordOpen);

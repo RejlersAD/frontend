@@ -20,6 +20,7 @@ const files = [
 }));
 
 async function prepare(page, { ready = false, canUpload = ready, title = 'FEED Engineering Services' } = {}) {
+  const subfolders = [];
   const state = await prepareRegister(page, {
     realShell: true, entry: '/sales/opportunities?record=opportunity-0&workspace=1&folder=proposal',
     records: [opportunity(0, { deal_name: title, submission_due_date: '2026-10-09' })],
@@ -37,7 +38,18 @@ async function prepare(page, { ready = false, canUpload = ready, title = 'FEED E
           { id: '0.1', size: 2097152, modified_at: '2026-09-29T06:00:00Z', modified_by: null, is_current: false },
         ], next_cursor: null,
       } });
-      if (path.endsWith('/files/')) return route.fulfill({ json: { folder_key: 'proposal', files, item_count: files.length, next_cursor: null } });
+      if (path.endsWith('/subfolders/') && route.request().method() === 'POST') {
+        const { name } = route.request().postDataJSON();
+        subfolders.push({ id: `sp-${subfolders.length}`, name, is_folder: true, item_count: 0, modified_at: '2026-10-01T05:20:00Z', web_url: `${root}/Proposal/${name}` });
+        return route.fulfill({ status: 201, json: { ...subfolders.at(-1), path: [{ id: subfolders.at(-1).id, name }] } });
+      }
+      if (path.endsWith('/files/')) {
+        const subfolder = new URL(route.request().url()).searchParams.get('subfolder');
+        const inside = subfolders.find(folder => folder.id === subfolder);
+        return route.fulfill({ json: inside
+          ? { folder_key: 'proposal', files: [], item_count: 0, next_cursor: null, subfolder: inside, path: [{ id: inside.id, name: inside.name }] }
+          : { folder_key: 'proposal', files: [...subfolders, ...files], item_count: files.length + subfolders.length, next_cursor: null, subfolder: null, path: [] } });
+      }
       if (path.includes('/files/')) return route.fulfill({ json: { ...files[0], folder_key: 'proposal', created_by: 'Aisha Noor', modified_by: 'Proposal contributor', can_download: true, max_download_bytes: 52428800 } });
       return route.fulfill({ status: 400, json: { detail: 'Unexpected synthetic write.' } });
     },
@@ -87,14 +99,23 @@ test('read-only ready real shell shows upload reason while retaining readable do
   expect(state.requests.filter(request => request.method !== 'GET')).toEqual([]);
 });
 
-test('New folder is an explicit SharePoint handoff, without a simulated folder creation', async ({ page }) => {
+test('New folder creates a subfolder in the current folder and opens it', async ({ page }) => {
   const state = await prepare(page, { ready: true });
   await workspace(page).getByRole('button', { name: 'New folder', exact: true }).click();
-  const dialog = page.getByRole('dialog').filter({ hasText: 'SharePoint' });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText(/SharePoint/);
-  await expect(dialog.getByRole('link')).toHaveAttribute('href', `${root}/Proposal`);
-  expect(state.requests.filter(request => request.method !== 'GET')).toEqual([]);
+  const dialog = page.getByRole('dialog', { name: 'New folder', exact: true });
+  await expect(dialog).toContainText('Proposal');
+  await dialog.getByLabel('Folder name').fill('Drafts');
+  await dialog.getByRole('button', { name: 'Create folder', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const writes = state.requests.filter(request => request.method !== 'GET');
+  expect(writes).toHaveLength(1);
+  expect(writes[0].path).toContain('/workspace/folders/proposal/subfolders/');
+  const folderButton = workspace(page).getByRole('button', { name: 'Drafts', exact: true });
+  await expect(folderButton).toBeVisible();
+  await folderButton.click();
+  await expect(workspace(page).getByRole('navigation', { name: 'Subfolder path' })).toContainText('Drafts');
+  await expect(workspace(page).getByText('No files in this folder yet.')).toBeVisible();
+  expect(state.pageErrors).toEqual([]);
 });
 
 test('long opportunity title and copied-code feedback do not displace folder/upload controls', async ({ page }) => {

@@ -179,3 +179,34 @@
 .spr-notice-success { border-bottom-color: #bcdccb; background: #effaf4; color: #166346; }
 .spr-toolbar-center { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .spr-toolbar-center .spr-page-controls { border-left: 1px solid var(--spr-line); }
+/* Section review panel of the review canvas (approve, return, rewrite next to the PDF). */
+.ssr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--spr-muted); font-size: 12px; }
+.ssr-tag { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #eef2f8; color: var(--spr-ink); }
+.ssr-approved { background: #effaf4; color: #166346; }
+.ssr-blocked, .ssr-failed { background: #fff6f7; color: #a3122a; }
+.ssr-label { margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--spr-muted); }
+.ssr-sources, .ssr-issues { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.ssr-sources li, .ssr-issues li { display: flex; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.ssr-sources svg, .ssr-issues svg { flex: none; margin-top: 3px; }
+.ssr-issue-blocker { color: #a3122a; }
+.ssr-issue-check { color: #8a5a00; }
+.ssr-note { display: grid; gap: 2px; font-weight: 600; font-size: 13px; }
+.ssr-note small { font-weight: 400; color: var(--spr-muted); font-size: 12px; }
+.spe-panel textarea#ssr-note { width: 100%; box-sizing: border-box; border: 1px solid var(--spr-line); border-radius: 6px; padding: 8px; font: inherit; resize: vertical; }
+.ssr-actions, .ssr-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.ssr-nav { justify-content: space-between; border-top: 1px solid var(--spr-line); padding-top: 10px; }
+/* New version panel: missing content, suggestions and full regeneration. */
+.spr-panel-tabs { overflow-x: auto; }
+.spr-panel-tabs button { white-space: nowrap; }
+.snv-intro { display: grid; gap: 8px; justify-items: start; }
+.snv-intro h2 { margin: 0; font-size: 16px; }
+.snv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--spr-line); padding-top: 10px; }
+.snv-group h4 { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 13px; }
+.snv-group ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.snv-item { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--spr-line); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.snv-item > p { display: flex; gap: 6px; margin: 0; }
+.snv-item > p svg { flex: none; margin-top: 3px; color: #8a5a00; }
+.snv-suggestion { color: var(--spr-muted); }
+.snv-rewrite { display: flex; gap: 6px; align-items: center; }
+.snv-rewrite select { flex: 1; min-width: 0; min-height: 34px; border: 1px solid var(--spr-line); border-radius: 6px; }
+.snv-rewrite .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

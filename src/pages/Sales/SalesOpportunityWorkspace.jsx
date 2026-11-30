@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { AlertCircle, ArrowLeft, CheckCircle2, Clock3, ExternalLink, FileText, Folder, FolderOpen, RefreshCw, Search, Upload, X } from 'lucide-react';
 import salesService from '../../services/sales.service';
@@ -15,7 +15,10 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [folderKey, setFolderKey] = useState(WORKSPACE_FOLDERS.some(folder => folder.key === initialFolder) ? initialFolder : explorer ? 'correspondence' : '');
-  const [listing, setListing] = useState({ files: [], next_cursor: null });
+  const [subfolderId, setSubfolderId] = useState('');
+  const [subfolderPath, setSubfolderPath] = useState([]);
+  const [uploadSubfolder, setUploadSubfolder] = useState(null);
+  const [listing, setListing] = useState({ files: [], next_cursor: null, item_count: null });
   const [filesLoading, setFilesLoading] = useState(false);
   const [filesError, setFilesError] = useState('');
   const [settingUp, setSettingUp] = useState(false);
@@ -72,52 +75,65 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
     return () => clearInterval(timer);
   }, [active, workspace?.status, loadWorkspace]);
 
-  const loadFiles = useCallback(async (key, cursor = null) => {
+  const loadFiles = useCallback(async (key, cursor = null, subfolder = '') => {
     if (!key || !sourceReady || error) return;
     const request = ++filesRequest.current;
     setFilesLoading(true); setFilesError('');
-    if (!cursor) setListing({ files: [], next_cursor: null });
+    if (!cursor) setListing({ files: [], next_cursor: null, item_count: null });
     try {
-      const response = await salesService.getOpportunityWorkspaceFiles(record.id, key, cursor, storage);
+      const response = await salesService.getOpportunityWorkspaceFiles(record.id, key, cursor, storage, subfolder || null);
       if (!response || !Array.isArray(response.files)) throw new Error('The folder listing could not be read. Please retry.');
       if (storage === 'radai' && response.files.some(file => file.storage_provider !== 'radai' || !String(file.id).startsWith('radai-'))) throw new Error('RADAI attachment details could not be verified. Please refresh.');
-      if (alive.current && request === filesRequest.current) setListing(previous => ({
-        files: [...new Map([...(cursor ? previous.files : []), ...response.files].map(file => [file.id, file])).values()],
-        next_cursor: typeof response.next_cursor === 'string' ? response.next_cursor : null,
-      }));
-      if (alive.current && request === filesRequest.current && Number.isSafeInteger(response.item_count) && response.item_count >= 0) setWorkspace(previous => {
+      if (alive.current && request === filesRequest.current) {
+        setListing(previous => ({
+          files: [...new Map([...(cursor ? previous.files : []), ...response.files].map(file => [file.id, file])).values()],
+          next_cursor: typeof response.next_cursor === 'string' ? response.next_cursor : null,
+          item_count: Number.isSafeInteger(response.item_count) ? response.item_count : null,
+        }));
+        if (!cursor) setSubfolderPath(Array.isArray(response.path) ? response.path.filter(part => part && typeof part.id === 'string' && typeof part.name === 'string') : []);
+      }
+      // Sidebar counts describe the standard folder, so only its root listing updates them.
+      if (!subfolder && alive.current && request === filesRequest.current && Number.isSafeInteger(response.item_count) && response.item_count >= 0) setWorkspace(previous => {
         if (!previous || (storage === 'radai' && !previous.radai_storage)) return previous;
         const mapFolders = items => items.map(folder => folder.key === key ? { ...folder, item_count: response.item_count } : folder);
         return storage === 'radai' ? { ...previous, radai_storage: { ...previous.radai_storage, folders: mapFolders(previous.radai_storage.folders) } } : { ...previous, folders: mapFolders(previous.folders) };
       });
     } catch (failure) {
       if (alive.current && request === filesRequest.current) {
-        if ([403, 404].includes(failure?.response?.status)) setListing({ files: [], next_cursor: null });
+        if ([403, 404].includes(failure?.response?.status)) setListing({ files: [], next_cursor: null, item_count: null });
         setFilesError(workspaceError(failure, 'Files could not be loaded. Please retry.'));
       }
     } finally { if (alive.current && request === filesRequest.current) setFilesLoading(false); }
   }, [record.id, sourceReady, storage, error]);
   useEffect(() => {
-    if (explorer) { setFolderKey(WORKSPACE_FOLDERS.some(folder => folder.key === initialFolder) ? initialFolder : 'correspondence'); setQuery(''); }
+    if (explorer) { setFolderKey(WORKSPACE_FOLDERS.some(folder => folder.key === initialFolder) ? initialFolder : 'correspondence'); setSubfolderId(''); setSubfolderPath([]); setQuery(''); }
   }, [explorer, initialFolder]);
   useEffect(() => {
-    if (sourceReady && !error && folderKey) loadFiles(folderKey);
-    else { filesRequest.current++; setListing({ files: [], next_cursor: null }); setFilesLoading(false); setFilesError(''); }
-  }, [folderKey, sourceReady, error, loadFiles]);
+    if (sourceReady && !error && folderKey) loadFiles(folderKey, null, subfolderId);
+    else { filesRequest.current++; setListing({ files: [], next_cursor: null, item_count: null }); setFilesLoading(false); setFilesError(''); }
+  }, [folderKey, subfolderId, sourceReady, error, loadFiles]);
   useEffect(() => {
     const refreshGeneratedDocuments = event => {
       const detail = event.detail || {};
       if (String(detail.opportunityId || '') !== String(record.id)) return;
       void loadWorkspace(true);
       if (sourceReady && folderKey === detail.folderKey && storage === detail.storage) {
-        void loadFiles(folderKey);
+        void loadFiles(folderKey, null, subfolderId);
       }
     };
     window.addEventListener('radai:opportunity-documents-changed', refreshGeneratedDocuments);
     return () => window.removeEventListener('radai:opportunity-documents-changed', refreshGeneratedDocuments);
-  }, [record.id, sourceReady, storage, folderKey, loadWorkspace, loadFiles]);
-  const openFolder = key => { if (!explorer && onOpenExplorer) { onOpenExplorer(key); return; } setFolderKey(key); setQuery(''); setNotice(''); if (explorer) onOpenExplorer?.(key); };
-  const closeFolder = () => { filesRequest.current++; setFolderKey(''); setQuery(''); setFilesError(''); setFilesLoading(false); };
+  }, [record.id, sourceReady, storage, folderKey, subfolderId, loadWorkspace, loadFiles]);
+  const openFolder = key => { if (!explorer && onOpenExplorer) { onOpenExplorer(key); return; } setFolderKey(key); setSubfolderId(''); setSubfolderPath([]); setQuery(''); setNotice(''); if (explorer) onOpenExplorer?.(key); };
+  const openSubfolder = id => { setSubfolderId(id || ''); if (!id) setSubfolderPath([]); setQuery(''); setNotice(''); };
+  const createSubfolder = async name => {
+    const created = await salesService.createOpportunityWorkspaceSubfolder(record.id, folderKey, name, subfolderId || null, storage);
+    if (!alive.current) return created;
+    setNotice(`Folder ${created?.name || name} created.`);
+    void loadFiles(folderKey, null, subfolderId);
+    return created;
+  };
+  const closeFolder = () => { filesRequest.current++; setFolderKey(''); setSubfolderId(''); setSubfolderPath([]); setQuery(''); setFilesError(''); setFilesLoading(false); };
 
   const setup = async () => {
     if (settingUp) return;
@@ -131,15 +147,19 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
     } finally { if (alive.current) setSettingUp(false); }
   };
 
+  const uploadDestinationLabel = [WORKSPACE_FOLDERS.find(folder => folder.key === uploadFolder)?.name, ...(uploadSubfolder?.path || []).map(part => part.name)].join(' / ');
   const beginUpload = requestedFolder => {
     if (uploadRunning.current) return;
     const rowFolder = WORKSPACE_FOLDERS.find(folder => folder.key === requestedFolder)?.key;
     if (rowFolder || !retainedUploads.length) {
       const destination = rowFolder || folderKey || 'correspondence';
-      if (retainedUploads.length && (destination !== uploadFolder || storage !== uploadStorage)) {
+      const destinationSubfolder = !rowFolder && destination === folderKey && subfolderId && subfolderPath.length ? { id: subfolderId, path: subfolderPath } : null;
+      const subfolderChanged = (destinationSubfolder?.id || '') !== (uploadSubfolder?.id || '');
+      setUploadSubfolder(destinationSubfolder);
+      if (retainedUploads.length && (destination !== uploadFolder || storage !== uploadStorage || subfolderChanged)) {
         setUploadQueue(retargetUploadQueue);
         setUploadError('');
-        setUploadDestinationNotice(`Your selected ${retainedUploads.length === 1 ? 'file is' : 'files are'} kept. Review the new destination: ${WORKSPACE_FOLDERS.find(folder => folder.key === destination)?.name} in ${storage === 'radai' ? 'RADAI' : 'SharePoint'}. Completed uploads stay in their original folder.`);
+        setUploadDestinationNotice(`Your selected ${retainedUploads.length === 1 ? 'file is' : 'files are'} kept. Review the new destination: ${[WORKSPACE_FOLDERS.find(folder => folder.key === destination)?.name, ...(destinationSubfolder?.path || []).map(part => part.name)].join(' / ')} in ${storage === 'radai' ? 'RADAI' : 'SharePoint'}. Completed uploads stay in their original folder.`);
       } else setUploadDestinationNotice('');
       setUploadFolder(destination); setUploadStorage(storage);
     }
@@ -152,6 +172,8 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
   };
   const changeUploadDestination = (destination, provider) => {
     if (uploadRunning.current || (destination === uploadFolder && provider === uploadStorage)) return;
+    // Subfolder ids belong to one storage and standard folder; any change returns to the folder root.
+    setUploadSubfolder(null);
     setUploadFolder(destination); setUploadStorage(provider); setUploadQueue(retargetUploadQueue); setUploadError('');
     setUploadDestinationNotice(retainedUploads.length ? `Your selected ${retainedUploads.length === 1 ? 'file is' : 'files are'} kept for the new destination. Completed uploads stay in their original folder.` : '');
   };
@@ -179,6 +201,7 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
         updateItem(item.id, { status: 'uploading', error: '', progress: null });
         try {
           const result = await salesService.uploadOpportunityWorkspaceFile(currentOpportunity, uploadFolder, item.file, item.requestId, uploadStorage, {
+            subfolder: uploadSubfolder?.id,
             onUploadProgress: progressEvent => {
               const progress = uploadTransferPercent(progressEvent);
               updateItem(item.id, { progress, status: progress === 100 ? 'processing' : 'uploading' }, true);
@@ -186,7 +209,7 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
           });
           if (!stillCurrent()) break;
           succeeded++;
-          updateItem(item.id, { status: 'succeeded', progress: 100, error: '', result, destination: `${WORKSPACE_FOLDERS.find(folder => folder.key === uploadFolder)?.name} in ${uploadStorage === 'radai' ? 'RADAI' : 'SharePoint'}` });
+          updateItem(item.id, { status: 'succeeded', progress: 100, error: '', result, destination: `${uploadDestinationLabel} in ${uploadStorage === 'radai' ? 'RADAI' : 'SharePoint'}` });
         } catch (failure) {
           if (!stillCurrent()) break;
           failures++;
@@ -200,9 +223,9 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
       if (firstError) setUploadError(firstError);
       if (succeeded) {
         const label = retainedUploads.length === 1 ? retainedUploads[0].file.name : `${succeeded} ${succeeded === 1 ? 'file' : 'files'}`;
-        setNotice(`${label} uploaded to ${WORKSPACE_FOLDERS.find(folder => folder.key === uploadFolder)?.name} in ${uploadStorage === 'radai' ? 'RADAI' : 'SharePoint'}.`);
+        setNotice(`${label} uploaded to ${uploadDestinationLabel} in ${uploadStorage === 'radai' ? 'RADAI' : 'SharePoint'}.`);
         loadWorkspace(true);
-        if (storage === uploadStorage && folderKey === uploadFolder) loadFiles(folderKey);
+        if (storage === uploadStorage && folderKey === uploadFolder && subfolderId === (uploadSubfolder?.id || '')) loadFiles(folderKey, null, subfolderId);
       }
       if (succeeded === retainedUploads.length && !failures) {
         setUploadQueue([]); setUploadDestinationNotice(''); setUploadOpen(false); uploadDialog.current?.close();
@@ -234,14 +257,14 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
 
   return <section className={`sow-workspace ${explorer ? 'sow-explorer-workspace' : ''}`} aria-label="Opportunity document workspace" aria-busy={loading}>
     <div className="sow-location">
-      <div className="sow-breadcrumb"><FolderOpen aria-hidden="true" /><span>Opportunities</span><span>/</span><strong>{record.deal_code}</strong>{explorer && selected && <><span>/</span><strong>{selected.name}</strong></>}</div>
-      {workspace?.radai_storage && <label className="sow-storage-choice"><span>Storage</span><select aria-label="Document storage" value={storage} onChange={event => { filesRequest.current++; setListing({ files: [], next_cursor: null }); setFilesError(''); setQuery(''); setNotice(''); setSelectedStorage(event.target.value); }}><option value="radai">RADAI files</option><option value="sharepoint">SharePoint files</option></select></label>}
+      <div className="sow-breadcrumb"><FolderOpen aria-hidden="true" /><span>Opportunities</span><span>/</span><strong>{record.deal_code}</strong>{explorer && selected && <><span>/</span><strong>{selected.name}</strong></>}{explorer && selected && subfolderPath.map(part => <Fragment key={part.id}><span>/</span><strong>{part.name}</strong></Fragment>)}</div>
+      {workspace?.radai_storage && <label className="sow-storage-choice"><span>Storage</span><select aria-label="Document storage" value={storage} onChange={event => { filesRequest.current++; setListing({ files: [], next_cursor: null, item_count: null }); setSubfolderId(''); setSubfolderPath([]); setFilesError(''); setQuery(''); setNotice(''); setSelectedStorage(event.target.value); }}><option value="radai">RADAI files</option><option value="sharepoint">SharePoint files</option></select></label>}
       <span className={`sow-status ${ready ? 'sow-status-ready' : ''}`} role="status"><StatusIcon aria-hidden="true" />{statusText}</span>
       {storage === 'sharepoint' && ready && workspace.web_url && <a href={workspace.web_url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Open SharePoint</a>}
       {!selected && <button type="button" className="sow-icon sow-location-refresh" aria-label="Refresh workspace" title="Refresh workspace" disabled={loading || settingUp} onClick={() => loadWorkspace()}><RefreshCw aria-hidden="true" /></button>}
     </div>
     {!explorer && workspaceNotice}
-    {explorer ? <SalesOpportunityDocuments key={storage} storage={storage} record={record} workspace={workspace} folders={folders} folderKey={folderKey} selected={selected} listing={listing} loading={filesLoading || loading} error={filesError} ready={ready} query={query} notice={workspaceNotice} onQuery={setQuery} onFolder={openFolder} onUpload={beginUpload} onRefresh={() => { if (ready && folderKey) loadFiles(folderKey); }} onLoadMore={() => loadFiles(folderKey, listing.next_cursor)} onRetry={() => loadFiles(folderKey)} onDocumentUpdated={documentUpdated} /> : <>
+    {explorer ? <SalesOpportunityDocuments key={storage} storage={storage} record={record} workspace={workspace} folders={folders} folderKey={folderKey} selected={selected} listing={listing} loading={filesLoading || loading} error={filesError} ready={ready} query={query} notice={workspaceNotice} subfolderPath={subfolderId ? subfolderPath : []} canCreateFolder={ready && source?.can_upload === true} onQuery={setQuery} onFolder={openFolder} onSubfolder={openSubfolder} onCreateFolder={createSubfolder} onUpload={beginUpload} onRefresh={() => { if (ready && folderKey) loadFiles(folderKey, null, subfolderId); }} onLoadMore={() => loadFiles(folderKey, listing.next_cursor, subfolderId)} onRetry={() => loadFiles(folderKey, null, subfolderId)} onDocumentUpdated={documentUpdated} /> : <>
     {selected && <div className="sow-toolbar">
       <label className="sow-search"><Search aria-hidden="true" /><input aria-label="Search loaded files" placeholder="Search loaded files in this folder" value={query} onChange={event => setQuery(event.target.value)} /></label>
       <button type="button" className="sow-upload" onClick={beginUpload}><Upload aria-hidden="true" />Upload files</button>
@@ -283,6 +306,7 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
         {uploadDestinationNotice && <p className="sow-message" role="status">{uploadDestinationNotice}</p>}
         <fieldset className="sow-upload-fields" disabled={uploading}>
           {workspace?.radai_storage && <label>Save to<select value={uploadStorage} onChange={event => changeUploadDestination(uploadFolder, event.target.value)}><option value="radai">RADAI files</option><option value="sharepoint">SharePoint files</option></select></label>}
+          {uploadSubfolder && <p className="sow-muted" role="status">Saving inside subfolder: <strong>{uploadDestinationLabel}</strong>{' '}<button type="button" className="sor-button" onClick={() => { setUploadSubfolder(null); setUploadQueue(retargetUploadQueue); }}>Use folder root</button></p>}
           <div className="sow-upload-grid"><label>Destination folder<select value={uploadFolder} onChange={event => changeUploadDestination(event.target.value, uploadStorage)}>{WORKSPACE_FOLDERS.map(folder => <option key={folder.key} value={folder.key}>{folder.name}</option>)}</select></label><label>File<input ref={fileInput} type="file" multiple onChange={selectUploadFiles} /></label></div>
           {uploadLimit > 0 && <p className="sow-muted">Maximum file size: {fileSize(uploadLimit)}.</p>}
         </fieldset>

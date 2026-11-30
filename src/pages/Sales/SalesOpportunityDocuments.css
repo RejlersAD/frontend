@@ -866,6 +866,105 @@
 .sod-folder-dialog > p {
   margin: 18px 0;
 }
+.sod-folder-dialog {
+  width: min(480px, calc(100vw - 28px));
+}
+.sod-folder-form {
+  gap: 12px;
+}
+.sod-folder-form .sow-upload-header {
+  padding-bottom: 14px;
+}
+.sod-folder-form .sod-folder-location {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+}
+.sod-folder-location svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--sod-purple, #4b16ff);
+}
+.sod-folder-storage {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eef1ff;
+  color: var(--sod-purple, #4b16ff);
+  font-size: 12px;
+  font-weight: 500;
+}
+.sod-folder-form label {
+  margin-top: 4px;
+  color: var(--sod-ink, #0b1c49);
+}
+.sod-folder-form input[type="text"] {
+  min-height: 40px;
+  padding: 9px 12px;
+  border: 1px solid #d1dbeb;
+  border-radius: 7px;
+  background: #fff;
+  color: var(--sod-ink, #0b1c49);
+  font: inherit;
+  font-weight: 400;
+}
+.sod-folder-form input[type="text"]:focus-visible {
+  border-color: var(--sod-purple, #4b16ff);
+  outline: 2px solid #4b16ff33;
+  outline-offset: 0;
+}
+.sod-folder-form input[aria-invalid="true"] {
+  border-color: #c0362c;
+}
+.sod-folder-form .sod-folder-hint {
+  margin: -4px 0 0;
+  color: var(--sod-muted, #4b608c);
+  font-size: 12px;
+}
+.sod-folder-form .sow-message {
+  margin: 0;
+}
+.sod-folder-form .sow-upload-footer {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 14px;
+}
+.sod-subfolder-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 0;
+  color: var(--sod-muted);
+  font-size: 14px;
+}
+.sod-subfolder-path > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.sod-subfolder-path button:not(.sow-icon) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--sod-purple);
+  font: inherit;
+  cursor: pointer;
+}
+.sod-subfolder-path button:not(.sow-icon):hover {
+  text-decoration: underline;
+}
+.sod-subfolder-path strong {
+  color: var(--sod-ink);
+  font-weight: 500;
+}
+.sod-file-cell > a svg {
+  width: 14px;
+  height: 14px;
+}
 .sod-sr-only {
   position: absolute;
   width: 1px;
