@@ -494,6 +494,11 @@ export default function SalesTechnicalProposalBuilder(props) {
       });
     return () => controller.abort();
   }, [props.quoteId]);
+  const { onStateChange } = props;
+  useEffect(() => {
+    // The legacy builder has no section status; the workspace falls back to proposal-level steps.
+    if (builder === "legacy") onStateChange?.({ builder: "legacy", status: null, facts: [], starting: false });
+  }, [builder, onStateChange]);
   if (!builder)
     return (
       <p className="spp-muted" role="status">
@@ -503,7 +508,7 @@ export default function SalesTechnicalProposalBuilder(props) {
   return builder === "standard" ? (
     <SalesStandardProposal {...props} />
   ) : (
-    <LegacyTechnicalProposalBuilder {...props} />
+    <LegacyTechnicalProposalBuilder quoteId={props.quoteId} dealId={props.dealId} onPrepared={props.onPrepared} />
   );
 }
 
@@ -511,4 +516,6 @@ SalesTechnicalProposalBuilder.propTypes = {
   quoteId: PropTypes.string.isRequired,
   dealId: PropTypes.string.isRequired,
   onPrepared: PropTypes.func,
+  onStateChange: PropTypes.func,
+  command: PropTypes.object,
 };

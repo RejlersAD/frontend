@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { openPreparation, proposalRegisterId } from '../fixtures/proposal-preparation-api'
+import { openPreparation, openProposalTarget, proposalRegisterId } from '../fixtures/proposal-preparation-api'
 
 const panel = page => page.getByRole('region', { name: 'Proposal preparation', exact: true })
 const apply = page => panel(page).getByRole('button', { name: 'Apply selected fields & save revision', exact: true })
@@ -21,14 +21,15 @@ async function draft(page) {
   await reason(page).fill('Reviewed source scope against the tender requirements.')
 }
 
-test('explicit mappings preserve authored fields and commercial values, refresh Quote, and retain draft across tabs', async ({ page }) => {
+test('explicit mappings preserve authored fields and commercial values, refresh Quote, and retain draft when the drawer reopens', async ({ page }) => {
   const state = await openPreparation(page)
   const original = structuredClone(state.register.rows[0])
   await draft(page)
   await expect(panel(page).getByRole('checkbox', { name: 'Apply estimated hours', exact: true })).toBeDisabled()
   await expect(panel(page).getByRole('checkbox', { name: 'Apply deliverables', exact: true })).not.toBeChecked()
-  await workspace(page).getByRole('tab', { name: 'Summary', exact: true }).click()
-  await workspace(page).getByRole('tab', { name: 'Preparation', exact: true }).click()
+  await page.getByRole('button', { name: 'Close Planning sources', exact: true }).click()
+  await expect(panel(page)).toBeHidden()
+  await workspace(page).getByRole('button', { name: 'Open planning sources', exact: true }).click()
   await expect(reason(page)).toHaveValue('Reviewed source scope against the tender requirements.')
   const prepared = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/prepare/'))
   await apply(page).click()
@@ -148,8 +149,10 @@ test('late responses cannot replace the newly selected proposal', async ({ page 
   let release
   const hold = new Promise(resolve => { release = resolve })
   const state = await openPreparation(page, { holds: { [proposalRegisterId(0)]: hold } })
+  await page.getByRole('button', { name: 'Close Planning sources', exact: true }).click()
   await page.getByRole('button', { name: 'Select proposal P-2026-0141 revision 2', exact: true }).click()
-  await workspace(page).getByRole('tab', { name: 'Preparation', exact: true }).click()
+  await expect(page.getByLabel('Selected proposal', { exact: true })).toContainText('Electrical Design Review')
+  await openProposalTarget(page)
   await expect(panel(page)).toContainText('Electrical Design Review')
   release()
   await expect(panel(page)).not.toContainText('FEED Engineering Services')

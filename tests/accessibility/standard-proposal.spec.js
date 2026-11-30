@@ -66,7 +66,7 @@ async function standardApi(page, state) {
       return route.fulfill({ json: { section_key: 'experience', required: [], files: [] } })
     }
     if (/\/quotes\/[^/]+\/workspace\/$/.test(path) && method === 'GET') {
-      return route.fulfill({ json: { quote_id: 'q', builder: 'standard', current: state.version ? { id: `v${state.version}`, version: state.version, content: content(state.version, state.approved) } : null,
+      return route.fulfill({ json: { quote_id: 'q', builder: 'standard', current: state.version ? { id: `v${state.version}`, version: state.version, content: { ...content(state.version, state.approved), ...(state.buildFindings ? { build_findings: state.buildFindings } : {}) } } : null,
         history: state.version ? [{ id: `v${state.version}`, version: state.version, created_at: '2026-11-23T08:00:00Z', reason: 'generated from tender' }] : [] } })
     }
     if (/\/workspace\/jobs\/[^/]+\/$/.test(path)) {
@@ -123,32 +123,51 @@ async function standardApi(page, state) {
 
 async function open(page, options = {}) {
   const state = { version: 1, approved: {}, jobs: [{ id: 'job-1', status: 'succeeded', attempts: 1, result_version: 1 }], reviews: [], calls: [], selection: [], evidence: [], ...options }
-  await openPreparation(page, { beforeOpen: async target => standardApi(target, state) })
+  await openPreparation(page, { target: 'write', beforeOpen: async target => standardApi(target, state) })
   const root = page.getByRole('region', { name: 'Technical proposal', exact: true })
   await expect(root).toBeVisible()
-  return { state, root }
+  return { state, root, workspace: page.getByLabel('Selected proposal', { exact: true }) }
 }
 
-test('workspace shows one proposal document, its status and issues in proposal language', async ({ page }) => {
-  const { root } = await open(page)
-  await expect(root.getByText('Needs attention', { exact: true })).toBeVisible()
-  await expect(root.getByText('0 of 5 sections approved · 1 issue to fix')).toBeVisible()
-  await expect(root.getByText(/Q-102134 Technical Proposal · V1 \(PDF\)/)).toBeVisible()
-  await expect(root.getByRole('link', { name: 'Review & comments' })).toHaveAttribute('href', /\/sales\/proposals\/.+\/preview$/)
-  await expect(root.getByText('Previous Experience needs company evidence')).toBeVisible()
-  await expect(root.getByText('Confirm site access dates')).toBeVisible()
-  await expect(root.getByText('6000116210')).toBeVisible()
-  await expect(root.getByText('120 days')).toBeVisible()
+test('write tab shows document progress and issues, header shows the one next step', async ({ page }) => {
+  const { root, workspace } = await open(page)
+  await expect(root.getByText('0 of 5 sections approved', { exact: true })).toBeVisible()
+  await expect(root.getByText(/Document v1 · Q-102134 Technical Proposal/)).toBeVisible()
+  await expect(workspace.getByRole('button', { name: 'Resolve 1 issue', exact: true })).toBeVisible()
+  await expect(workspace.getByRole('tab', { name: /^Write/ })).toContainText('1')
+  // The proposal stage is shown once, in the workspace header, never as a technical status badge.
+  await expect(root.getByText('Needs attention', { exact: true })).toHaveCount(0)
+  await root.getByText('Document issues').click()
+  await expect(root.getByText(/Previous Experience: company evidence required/).first()).toBeVisible()
+  await expect(root.getByText('Confirm site access dates').first()).toBeVisible()
+  await workspace.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await expect(workspace).toContainText('6000116210')
+  await expect(workspace).toContainText('120 days')
+  await workspace.getByRole('tab', { name: /^Write/ }).click()
   expect(await root.innerText()).not.toMatch(INTERNAL)
   const scan = await new AxeBuilder({ page }).include('.ssp').analyze()
   expect(scan.violations.filter(item => ['serious', 'critical'].includes(item.impact))).toEqual([])
   await root.screenshot({ path: 'test-results/standard-proposal-workspace.png' })
 })
 
+test('provider failures collapse into one banner with a single retry', async ({ page }) => {
+  const failed = title => ({ severity: 'ERROR', code: 'SECTION_NOT_DRAFTED', message: `${title}: could not be drafted (provider_request)` })
+  const { state, root, workspace } = await open(page, { buildFindings: ['1. QUALIFICATION STATEMENT', '2.4 WORK SCHEDULE'].map(failed) })
+  const banner = root.getByRole('alert').filter({ hasText: 'could not be drafted' })
+  await expect(banner).toContainText('2 sections could not be drafted')
+  await expect(banner).toContainText('provider_request')
+  await expect(root.getByText(/could not be drafted \(provider_request\)/)).toHaveCount(0)
+  await expect(root.getByText('Must fix')).toHaveCount(0)
+  await expect(workspace.getByRole('button', { name: 'Retry generation', exact: true })).toHaveCount(2)
+  await expect(root.getByRole('article', { name: '1. QUALIFICATION STATEMENT' })).toContainText('Not drafted')
+  await banner.getByRole('button', { name: 'Retry generation', exact: true }).click()
+  await expect.poll(() => state.calls.filter(call => call === 'generate').length).toBe(1)
+})
+
 test('generate: tender documents preselected, check shows what each section is written from', async ({ page }) => {
-  const { state, root } = await open(page, { version: 0, jobs: [null] })
-  await expect(root.getByText('Not generated', { exact: true })).toBeVisible()
-  await root.getByRole('tab', { name: 'Generate', exact: true }).click()
+  const { state, root, workspace } = await open(page, { version: 0, jobs: [null] })
+  await expect(root.getByText('No draft yet', { exact: true })).toBeVisible()
+  await expect(workspace.getByRole('button', { name: 'Generate draft', exact: true })).toBeVisible()
   await expect(root.getByRole('checkbox', { name: 'Tender (2)' })).toBeChecked()
   await expect(root.getByRole('checkbox', { name: '250626 ADON Email (RFT).msg' })).toBeChecked()
   await expect(root.getByRole('checkbox', { name: 'Q-102134 Technical Proposal.pdf' })).not.toBeChecked()
@@ -164,24 +183,25 @@ test('generate: tender documents preselected, check shows what each section is w
   await root.getByRole('button', { name: 'Generate proposal' }).click()
   await expect(root.getByText('Building the proposal')).toBeVisible({ timeout: 10000 })
   await expect(root.getByText('The proposal was generated. Review each section next.')).toBeVisible({ timeout: 15000 })
+  await expect(root.getByRole('navigation', { name: 'Proposal sections' })).toBeVisible()
   expect(state.calls).toEqual(['select', 'plan', 'generate'])
 })
 
-test('evidence review shows the draft and its tender sources, approves and rewrites with instructions', async ({ page }) => {
+test('section review shows the draft and its tender sources, approves and rewrites with instructions', async ({ page }) => {
   const { state, root } = await open(page)
-  await root.getByRole('tab', { name: 'Evidence review', exact: true }).click()
-  const execution = root.getByRole('listitem').filter({ hasText: '2.3 METHOD STATEMENT / EXECUTION' }).first()
-  await execution.locator('summary').click()
+  const nav = root.getByRole('navigation', { name: 'Proposal sections' })
+  await nav.getByRole('button', { name: /2\.3 METHOD STATEMENT/ }).click()
+  const execution = root.getByRole('article', { name: '2.3 METHOD STATEMENT / EXECUTION' })
   await expect(execution.getByText('Rejlers will deliver the FEED for the replacement of the firewater network.')).toBeVisible()
   await expect(execution.getByText('Request for Tender.pdf')).toBeVisible()
   await expect(execution.getByText('Rejlers standard methodology')).toBeVisible()
-  await expect(execution.getByRole('button', { name: 'Approve' })).toBeDisabled()
-  await root.getByRole('textbox', { name: /Review note/ }).fill('Use months instead of weeks')
-  await execution.getByRole('button', { name: 'Approve' }).click()
+  await expect(execution.getByRole('button', { name: 'Approve section' })).toBeDisabled()
+  await execution.getByRole('textbox', { name: /Review note/ }).fill('Use months instead of weeks')
+  await execution.getByRole('button', { name: 'Approve section' }).click()
   await expect(root.getByText('2.3 METHOD STATEMENT / EXECUTION approved.')).toBeVisible()
   expect(state.reviews[0]).toMatchObject({ section_key: 'execution', approved: true, reason: 'Use months instead of weeks' })
-  const schedule = root.getByRole('listitem').filter({ hasText: '2.4 WORK SCHEDULE' }).first()
-  await schedule.locator('summary').click()
+  await nav.getByRole('button', { name: /2\.4 WORK SCHEDULE/ }).click()
+  const schedule = root.getByRole('article', { name: '2.4 WORK SCHEDULE' })
   await schedule.getByRole('button', { name: 'Rewrite section' }).click()
   await expect(root.getByText('The section was rebuilt. Review it again.')).toBeVisible({ timeout: 15000 })
   expect(state.calls).toContain('rebuild:schedule:Use months instead of weeks')
@@ -191,9 +211,9 @@ test('evidence review shows the draft and its tender sources, approves and rewri
 
 test('evidence sections take company evidence inline and add it to the PDF', async ({ page }) => {
   const { state, root } = await open(page)
-  await root.getByRole('tab', { name: 'Evidence review', exact: true }).click()
-  const experience = root.getByRole('listitem').filter({ hasText: '2.1 PREVIOUS EXPERIENCE' }).first()
-  await expect(experience.locator('details')).toHaveAttribute('open', '')
+  // The first section that needs attention opens by default.
+  const experience = root.getByRole('article', { name: '2.1 PREVIOUS EXPERIENCE' })
+  await expect(experience).toBeVisible()
   await expect(experience.getByText('Needed: Relevant project references, FEED experience list.')).toBeVisible()
   await expect(experience.getByText('No evidence uploaded yet.', { exact: false })).toBeVisible()
   await experience.getByLabel('Upload evidence for 2.1 PREVIOUS EXPERIENCE').setInputFiles({ name: 'Project references.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF') })
@@ -206,11 +226,11 @@ test('evidence sections take company evidence inline and add it to the PDF', asy
   expect(audit.violations).toEqual([])
 })
 
-test('preview loads the proposal PDF and jumps to a section', async ({ page }) => {
+test('preview opens beside the selected section and follows section changes', async ({ page }) => {
   const { state, root } = await open(page)
-  await root.getByRole('tab', { name: 'Preview', exact: true }).click()
-  const frame = root.locator('iframe')
-  await expect(frame).toHaveAttribute('src', /#page=1$/)
+  await root.getByRole('button', { name: 'Preview', exact: true }).click()
+  const frame = root.getByRole('complementary', { name: 'PDF preview' }).locator('iframe')
+  await expect(frame).toHaveAttribute('src', /#page=8$/)
   await root.getByRole('navigation', { name: 'Proposal sections' }).getByRole('button', { name: /2\.3 METHOD STATEMENT/ }).click()
   await expect(frame).toHaveAttribute('src', /#page=12$/)
   expect(state.calls.filter(call => call.startsWith('pdf:'))).toEqual(['pdf:1'])
@@ -219,7 +239,7 @@ test('preview loads the proposal PDF and jumps to a section', async ({ page }) =
 test('narrow screens keep the workspace usable without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const { root } = await open(page)
-  await root.getByRole('tab', { name: 'Evidence review', exact: true }).click()
+  await expect(root.getByRole('navigation', { name: 'Proposal sections' })).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(1)
   await root.screenshot({ path: 'test-results/standard-proposal-mobile.png' })

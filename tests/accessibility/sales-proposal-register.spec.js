@@ -9,11 +9,14 @@ const selectRow = (page, index) => register(page).getByRole('button', {
 });
 const recordRows = page => register(page).locator('tbody tr').filter({ has: page.getByRole('button', { name: /^Select proposal / }) });
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true });
+const workspacePage = page => selected(page);
+const openWorkspace = async page => { await expect(selected(page).getByRole('tab', { name: 'Overview', exact: true })).toBeVisible(); };
+const moreActions = async scope => { await scope.getByLabel('More proposal actions', { exact: true }).click(); };
 
 async function ready(page) {
   await expect(recordRows(page)).toHaveCount(6);
   await expect(selected(page)).toContainText('FEED Engineering Services');
-  await expect(selected(page).getByRole('button', { name: 'Edit', exact: true })).toBeEnabled();
+  await expect(selected(page).getByRole('tab', { name: 'Overview', exact: true })).toBeVisible();
   await expect(selected(page)).toContainText('Technical_Proposal.pdf');
 }
 
@@ -23,7 +26,9 @@ test('reference register uses real shell, six readable rows and balanced selecte
   await ready(page);
   await expect(register(page).getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(register(page)).toContainText('1–6 of 6');
-  await expect(selected(page).getByRole('tab', { name: 'Summary', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(selected(page).getByRole('list', { name: 'Proposal stage', exact: true })).toBeVisible();
+  await expect(selected(page).getByRole('region', { name: 'Next step', exact: true })).toBeVisible();
+  await expect(register(page).getByRole('tab', { name: /^Preparation/ })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('proposal-register-reference-1586.png'), fullPage: true });
   const geometry = await page.evaluate(() => {
     const box = selector => {
@@ -36,14 +41,8 @@ test('reference register uses real shell, six readable rows and balanced selecte
     const pageBox = box('.spg-page');
     return { main: box('main.main-content'), page: pageBox, register: box('[aria-label="Proposal register"]'),
       workspace: box('[aria-label="Selected proposal"]'), header: box('header:has(nav[aria-label="Primary navigation"])'),
-      notice: box('.spg-workspace-content .spg-notice'), footer: box('.spg-workspace-footer'),
-      codeClipped: [...reg.querySelectorAll('tbody .spg-col-code span')].some(node => {
-        const range = document.createRange(); range.selectNodeContents(node);
-        const cell = node.closest('td'), style = getComputedStyle(cell);
-        return range.getBoundingClientRect().width > cell.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
-      }),
       rowHeights: [...reg.querySelectorAll('tbody tr')].map(row => row.getBoundingClientRect().height),
-      codeFont: getComputedStyle(cell).fontSize,
+      titleCellFont: getComputedStyle(cell).fontSize,
       cellFont: getComputedStyle(reg.querySelector('tbody .spg-col-deadline')).fontSize,
       rowFont: getComputedStyle(rowButton).fontSize,
       family: getComputedStyle(document.querySelector('.spg-page')).fontFamily,
@@ -53,18 +52,17 @@ test('reference register uses real shell, six readable rows and balanced selecte
   expect(geometry.header.height).toBe(56);
   expect(geometry.main.x).toBeGreaterThanOrEqual(249);
   expect(geometry.main.x).toBeLessThanOrEqual(251);
-  expect(geometry.workspace.width / geometry.register.width).toBeGreaterThan(.93);
-  expect(geometry.workspace.width / geometry.register.width).toBeLessThan(1.08);
+  // The peek pane gets more room than the list (3:2), so the next step and documents stay readable.
+  expect(geometry.workspace.width / geometry.register.width).toBeGreaterThan(1.3);
+  expect(geometry.workspace.width / geometry.register.width).toBeLessThan(1.6);
   for (const height of geometry.rowHeights) expect(height).toBeGreaterThanOrEqual(65);
   for (const height of geometry.rowHeights) expect(height).toBeLessThanOrEqual(70);
   expect(geometry.cellFont).toBe('14px');
-  expect(geometry.codeFont).toBe('16px');
+  expect(geometry.titleCellFont).toBe('14px');
   expect(geometry.rowFont).toBe('16px');
   expect(geometry.family).toContain('Roboto');
   expect(geometry.register.bottom).toBeLessThanOrEqual(992);
   expect(geometry.workspace.bottom).toBeLessThanOrEqual(992);
-  expect(geometry.notice.bottom).toBeLessThanOrEqual(geometry.footer.y);
-  expect(geometry.codeClipped).toBe(false);
   const accessibility = await new AxeBuilder({ page }).include('.spg-page').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
   expect(accessibility.violations).toEqual([]);
   expect(state.pageErrors).toEqual([]);
@@ -82,6 +80,7 @@ test('status, owner and text filters use all paginated API rows and reset predic
   await expect(recordRows(page)).toHaveCount(1);
   await expect(register(page)).toContainText('Piping Stress Analysis');
   await register(page).getByRole('tab', { name: 'All', exact: true }).click();
+  await register(page).getByRole('button', { name: 'Filters', exact: true }).click();
   await register(page).getByRole('combobox', { name: 'Owner', exact: true }).selectOption('12');
   await expect(recordRows(page)).toHaveCount(3);
   await register(page).getByLabel('Search proposals', { exact: true }).fill('Instrumentation');
@@ -104,7 +103,9 @@ test('paging, sorting and column selection retain stable proposal identity', asy
   expect(await recordRows(page).allTextContents()).not.toEqual(firstPage);
   await register(page).getByRole('button', { name: 'Previous page', exact: true }).click();
   await expect(recordRows(page)).toHaveText(firstPage);
-  await register(page).getByRole('button', { name: 'Sort by VF code', exact: true }).click();
+  await register(page).getByLabel('Columns', { exact: true }).click();
+  await register(page).getByRole('checkbox', { name: 'Code', exact: true }).check();
+  await register(page).getByRole('button', { name: 'Sort by Code', exact: true }).click();
   expect(await recordRows(page).allTextContents()).not.toEqual(firstPage);
   await register(page).getByLabel('Columns', { exact: true }).click();
   await expect(register(page).locator('thead .spg-col-deadline')).toHaveCount(1);
@@ -154,7 +155,8 @@ test('draft creation inherits the opportunity client and retains all input after
 test('existing edit dialog retains failed changes and submitted proposals remain locked', async ({ page }) => {
   const state = await prepareProposalRegister(page, { patchStatuses: { [proposalRegisterId(0)]: [400, 200] } });
   await ready(page);
-  await selected(page).getByRole('button', { name: 'Edit', exact: true }).click();
+  await moreActions(selected(page));
+  await selected(page).getByRole('button', { name: 'Edit details', exact: true }).click();
   const record = page.getByRole('dialog');
   await record.getByRole('textbox', { name: 'Scope', exact: true }).fill('Changed scope, retained after failure.');
   await record.getByRole('button', { name: 'Save changes', exact: true }).click();
@@ -164,14 +166,16 @@ test('existing edit dialog retains failed changes and submitted proposals remain
   await expect(record.getByRole('textbox', { name: 'Scope', exact: true })).toHaveCount(0);
   await record.getByRole('button', { name: 'Close record', exact: true }).click();
   await selectRow(page, 3).click();
-  await expect(selected(page).getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+  await expect(selected(page)).toContainText('Civil Condition Assessment');
+  await moreActions(selected(page));
+  await expect(selected(page).getByRole('button', { name: 'Edit details', exact: true })).toBeDisabled();
   expect(state.mutations.filter(item => item.action === 'edit')).toHaveLength(2);
 });
 
 test('guarded export sends selected scope to the server and reports permission denial', async ({ page }) => {
   const state = await prepareProposalRegister(page);
   await ready(page);
-  await register(page).getByRole('button', { name: 'Sort by VF code', exact: true }).click();
+  await register(page).getByRole('button', { name: 'Sort by Proposal', exact: true }).click();
   const orderedLabels = await register(page).getByRole('button', { name: /^Select proposal / }).evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
   const orderedIds = orderedLabels.map(label => state.rows.find(row => label === `Select proposal ${row.quote_number} revision ${row.version}`).id);
   const orderedDownloadPromise = page.waitForEvent('download');
@@ -193,19 +197,19 @@ test('proposal, PDF review and file versions stay distinct and internal feedback
   const state = await prepareProposalRegister(page, { reviewSubmissions: [{ id: 'internal-feedback-1', outcome: 'reviewed',
     note: 'Internal review complete.', actor: { id: 11, name: 'Aisha Noor' }, created_at: '2026-10-01T05:00:00Z' }] });
   await ready(page);
-  await expect(selected(page).locator('.spg-revision')).toHaveText('Revision 02');
-  await expect(selected(page).getByRole('row', { name: /Technical_Proposal.pdf/ })).toContainText('PDF rev 03');
-  await expect(selected(page).getByRole('row', { name: /Commercial_Proposal.xlsx/ })).toContainText('v1');
-  await expect(selected(page).locator('.spg-status')).toHaveText('In review');
-  await expect(selected(page).getByRole('button', { name: 'Prepare submission', exact: true })).toBeDisabled();
+  await expect(selected(page).locator('.spg-revision')).toHaveText('Rev 02');
+  await expect(selected(page).locator('.spg-doc-row')).toContainText('PDF v03');
+  await expect(selected(page).locator('.spg-stage-current')).toContainText('In review');
+  await expect(selected(page).getByRole('button', { name: 'Submit to client', exact: true })).toHaveCount(0);
+  await expect(selected(page).getByRole('button', { name: 'Approve proposal', exact: true })).toBeVisible();
   await expect(selected(page)).toContainText('09 Oct 2026');
   await expect(selected(page)).not.toContainText('31 Dec 2026');
-  await expect(selected(page).getByText('Supporting documents (4)', { exact: true })).toBeVisible();
-  await selected(page).getByRole('tab', { name: 'Documents', exact: true }).click();
-  await expect(selected(page).getByRole('row', { name: /Commercial_Proposal.xlsx/ })).toContainText('Opportunity attachment');
-  await expect(selected(page)).toContainText('RADAI attachments belong to the opportunity');
-  await selected(page).getByRole('tab', { name: 'Approvals', exact: true }).click();
-  await expect(selected(page)).toContainText('No proposal approval is recorded.');
+  await selected(page).getByText('Supporting documents (5)', { exact: true }).click();
+  await expect(selected(page).getByRole('listitem').filter({ hasText: 'Commercial_Proposal.xlsx' })).toContainText('v1');
+  await openWorkspace(page);
+  await workspacePage(page).getByRole('tab', { name: 'Review', exact: true }).click();
+  await expect(workspacePage(page)).toContainText('Not approved yet.');
+  await expect(workspacePage(page)).toContainText('Comments are internal feedback and do not grant approval.');
   expect(state.mutations).toEqual([]);
 });
 
@@ -213,8 +217,7 @@ test('governed approval and client submission retain failed input and recorded e
   const id = proposalRegisterId(0);
   const state = await prepareProposalRegister(page, { approveStatuses: { [id]: [403, 200] }, submitStatuses: { [id]: [503, 200] } });
   await ready(page);
-  await selected(page).getByRole('button', { name: 'Review approvals', exact: true }).click();
-  await selected(page).getByRole('button', { name: 'Review and approve', exact: true }).click();
+  await selected(page).getByRole('button', { name: 'Approve proposal', exact: true }).click();
   const approval = dialog(page, 'Review and approve proposal');
   await approval.getByRole('textbox', { name: 'Approval comment', exact: true }).fill('Retain the actual approval comment.');
   await approval.getByRole('button', { name: 'Approve proposal', exact: true }).click();
@@ -223,8 +226,8 @@ test('governed approval and client submission retain failed input and recorded e
   expect(state.rows[0].approved_at).toBeNull();
   await approval.getByRole('button', { name: 'Approve proposal', exact: true }).click();
   await expect(approval).toHaveCount(0);
-  await expect(selected(page).locator('.spg-status')).toHaveText('Approved');
-  await selected(page).getByRole('button', { name: 'Prepare submission', exact: true }).click();
+  await expect(selected(page).locator('.spg-stage-current')).toContainText('Approved');
+  await selected(page).getByRole('button', { name: 'Submit to client', exact: true }).click();
   const submission = dialog(page, 'Submit proposal to client');
   await submission.getByLabel(/^Client recipient/).fill('recipient@example.test');
   await submission.getByLabel(/^Submission evidence or reference/).fill('Synthetic receipt 500');
@@ -234,10 +237,13 @@ test('governed approval and client submission retain failed input and recorded e
   await expect(submission.getByLabel(/^Submission evidence or reference/)).toHaveValue('Synthetic receipt 500');
   await submission.getByRole('button', { name: 'Record submission', exact: true }).click();
   await expect(submission).toHaveCount(0);
-  await selected(page).getByRole('tab', { name: 'Submission', exact: true }).click();
-  await expect(selected(page)).toContainText('recipient@example.test');
-  await expect(selected(page)).toContainText('Synthetic receipt 500');
-  await expect(selected(page).getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
+  await expect(selected(page).locator('.spg-stage-current')).toContainText('Submitted');
+  await openWorkspace(page);
+  await workspacePage(page).getByRole('tab', { name: 'Submit', exact: true }).click();
+  await expect(workspacePage(page)).toContainText('recipient@example.test');
+  await expect(workspacePage(page)).toContainText('Synthetic receipt 500');
+  await moreActions(workspacePage(page));
+  await expect(workspacePage(page).getByRole('button', { name: 'Edit details', exact: true })).toBeDisabled();
   expect(state.mutations.filter(item => item.action === 'approve')).toHaveLength(2);
   expect(state.mutations.filter(item => item.action === 'submit')).toHaveLength(2);
 });
@@ -248,7 +254,6 @@ test('preview navigation returns to the same selected proposal with unchanged sh
   const shell = () => page.evaluate(() => ({ left: document.querySelector('main.main-content').getBoundingClientRect().x,
     header: document.querySelector('header:has(nav[aria-label="Primary navigation"])').getBoundingClientRect().height }));
   const before = await shell();
-  await selected(page).getByRole('tab', { name: 'Documents', exact: true }).click();
   await selected(page).getByRole('link', { name: 'Preview & comment', exact: true }).first().click();
   await expect(page.locator('.sppdf-raster-host canvas')).toBeVisible({ timeout: 50000 });
   expect(await shell()).toEqual(before);
@@ -257,6 +262,35 @@ test('preview navigation returns to the same selected proposal with unchanged sh
   await expect(selectRow(page, 0)).toBeVisible();
   expect(await shell()).toEqual(before);
   expect(state.pageErrors).toEqual([]);
+});
+
+test('Continue review opens the Preview & comment workspace on the Section review tab', async ({ page }) => {
+  test.setTimeout(90000);
+  const technicalWorkspace = { builder: 'standard', current: { id: 'v3', version: 3, content: {
+    template_version: 'rejlers_authored_v1', build_findings: [], publication_validation: { ready: false, blockers: [] },
+    sections: [
+      { key: 'cover', title: 'COVER PAGE', kind: 'cover', pages: [1, 1], approved: true, blocks: [], paragraphs: [] },
+      { key: 'schedule', title: '2.4 WORK SCHEDULE', kind: 'authored', pages: [2, 2], approved: false, blocks: [], paragraphs: [] },
+    ] } } };
+  const state = await prepareProposalRegister(page, { technicalWorkspace });
+  await ready(page);
+  await selected(page).getByRole('button', { name: 'Continue review', exact: true }).first().click();
+  await expect(page.getByRole('tab', { name: 'Section review', exact: true })).toHaveAttribute('aria-selected', 'true', { timeout: 50000 });
+  expect(state.pageErrors).toEqual([]);
+});
+
+test('proposal work happens in the side panel beside the register', async ({ page }) => {
+  const state = await prepareProposalRegister(page);
+  await ready(page);
+  await selectRow(page, 1).click();
+  await expect(selected(page).getByRole('heading', { level: 2 })).toHaveText('Electrical Design Review');
+  await selected(page).getByRole('tab', { name: 'Review', exact: true }).click();
+  await expect(selected(page).getByRole('tab', { name: 'Review', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(register(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open workspace', exact: true })).toHaveCount(0);
+  await expect(selectRow(page, 1)).toBeVisible();
+  expect(state.pageErrors).toEqual([]);
+  expect(state.mutations).toEqual([]);
 });
 
 test('failed register retries honestly and an empty register invents no proposals or approval counts', async ({ page }) => {
@@ -281,7 +315,7 @@ test('client and missing-deadline filters never substitute proposal validity for
   rows[1].deal_details.submission_due_date = null;
   await prepareProposalRegister(page, { rows });
   await ready(page);
-  await register(page).getByRole('button', { name: 'Proposal filters', exact: true }).click();
+  await register(page).getByRole('button', { name: 'Filters', exact: true }).click();
   await register(page).getByLabel('Client', { exact: true }).selectOption('client-2');
   await expect(recordRows(page)).toHaveCount(2);
   await register(page).getByLabel('Deadline filter', { exact: true }).selectOption('missing');
@@ -292,14 +326,14 @@ test('client and missing-deadline filters never substitute proposal validity for
   await expect(selected(page).locator('.spg-facts').filter({ hasText: 'Submission deadline' })).not.toContainText('31 Dec');
 });
 
-test('intermediate 1024px workspace contains tabs and facts without obscuring submission', async ({ page }, testInfo) => {
+test('intermediate 1024px layout keeps stage, facts and workspace tabs inside the viewport', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1024, height: 960 });
   await prepareProposalRegister(page);
   await ready(page);
   const geometry = await selected(page).evaluate(node => {
     const workspace = node.getBoundingClientRect();
     return { right: workspace.right, viewport: innerWidth, pageWidth: document.documentElement.scrollWidth,
-      tabs: [...node.querySelectorAll('.spg-workspace-tabs button')].map(tab => ({ name: tab.textContent, right: tab.getBoundingClientRect().right })),
+      stages: [...node.querySelectorAll('.spg-stages li')].map(stage => stage.getBoundingClientRect().right),
       facts: [...node.querySelectorAll('.spg-facts div')].map(fact => {
         const label = fact.querySelector('dt'), value = fact.querySelector('dd').getBoundingClientRect();
         const textRange = document.createRange(); textRange.selectNodeContents(label);
@@ -310,15 +344,18 @@ test('intermediate 1024px workspace contains tabs and facts without obscuring su
   await page.screenshot({ path: testInfo.outputPath('proposal-register-1024.png'), fullPage: true });
   await testInfo.attach('intermediate-layout', { body: JSON.stringify(geometry, null, 2), contentType: 'application/json' });
   expect(geometry.pageWidth).toBeLessThanOrEqual(geometry.viewport + 1);
-  for (const tab of geometry.tabs) expect(tab.right, `${tab.name} tab`).toBeLessThanOrEqual(geometry.right);
+  for (const right of geometry.stages) expect(right).toBeLessThanOrEqual(geometry.right);
   expect(geometry.facts.filter(fact => fact.overlap)).toEqual([]);
-  await selected(page).getByRole('tab', { name: 'Submission', exact: true }).click();
-  await expect(selected(page).getByRole('heading', { name: 'Client submission', exact: true })).toBeVisible();
-  await selected(page).getByRole('tab', { name: 'Documents', exact: true }).click();
-  const upload = selected(page).getByRole('link', { name: 'Upload files', exact: true });
-  await upload.click({ trial: true });
-  await expect(upload).toBeInViewport();
-  await expect(upload).toHaveAttribute('href', /opportunities.*record=opportunity-1/);
+  await openWorkspace(page);
+  const tabs = await workspacePage(page).evaluate(node => ({ right: node.getBoundingClientRect().right,
+    tabs: [...node.querySelectorAll('.spg-workspace-tabs button')].map(tab => tab.getBoundingClientRect().right) }));
+  for (const right of tabs.tabs) expect(right).toBeLessThanOrEqual(tabs.right);
+  await workspacePage(page).getByRole('tab', { name: 'Submit', exact: true }).click();
+  await expect(workspacePage(page).getByRole('heading', { name: 'Client submission', exact: true })).toBeVisible();
+  await workspacePage(page).getByRole('tab', { name: 'Overview', exact: true }).click();
+  const folder = workspacePage(page).getByRole('link', { name: 'Proposal folder', exact: true });
+  await expect(folder).toBeInViewport();
+  await expect(folder).toHaveAttribute('href', /opportunities.*record=opportunity-1/);
 });
 
 for (const width of [1920, 1366, 390]) test(`proposal register controls remain reachable at ${width}px`, async ({ page }, testInfo) => {
@@ -327,8 +364,13 @@ for (const width of [1920, 1366, 390]) test(`proposal register controls remain r
   await ready(page);
   const overflow = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
   expect(overflow.scroll).toBeLessThanOrEqual(overflow.width + 1);
-  await selected(page).getByRole('tab', { name: 'Documents', exact: true }).click();
   await expect(selected(page).getByRole('link', { name: 'Preview & comment', exact: true }).first()).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath(`proposal-register-${width}.png`), fullPage: true });
+  await openWorkspace(page);
+  const workspaceOverflow = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
+  expect(workspaceOverflow.scroll).toBeLessThanOrEqual(workspaceOverflow.width + 1);
+  await page.screenshot({ path: testInfo.outputPath(`proposal-workspace-${width}.png`), fullPage: true });
+  const audit = await new AxeBuilder({ page }).include('.spg-page').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  expect(audit.violations).toEqual([]);
   expect(state.pageErrors).toEqual([]);
 });

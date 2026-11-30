@@ -204,12 +204,18 @@ export async function prepareProposalRegister(page, configuration = {}) {
       results: state.rows.map(row => row.deal_details), next: null } });
     if (path.endsWith('/clients/') && method === 'GET') return route.fulfill({ json: { count: 3,
       results: [...new Map(state.rows.map(row => [row.client, row.client_details])).values()], next: null } });
+    // Optional standard Technical Proposal (drives the "Continue review" next step).
+    if (state.technicalWorkspace && /\/quotes\/[^/]+\/workspace\/$/.test(path)) return route.fulfill({ json: state.technicalWorkspace });
+    if (state.technicalWorkspace && /\/quotes\/[^/]+\/workspace\/jobs\/[^/]+\/$/.test(path)) return route.fulfill({ json: { job: null } });
     if (path.endsWith('/workspace/')) {
       const counts = [1, 2, state.files.length, 1, 0, 0];
       const folders = folderNames.map((name, index) => ({ key: name.toLowerCase(), name, item_count: counts[index] }));
       return route.fulfill({ json: { status: 'not_configured', can_upload: false, folders,
         radai_storage: { status: 'ready', can_upload: true, max_upload_bytes: 10485760, message: '', folders } } });
     }
+    // Read-only source lists the technical proposal builder loads on mount.
+    if (/\/sales\/deals\/[^/]+\/analysis\/registry\/$/.test(path) && method === 'GET') return route.fulfill({ json: { sources: [], next_offset: null } });
+    if (/\/sales\/deals\/[^/]+\/analysis\/source-selection\/$/.test(path) && method === 'GET') return route.fulfill({ json: { source_keys: [], snapshot: '', stale: false } });
     if (path.endsWith('/workspace/folders/proposal/files/')) return route.fulfill({ json: { files: state.files, next_cursor: null } });
     if (/\/sales\/deals\/[^/]+\/$/.test(path)) {
       const id = path.split('/deals/')[1].split('/')[0];

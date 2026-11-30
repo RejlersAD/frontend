@@ -67,6 +67,13 @@ export async function prepareProposalReview(page, configuration = {}) {
       roles: [{ code: 'super_admin', name: 'Super Administrator' }], modules: [],
     } });
     if (path.endsWith('/my-profile-photo/')) return route.fulfill({ status: 204, body: '' });
+    // Section approval of the standard Technical Proposal (before the generic /review/ routes).
+    if (state.technicalWorkspace && path.endsWith(`/quotes/${proposalId}/workspace/review/`)) {
+      state.mutations.push({ action: 'section-review', body, path });
+      const section = state.technicalWorkspace.current.content.sections.find(item => item.key === body.section_key);
+      if (section) section.approved = Boolean(body.approved);
+      return route.fulfill({ json: state.technicalWorkspace.current });
+    }
     if (path.endsWith('/review/') && request.method() === 'GET') {
       const selected = url.searchParams.get('document_id');
       if (state.reviewHolds[selected]) await state.reviewHolds[selected];
@@ -129,6 +136,21 @@ export async function prepareProposalReview(page, configuration = {}) {
       state.editJobs = [{ id: 'edit-job', status: 'running', attempts: 1, result_version: null },
         { id: 'edit-job', status: 'succeeded', attempts: 1, result_version: state.technicalWorkspace.current.version + 1 }];
       return route.fulfill({ status: 202, json: { job: { id: 'edit-job', status: 'queued', attempts: 0, summary: { mode: 'edit' } } } });
+    }
+    if (state.technicalWorkspace && path.endsWith(`/quotes/${proposalId}/workspace/plan/`)) {
+      return route.fulfill({ json: state.technicalPlan || { plan: [], findings: [], facts: {}, tender: { documents: 1, requirements: 1 } } });
+    }
+    if (state.technicalWorkspace && path.endsWith(`/quotes/${proposalId}/workspace/generate/`)) {
+      state.mutations.push({ action: 'generate', body, path });
+      state.editJobs = [{ id: 'edit-job', status: 'running', attempts: 1, result_version: null },
+        { id: 'edit-job', status: 'succeeded', attempts: 1, result_version: state.technicalWorkspace.current.version + 1 }];
+      return route.fulfill({ status: 202, json: { job: { id: 'edit-job', status: 'queued', attempts: 0, summary: {} } } });
+    }
+    if (state.technicalWorkspace && /\/workspace\/sections\/[a-z_]+\/regenerate\/$/.test(path)) {
+      state.mutations.push({ action: 'regenerate', body, path });
+      state.editJobs = [{ id: 'edit-job', status: 'running', attempts: 1, result_version: null },
+        { id: 'edit-job', status: 'succeeded', attempts: 1, result_version: state.technicalWorkspace.current.version + 1 }];
+      return route.fulfill({ status: 202, json: { job: { id: 'edit-job', status: 'queued', attempts: 0, summary: {} } } });
     }
     if (state.technicalWorkspace && path.endsWith(`/quotes/${proposalId}/workspace/layout/`)) {
       state.mutations.push({ action: 'layout', body, path });

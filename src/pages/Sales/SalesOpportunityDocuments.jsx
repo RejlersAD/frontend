@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import {
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   ChevronDown,
   Download,
@@ -219,6 +220,8 @@ function DocumentDetails({
     const targetLabel = version ? `version ${version.id}` : "this document";
     const lastVersion =
       !version && Array.isArray(versions?.versions) && versions.versions.length <= 1;
+    // Native confirmation matches the existing destructive-action flow in this workspace.
+    // eslint-disable-next-line no-alert
     const confirmed = globalThis.confirm(
       lastVersion
         ? "Delete this document? This removes the document and all its stored versions."
@@ -581,7 +584,6 @@ DocumentDetails.propTypes = {
 
 export default function SalesOpportunityDocuments({
   record,
-  workspace,
   storage = "sharepoint",
   folders,
   folderKey,
@@ -592,8 +594,12 @@ export default function SalesOpportunityDocuments({
   ready,
   query,
   notice,
+  subfolderPath = [],
+  canCreateFolder = false,
   onQuery,
   onFolder,
+  onSubfolder,
+  onCreateFolder,
   onUpload,
   onRefresh,
   onLoadMore,
@@ -605,7 +611,51 @@ export default function SalesOpportunityDocuments({
   const [sort, setSort] = useState({ key: "modified_at", direction: "desc" });
   const [kind, setKind] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [folderName, setFolderName] = useState("");
+  const [folderError, setFolderError] = useState("");
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const folderDialog = useRef(null);
+  const currentSubfolder = subfolderPath[subfolderPath.length - 1] || null;
+  const openSubfolder = (id) => {
+    setPreviewTarget(null);
+    setSelectedId(null);
+    onSubfolder(id);
+  };
+  const openFolderDialog = () => {
+    setFolderName("");
+    setFolderError("");
+    folderDialog.current?.showModal();
+    requestAnimationFrame(() =>
+      document.getElementById("sod-new-folder-name")?.focus(),
+    );
+  };
+  const submitFolder = async (event) => {
+    event.preventDefault();
+    const name = folderName.trim();
+    if (!name || creatingFolder) return;
+    setCreatingFolder(true);
+    setFolderError("");
+    try {
+      await onCreateFolder(name);
+      folderDialog.current?.close();
+      setFolderName("");
+    } catch (failure) {
+      // Prefer the server's specific reason (name taken, invalid name, missing parent).
+      const data = failure?.response?.data;
+      const nameError = Array.isArray(data?.name) ? data.name.join(" ") : "";
+      const detail = typeof data?.detail === "string" ? data.detail : "";
+      setFolderError(
+        failure?.response?.status === 409
+          ? "A folder or file with this name already exists here. Choose a different name."
+          : nameError ||
+              (data?.code && detail) ||
+              workspaceError(failure, "The folder could not be created. Please retry."),
+      );
+    } finally {
+      setCreatingFolder(false);
+    }
+  };
+  // Folders stay above documents whatever the sort order.
   const visible = (ready ? listing.files : [])
     .filter(
       (file) =>
@@ -616,6 +666,7 @@ export default function SalesOpportunityDocuments({
           (kind === "folder" ? file.is_folder : !file.is_folder)),
     )
     .sort((a, b) => {
+      if (Boolean(a.is_folder) !== Boolean(b.is_folder)) return a.is_folder ? -1 : 1;
       const key = sort.key;
       const comparison =
         key === "size"
@@ -652,6 +703,10 @@ export default function SalesOpportunityDocuments({
       ? previewTarget.file
       : null;
   const openPreview = (file, row) => {
+    if (ready && file.is_folder) {
+      openSubfolder(file.id);
+      return;
+    }
     if (!ready || file.is_folder) return;
     row?.querySelector(".sod-file-cell button")?.focus();
     setSelectedId(file.id);
@@ -725,18 +780,23 @@ export default function SalesOpportunityDocuments({
       >
         <header>
           <div>
-            <h3>{selected?.name || "Documents"}</h3>
+            <h3>{currentSubfolder?.name || selected?.name || "Documents"}</h3>
             <span>
-              {ready && selected?.item_count != null
-                ? `${selected.item_count} ${selected.item_count === 1 ? "item" : "items"}`
-                : "Items —"}
+              {(() => {
+                const count = currentSubfolder
+                  ? listing.item_count
+                  : selected?.item_count;
+                return ready && count != null
+                  ? `${count} ${count === 1 ? "item" : "items"}`
+                  : "Items —";
+              })()}
             </span>
           </div>
           <div className="sod-document-actions">
             <button
               type="button"
               className="sow-upload"
-              onClick={() => folderDialog.current?.showModal()}
+              onClick={openFolderDialog}
             >
               <FolderPlus />
               New folder
@@ -757,6 +817,36 @@ export default function SalesOpportunityDocuments({
             nudge={ready ? listing.files.length : null}
             onRefresh={onRefresh}
           />
+        )}
+        {subfolderPath.length > 0 && (
+          <nav className="sod-subfolder-path" aria-label="Subfolder path">
+            <button
+              type="button"
+              className="sow-icon"
+              aria-label="Up one folder"
+              title="Up one folder"
+              onClick={() =>
+                openSubfolder(subfolderPath[subfolderPath.length - 2]?.id || "")
+              }
+            >
+              <ArrowLeft />
+            </button>
+            <button type="button" onClick={() => openSubfolder("")}>
+              {selected?.name || "Folder"}
+            </button>
+            {subfolderPath.map((part, index) => (
+              <span key={part.id}>
+                <span aria-hidden="true">/</span>
+                {index === subfolderPath.length - 1 ? (
+                  <strong aria-current="page">{part.name}</strong>
+                ) : (
+                  <button type="button" onClick={() => openSubfolder(part.id)}>
+                    {part.name}
+                  </button>
+                )}
+              </span>
+            ))}
+          </nav>
         )}
         <div className="sod-tools">
           <label className="sow-search">
@@ -884,18 +974,27 @@ export default function SalesOpportunityDocuments({
                       <div className="sod-file-cell">
                         <FileIcon file={file} />
                         {file.is_folder ? (
-                          sharePointUrl(file.web_url) ? (
-                            <a
-                              href={sharePointUrl(file.web_url)}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                          <>
+                            <button
+                              type="button"
+                              title={`Open ${file.name}`}
+                              onClick={() => openSubfolder(file.id)}
                             >
                               {file.name}
-                              <ExternalLink />
-                            </a>
-                          ) : (
-                            <span>{file.name}</span>
-                          )
+                            </button>
+                            {sharePointUrl(file.web_url) && (
+                              <a
+                                href={sharePointUrl(file.web_url)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                aria-label={`Open ${file.name} in SharePoint`}
+                                title="Open in SharePoint"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <ExternalLink />
+                              </a>
+                            )}
+                          </>
                         ) : (
                           <button
                             type="button"
@@ -944,7 +1043,13 @@ export default function SalesOpportunityDocuments({
                       <time>{date.date}</time>
                       <span className="sod-time">{date.time}</span>
                     </td>
-                    <td>{file.is_folder ? "Folder" : fileSize(file.size)}</td>
+                    <td>
+                      {file.is_folder
+                        ? Number.isSafeInteger(file.item_count)
+                          ? `${file.item_count} ${file.item_count === 1 ? "item" : "items"}`
+                          : "Folder"
+                        : fileSize(file.size)}
+                    </td>
                     <td>
                       {!file.is_folder && (
                         <button
@@ -1009,7 +1114,7 @@ export default function SalesOpportunityDocuments({
             {listing.next_cursor || query || kind !== "all"
               ? "Search, filters and sorting apply to loaded items."
               : selected
-                ? `Files uploaded here are saved to ${selected.name}.`
+                ? `Files uploaded here are saved to ${[selected.name, ...subfolderPath.map((part) => part.name)].join(" / ")}.`
                 : "Select a folder to browse its files."}
           </span>
         </footer>
@@ -1059,46 +1164,99 @@ export default function SalesOpportunityDocuments({
         ref={folderDialog}
         className="sow-upload-dialog sod-folder-dialog"
         aria-label="New folder"
+        onCancel={(event) => {
+          if (creatingFolder) event.preventDefault();
+        }}
       >
-        <header>
-          <h3>New folder</h3>
-          <button
-            type="button"
-            className="sow-icon"
-            aria-label="Close new folder"
-            onClick={() => folderDialog.current?.close()}
-          >
-            <X />
-          </button>
-        </header>
-        <p>
-          {storage === "radai" ? (
-            "RADAI attachments use the six standard folders. Choose SharePoint files to manage additional subfolders there."
-          ) : (
+        <form
+          className="sow-upload-form sod-folder-form"
+          onSubmit={submitFolder}
+          noValidate
+        >
+          <header className="sow-upload-header">
+            <div>
+              <h3>New folder</h3>
+              <p className="sow-upload-subtitle sod-folder-location">
+                <Folder aria-hidden="true" />
+                <span>
+                  {[record.deal_code, selected?.name || "Folder", ...subfolderPath.map((part) => part.name)].join(" / ")}
+                </span>
+                <span className="sod-folder-storage">
+                  {storage === "radai" ? "RADAI files" : "SharePoint"}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              className="sow-icon"
+              aria-label="Close new folder"
+              disabled={creatingFolder}
+              onClick={() => folderDialog.current?.close()}
+            >
+              <X />
+            </button>
+          </header>
+          {canCreateFolder ? (
             <>
-              Create subfolders inside {selected?.name || "this workspace"}{" "}
-              using SharePoint.
+              <label htmlFor="sod-new-folder-name">
+                Folder name
+                <input
+                  id="sod-new-folder-name"
+                  type="text"
+                  value={folderName}
+                  maxLength={200}
+                  placeholder="e.g. Drafts"
+                  autoComplete="off"
+                  autoFocus
+                  disabled={creatingFolder}
+                  aria-invalid={Boolean(folderError)}
+                  aria-describedby="sod-new-folder-hint"
+                  onChange={(event) => {
+                    setFolderName(event.target.value);
+                    setFolderError("");
+                  }}
+                />
+              </label>
+              <p id="sod-new-folder-hint" className="sod-folder-hint">
+                Up to 200 characters. Avoid \ / : * ? &quot; &lt; &gt; | and
+                a trailing period.
+              </p>
+              {folderError && (
+                <p className="sow-message sow-error" role="alert">
+                  {folderError}
+                </p>
+              )}
             </>
+          ) : (
+            <p className="sow-message" role="status">
+              {!ready
+                ? storage === "sharepoint"
+                  ? "The SharePoint connection needs administrator setup before a folder can be created."
+                  : "File storage is unavailable. Refresh and try again."
+                : "You have read-only access to this workspace. Creating folders requires permission from your administrator."}
+            </p>
           )}
-        </p>
-        {storage === "sharepoint" &&
-        ready &&
-        (selected?.web_url || workspace?.web_url) ? (
-          <a
-            className="sod-open"
-            href={selected?.web_url || workspace.web_url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <ExternalLink />
-            Continue in SharePoint
-          </a>
-        ) : storage === "sharepoint" ? (
-          <p className="sow-message">
-            The SharePoint connection needs administrator setup before a folder
-            can be created.
-          </p>
-        ) : null}
+          <footer className="sow-upload-footer">
+            <button
+              type="button"
+              className="sor-button"
+              disabled={creatingFolder}
+              onClick={() => folderDialog.current?.close()}
+            >
+              {canCreateFolder ? "Cancel" : "Close"}
+            </button>
+            {canCreateFolder && (
+              <button
+                type="submit"
+                className="sow-upload sod-primary"
+                disabled={creatingFolder || !folderName.trim()}
+              >
+                <FolderPlus />
+                {creatingFolder ? "Creating…" : "Create folder"}
+              </button>
+            )}
+          </footer>
+        </form>
       </dialog>
     </div>
   );
@@ -1116,8 +1274,14 @@ SalesOpportunityDocuments.propTypes = {
   ready: PropTypes.bool,
   query: PropTypes.string.isRequired,
   notice: PropTypes.node,
+  subfolderPath: PropTypes.arrayOf(
+    PropTypes.shape({ id: PropTypes.string, name: PropTypes.string }),
+  ),
+  canCreateFolder: PropTypes.bool,
   onQuery: PropTypes.func.isRequired,
   onFolder: PropTypes.func.isRequired,
+  onSubfolder: PropTypes.func.isRequired,
+  onCreateFolder: PropTypes.func.isRequired,
   onUpload: PropTypes.func.isRequired,
   onRefresh: PropTypes.func.isRequired,
   onLoadMore: PropTypes.func.isRequired,

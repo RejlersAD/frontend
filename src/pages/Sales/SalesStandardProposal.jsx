@@ -12,10 +12,9 @@ import {
   RotateCcw,
   ShieldAlert,
   Sparkles,
+  X,
 } from "lucide-react";
-import { Link } from "react-router-dom";
 import salesService from "../../services/sales.service";
-import { proposalTabKey } from "./SalesProposalWorkspace";
 import SalesProposalEvidence from "./SalesProposalEvidence";
 import {
   folderLabel,
@@ -29,7 +28,6 @@ import {
 } from "./standardProposalPresentation";
 import "./SalesStandardProposal.css";
 
-const VIEWS = ["Workspace", "Generate", "Evidence review", "Preview"];
 const POLL_MS = 4000;
 
 const errorText = (error, fallback) => {
@@ -43,6 +41,63 @@ const errorText = (error, fallback) => {
     first(data?.builder) ||
     fallback
   );
+};
+
+const FOLDER_STATUS = [
+  ["updated", "to update"],
+  ["retained", "unchanged"],
+  ["not_applicable", "not applicable"],
+  ["stale_twin", "PDF to regenerate"],
+  ["not_editable", "not editable"],
+];
+
+/** Preview of the in-place folder update: what changes, and what must be done by hand. */
+function FolderUpdatePanel({ preview, busy, onApply, onClose }) {
+  const count = (status) => preview.files.filter((item) => item.status === status).length;
+  const updated = count("updated");
+  const issues = preview.findings.filter((item) => item.severity !== "INFO");
+  return (
+    <section className="ssp-system" aria-label="Technical Proposal folder update">
+      <RefreshCw size={18} aria-hidden="true" />
+      <div>
+        <strong>Technical Proposal folder: {preview.folder}</strong>
+        <p>
+          {FOLDER_STATUS.map(([status, label]) => `${count(status)} ${label}`).join(" · ")}. Only the bid identification,
+          the Deliverables Register and the unpriced Schedule of Fees change; formatting is kept and each file is
+          stored as a new version.
+        </p>
+        {issues.length > 0 && (
+          <ul>
+            {issues.slice(0, 12).map((item, index) => (
+              <li key={index}>
+                <strong>{item.severity}</strong> {item.message}
+              </li>
+            ))}
+            {issues.length > 12 && <li>…and {issues.length - 12} more in the review summary.</li>}
+          </ul>
+        )}
+      </div>
+      <div className="ssp-actions">
+        <button type="button" className="spg-button spg-primary" disabled={Boolean(busy) || !updated} onClick={onApply}>
+          {busy === "folder-apply" ? "Storing…" : `Store ${updated} updated file${updated === 1 ? "" : "s"}`}
+        </button>
+        <button type="button" className="spg-button" onClick={onClose} aria-label="Close the folder update">
+          <X size={15} aria-hidden="true" />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+FolderUpdatePanel.propTypes = {
+  preview: PropTypes.shape({
+    folder: PropTypes.string,
+    files: PropTypes.arrayOf(PropTypes.shape({ status: PropTypes.string })).isRequired,
+    findings: PropTypes.arrayOf(PropTypes.shape({ severity: PropTypes.string, message: PropTypes.string })).isRequired,
+  }).isRequired,
+  busy: PropTypes.string.isRequired,
+  onApply: PropTypes.func.isRequired,
+  onClose: PropTypes.func.isRequired,
 };
 
 function saveBlob(blob, filename) {
@@ -126,7 +181,7 @@ function Progress({ job }) {
             ? `This usually takes a few minutes. You can leave this page; generation continues.${state.retrying ? " Retrying after a temporary problem." : ""}`
             : state.error ||
               (state.version
-                ? `Revision ${state.version} is ready for review.`
+                ? `Version ${state.version} is ready for review.`
                 : "")}
         </small>
       </span>
@@ -135,8 +190,21 @@ function Progress({ job }) {
 }
 Progress.propTypes = { job: PropTypes.object };
 
-export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
-  const [view, setView] = useState("Workspace");
+// Section state for the section list: failed (not drafted), blocked, approved or to review.
+const sectionState = (section, failed) =>
+  section.system.length || failed.some((label) => section.title.toLowerCase() === label || section.title.toLowerCase().startsWith(`${label} `) || label.startsWith(section.title.toLowerCase()))
+    ? "failed"
+    : section.blockers.length
+      ? "blocked"
+      : section.approved
+        ? "approved"
+        : "review";
+const SECTION_STATE_LABEL = { failed: "Not drafted", blocked: "Issues to fix", approved: "Approved", review: "To review" };
+
+export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onStateChange, command }) {
+  const [panel, setPanel] = useState(""); // "generate" while the generation panel is open
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [selectedKey, setSelectedKey] = useState("");
   const [workspace, setWorkspace] = useState(null);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -163,7 +231,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
 
   const current = workspace?.current?.content || null;
   const version = workspace?.current?.version || null;
-  const status = proposalStatus(current, job);
+  const status = useMemo(() => proposalStatus(current, job), [current, job]);
   const sections = useMemo(() => reviewSections(current), [current]);
   // Sections that accept uploaded documents: evidence sections, and authored sections such as
   // 2.6 Specific HSE Requirements whose documents follow the drafted text.
@@ -290,9 +358,10 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
     }
   }, [dealId]);
 
+  const showGenerate = panel === "generate" || (!loading && !current);
   useEffect(() => {
-    if (view === "Generate" && documents === null) loadDocuments();
-  }, [view, documents, loadDocuments]);
+    if (showGenerate && documents === null) loadDocuments();
+  }, [showGenerate, documents, loadDocuments]);
 
   const scanDocuments = async () => {
     const started = await run("scan", () =>
@@ -334,7 +403,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
   // Fetch the compiled binder once per revision when Preview opens.
   const pdfRequested = useRef(null);
   useEffect(() => {
-    if (view !== "Preview" || !version || pdfRequested.current === version)
+    if (!previewOpen || !version || pdfRequested.current === version)
       return;
     pdfRequested.current = version;
     setPdf({ url: "", version, loading: true, error: "" });
@@ -356,7 +425,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
           error: errorText(failure, "The preview could not be loaded."),
         });
       });
-  }, [view, version, quoteId]);
+  }, [previewOpen, version, quoteId]);
   useEffect(
     () => () => {
       if (pdfUrl.current) URL.revokeObjectURL(pdfUrl.current);
@@ -445,36 +514,80 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
     });
   const openPreview = (page) => {
     setPreviewPage(page || 1);
-    setView("Preview");
+    setPreviewOpen(true);
   };
+  // Technical Proposal folder updated in place (DEC-TP-001): preview first, then store new versions.
+  const [folderPreview, setFolderPreview] = useState(null);
+  const folderRequest = useRef(null);
+  const previewFolder = () =>
+    run("folder-preview", async () => {
+      folderRequest.current = crypto.randomUUID();
+      setFolderPreview(await salesService.previewTechnicalProposalFolderUpdate(quoteId));
+    });
+  const applyFolder = () =>
+    run("folder-apply", async () => {
+      const result = await salesService.applyTechnicalProposalFolderUpdate(quoteId, folderRequest.current);
+      setFolderPreview(null);
+      setNotice(
+        `${result.stored.length} file${result.stored.length === 1 ? "" : "s"} of the Technical Proposal folder ` +
+          "stored as new versions; the previous versions remain in the document history.",
+      );
+    });
+  const reviewSummary = () =>
+    run("review-summary", async () => {
+      const summary = await salesService.getTechnicalProposalReviewSummary(quoteId);
+      saveBlob(
+        new Blob([summary.markdown], { type: "text/markdown;charset=utf-8" }),
+        `${summary.proposal.quote_ref} Technical Proposal Review and Compliance Summary.md`,
+      );
+    });
 
-  const nextStep = {
-    empty: {
-      label: "Generate proposal",
-      go: "Generate",
-      text: "Choose the tender documents and generate the first draft.",
-    },
-    generating: {
-      label: "View progress",
-      go: "Generate",
-      text: "The proposal is being generated.",
-    },
-    attention: {
-      label: "Resolve issues",
-      go: "Evidence review",
-      text: "Some issues must be fixed before the proposal can be submitted.",
-    },
-    review: {
-      label: "Continue review",
-      go: "Evidence review",
-      text: "Review and approve each section.",
-    },
-    ready: {
-      label: "Open preview",
-      go: "Preview",
-      text: "All sections are approved and no issues remain.",
-    },
-  }[status.key];
+  const failedLabels = useMemo(
+    () => (issues.system || []).map((item) => String(item.section || "").toLowerCase()).filter(Boolean),
+    [issues],
+  );
+  const states = useMemo(
+    () => Object.fromEntries(sections.map((item) => [item.key, sectionState(item, failedLabels)])),
+    [sections, failedLabels],
+  );
+  const section =
+    sections.find((item) => item.key === selectedKey) ||
+    sections.find((item) => ["failed", "blocked"].includes(states[item.key])) ||
+    sections.find((item) => !item.approved) ||
+    sections[0] ||
+    null;
+  const sectionIndex = section ? sections.indexOf(section) : -1;
+
+  // Report status to the workspace so its header, tabs and next step stay in sync.
+  const starting = busy === "generate";
+  useEffect(() => {
+    onStateChange?.({ builder: "standard", status: loading ? null : status, facts, starting });
+  }, [onStateChange, status, facts, starting, loading]);
+
+  // Commands from the workspace header (next-action button or a deep link); each runs once.
+  const handled = useRef(0);
+  const generateRef = useRef(generate);
+  generateRef.current = generate;
+  useEffect(() => {
+    if (!command || command.id === handled.current || loading) return;
+    handled.current = command.id;
+    if (command.name === "generate") {
+      generateRef.current();
+      return;
+    }
+    if (command.name === "sources") {
+      setPanel("generate");
+      return;
+    }
+    if (command.name === "focus") {
+      const target =
+        command.focus === "first-blocked"
+          ? sections.find((item) => ["failed", "blocked"].includes(states[item.key]))
+          : sections.find((item) => !item.approved);
+      if (target) setSelectedKey(target.key);
+    }
+  }, [command, loading, sections, states]);
+
   const documentsByFolder = useMemo(() => {
     const groups = {};
     for (const row of documents || []) (groups[row.folder] ||= []).push(row);
@@ -484,50 +597,14 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
   }, [documents]);
   const checkIssues = useMemo(() => presentFindings(check?.findings), [check]);
   const checkFacts = useMemo(() => presentFacts(check?.facts), [check]);
+  const otherIssues = issues.blockers.length + issues.checks.length;
 
   return (
     <section
-      className="ssp"
+      className="ssp ssp-write"
       aria-label="Technical proposal"
       aria-busy={loading || Boolean(busy)}
     >
-      <header className="ssp-header">
-        <div>
-          <h3>Technical proposal</h3>
-          <p>
-            {current
-              ? `${current.opportunity_reference} · ${current.client_name} · Version V${version}`
-              : "Company-standard technical proposal"}
-          </p>
-        </div>
-        <span className={`ssp-status ssp-status-${status.key}`}>
-          {status.label}
-        </span>
-      </header>
-      <div
-        className="ssp-tabs"
-        role="tablist"
-        aria-label="Technical proposal views"
-      >
-        {VIEWS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            id={`ssp-tab-${name}`}
-            aria-controls="ssp-panel"
-            aria-selected={view === name}
-            tabIndex={view === name ? 0 : -1}
-            disabled={
-              (name === "Evidence review" || name === "Preview") && !current
-            }
-            onClick={() => setView(name)}
-            onKeyDown={(event) => proposalTabKey(event, VIEWS, view, setView)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
       {error && (
         <p className="ssp-alert ssp-alert-error" role="alert">
           {error}
@@ -538,158 +615,157 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
           {notice}
         </p>
       )}
-      <div
-        id="ssp-panel"
-        role="tabpanel"
-        aria-labelledby={`ssp-tab-${view}`}
-        className="ssp-panel"
-      >
-        {loading ? (
-          <p className="ssp-muted" role="status">
-            Loading the proposal…
-          </p>
-        ) : (
-          <>
-            {view === "Workspace" && (
-              <div className="ssp-grid">
-                <section className="ssp-card ssp-card-wide">
-                  <h4>Status</h4>
-                  {status.total ? (
-                    <>
-                      <div
-                        className="ssp-meter"
-                        role="progressbar"
-                        aria-label="Sections approved"
-                        aria-valuemin={0}
-                        aria-valuemax={status.total}
-                        aria-valuenow={status.approved}
-                        aria-valuetext={`${status.approved} of ${status.total} sections approved`}
-                      >
-                        <span
-                          style={{
-                            width: `${Math.round((status.approved / status.total) * 100)}%`,
-                          }}
-                        />
-                      </div>
-                      <p className="ssp-meter-label">
-                        {status.approved} of {status.total} sections approved
-                        {status.blockers
-                          ? ` · ${status.blockers} issue${status.blockers === 1 ? "" : "s"} to fix`
-                          : ""}
-                      </p>
-                    </>
-                  ) : null}
-                  {generating && <Progress job={job} />}
-                  <p>{nextStep.text}</p>
-                  <button
-                    type="button"
-                    className="spg-button spg-primary"
-                    onClick={() => setView(nextStep.go)}
-                    disabled={!current && nextStep.go !== "Generate"}
+      {loading ? (
+        <p className="ssp-muted" role="status">
+          Loading the proposal…
+        </p>
+      ) : (
+        <>
+          <div className="ssp-toolbar">
+            <div className="ssp-toolbar-status">
+              {status.total ? (
+                <>
+                  <div
+                    className="ssp-meter"
+                    role="progressbar"
+                    aria-label="Sections approved"
+                    aria-valuemin={0}
+                    aria-valuemax={status.total}
+                    aria-valuenow={status.approved}
+                    aria-valuetext={`${status.approved} of ${status.total} sections approved`}
                   >
-                    {nextStep.label}
-                  </button>
-                </section>
-                {current && (
-                  <section className="ssp-card">
-                    <h4>Proposal document</h4>
-                    <p className="ssp-muted">
-                      {current.title} · V{version} (PDF). The Word file is
-                      produced on request.
-                    </p>
-                    <div className="ssp-actions">
-                      <button
-                        type="button"
-                        className="spg-button"
-                        disabled={Boolean(busy)}
-                        onClick={() => download("pdf")}
-                      >
-                        <Download size={15} aria-hidden="true" />
-                        {busy === "download-pdf"
-                          ? "Downloading…"
-                          : "Download PDF"}
-                      </button>
-                      <button
-                        type="button"
-                        className="spg-button"
-                        disabled={Boolean(busy)}
-                        onClick={() => download("docx")}
-                      >
-                        <Download size={15} aria-hidden="true" />
-                        {busy === "download-docx"
-                          ? "Downloading…"
-                          : "Word (on request)"}
-                      </button>
-                      <button
-                        type="button"
-                        className="spg-button"
-                        onClick={() => openPreview(1)}
-                      >
-                        <Eye size={15} aria-hidden="true" />
-                        Preview
-                      </button>
-                      <Link
-                        className="spg-button"
-                        to={`/sales/proposals/${encodeURIComponent(quoteId)}/preview`}
-                      >
-                        Review &amp; comments
-                      </Link>
-                    </div>
-                  </section>
-                )}
-                {facts.length > 0 && (
-                  <section className="ssp-card">
-                    <h4>Proposal details</h4>
-                    <dl className="ssp-facts">
-                      {facts.map((fact) => (
-                        <div key={fact.key}>
-                          <dt>{fact.label}</dt>
-                          <dd>
-                            {fact.value}
-                            <small>from {fact.source}</small>
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  </section>
-                )}
-                {current && (
-                  <section className="ssp-card ssp-card-wide">
-                    <h4>Issues</h4>
-                    <IssueList
-                      issues={issues}
-                      empty="No issues. Every section can be reviewed."
-                    />
-                  </section>
-                )}
-                {(workspace?.history || []).length > 0 && (
-                  <section className="ssp-card ssp-card-wide">
-                    <h4>Revisions</h4>
-                    <ol className="ssp-revisions">
-                      {workspace.history.slice(0, 8).map((item) => (
-                        <li key={item.id}>
-                          <strong>V{item.version}</strong>
-                          <span>{formatDate(item.created_at)}</span>
-                          <span>{item.reason}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
-                )}
+                    <span style={{ width: `${Math.round((status.approved / status.total) * 100)}%` }} />
+                  </div>
+                  <span>
+                    <strong>
+                      {status.approved} of {status.total} sections approved
+                    </strong>
+                    <small>
+                      Document v{version}
+                      {current?.title ? ` · ${current.title}` : ""}
+                    </small>
+                  </span>
+                </>
+              ) : (
+                <span>
+                  <strong>{generating ? "Generating the first draft" : "No draft yet"}</strong>
+                  <small>Choose the tender documents, then generate.</small>
+                </span>
+              )}
+            </div>
+            {current && (
+              <div className="ssp-actions">
+                <button type="button" className="spg-button" disabled={Boolean(busy)} onClick={() => download("pdf")}>
+                  <Download size={15} aria-hidden="true" />
+                  {busy === "download-pdf" ? "Downloading…" : "PDF"}
+                </button>
+                <button
+                  type="button"
+                  className="spg-button"
+                  disabled={Boolean(busy)}
+                  onClick={() => download("docx")}
+                  title="The Word file is produced on request"
+                >
+                  <Download size={15} aria-hidden="true" />
+                  {busy === "download-docx" ? "Preparing…" : "Word"}
+                </button>
+                <button
+                  type="button"
+                  className={`spg-button ${previewOpen ? "spg-active" : ""}`}
+                  aria-pressed={previewOpen}
+                  onClick={() => (previewOpen ? setPreviewOpen(false) : openPreview(section?.firstPage || 1))}
+                >
+                  <Eye size={15} aria-hidden="true" />
+                  Preview
+                </button>
+                <button
+                  type="button"
+                  className={`spg-button ${folderPreview ? "spg-active" : ""}`}
+                  aria-expanded={Boolean(folderPreview)}
+                  disabled={Boolean(busy)}
+                  onClick={() => (folderPreview ? setFolderPreview(null) : previewFolder())}
+                  title="Update the company Technical Proposal folder files for this bid"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  {busy === "folder-preview" ? "Checking…" : "Proposal folder"}
+                </button>
+                <button type="button" className="spg-button" disabled={Boolean(busy)} onClick={reviewSummary}>
+                  <FileText size={15} aria-hidden="true" />
+                  {busy === "review-summary" ? "Preparing…" : "Review summary"}
+                </button>
+                <button
+                  type="button"
+                  className={`spg-button ${panel === "generate" ? "spg-active" : ""}`}
+                  aria-expanded={panel === "generate"}
+                  disabled={generating}
+                  onClick={() => setPanel(panel === "generate" ? "" : "generate")}
+                >
+                  <Sparkles size={15} aria-hidden="true" />
+                  New version
+                </button>
               </div>
             )}
+          </div>
 
-            {view === "Generate" && (
-              <div className="ssp-steps">
-                {(generating || job?.status === "failed") && (
-                  <Progress job={job} />
+          {folderPreview && <FolderUpdatePanel preview={folderPreview} busy={busy} onApply={applyFolder} onClose={() => setFolderPreview(null)} />}
+
+          {(generating || (job?.status === "failed" && !status.system)) && <Progress job={job} />}
+
+          {status.system > 0 && !generating && (
+            <div className="ssp-system" role="alert">
+              <ShieldAlert size={18} aria-hidden="true" />
+              <div>
+                <strong>
+                  {status.system} section{status.system === 1 ? "" : "s"} could not be drafted
+                </strong>
+                <p>
+                  The writing service did not respond
+                  {issues.system[0]?.code ? ` (${issues.system[0].code})` : ""}. This is not caused by your
+                  documents. Retry generation to draft them again.
+                </p>
+              </div>
+              <button type="button" className="spg-button spg-primary" disabled={Boolean(busy)} onClick={generate}>
+                <RotateCcw size={15} aria-hidden="true" />
+                {busy === "generate" ? "Starting…" : "Retry generation"}
+              </button>
+            </div>
+          )}
+
+          {otherIssues > 0 && (
+            <details className="ssp-issue-summary">
+              <summary>
+                Document issues
+                {issues.blockers.length > 0 && (
+                  <span className="ssp-tag ssp-tag-blocker">{issues.blockers.length} to fix</span>
                 )}
+                {issues.checks.length > 0 && <span className="ssp-tag">{issues.checks.length} to check</span>}
+              </summary>
+              <IssueList issues={issues} />
+            </details>
+          )}
+
+          {showGenerate && (
+            <section className="ssp-generate" aria-label="Generate draft">
+              <header>
+                <h4>{current ? "Generate a new version" : "Generate the first draft"}</h4>
+                {current && (
+                  <button
+                    type="button"
+                    className="spg-icon-button"
+                    aria-label="Close generation panel"
+                    onClick={() => setPanel("")}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+              </header>
+              <div className="ssp-steps">
                 <section className="ssp-card">
                   <h4>
                     <span className="ssp-step">1</span>Choose tender documents
                   </h4>
                   <p className="ssp-muted">
-                    Select tender files. for proposal generation.
+                    Select the tender files the proposal is written from.
                   </p>
                   {documents === null ? (
                     <p className="ssp-muted" role="status">
@@ -900,7 +976,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
                     <span className="ssp-step">3</span>Generate proposal
                   </h4>
                   <p className="ssp-muted">
-                   Generates the proposal from selected tender files, saves it as a new version, and opens it for review.
+                   Writes the proposal from the selected tender files and saves it as a new version for review.
                     {current ? " Approvals start again for the new version." : ""}
                   </p>
                   <button
@@ -923,196 +999,200 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
                   </button>
                 </section>
               </div>
-            )}
+            </section>
+          )}
 
-            {view === "Evidence review" && current && (
-              <div className="ssp-review">
-                <label className="ssp-note">
-                  Review note{" "}
-                  <small>
-                    Recorded with every approval or return. When you rewrite a
-                    section, it tells the writer what to change.
-                  </small>
-                  <textarea
-                    rows={2}
-                    maxLength={500}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="For example: checked against the tender scope, or: use months instead of weeks"
-                    disabled={generating}
-                  />
-                </label>
-                {generating && <Progress job={job} />}
-                <ul className="ssp-sections">
-                  {sections.map((section) => (
-                    <li key={section.key} className="ssp-section">
-                      <details
-                        open={!section.approved && section.blockers.length > 0}
+          {current && sections.length > 0 && (
+            <div className={`ssp-workbench ${previewOpen ? "ssp-workbench-preview" : ""}`}>
+              <nav className="ssp-secnav" aria-label="Proposal sections">
+                <ol>
+                  {sections.map((item) => (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        className={item.key === section?.key ? "ssp-secnav-active" : ""}
+                        aria-current={item.key === section?.key ? "true" : undefined}
+                        onClick={() => {
+                          setSelectedKey(item.key);
+                          if (previewOpen && item.firstPage) setPreviewPage(item.firstPage);
+                        }}
                       >
-                        <summary>
-                          <span className="ssp-section-title">
-                            {section.title}
-                          </span>
-                          {section.blockers.length > 0 && (
-                            <span className="ssp-tag ssp-tag-blocker">
-                              {section.blockers.length} to fix
-                            </span>
-                          )}
-                          <span className="ssp-tag">{section.kindLabel}</span>
-                          <span
-                            className={`ssp-tag ${section.approved ? "ssp-tag-ok" : ""}`}
-                          >
-                            {section.approved ? "Approved" : "Needs review"}
-                          </span>
-                        </summary>
-                        <div className="ssp-section-body">
-                          {section.preview.length > 0 && (
-                            <div className="ssp-draft">
-                              <h5>Draft</h5>
-                              {section.preview.map((text, index) => (
-                                <p key={index}>{text}</p>
-                              ))}
-                              {section.paragraphs > section.preview.length && (
-                                <p className="ssp-muted">
-                                  {section.paragraphs - section.preview.length}{" "}
-                                  more paragraph
-                                  {section.paragraphs - section.preview.length === 1 ? "" : "s"}{" "}
-                                  in the PDF.
-                                </p>
-                              )}
-                            </div>
-                          )}
-                          <h5>Based on</h5>
-                          {section.sources.length ? (
-                            <ul className="ssp-documents">
-                              {section.sources.map((name) => (
-                                <li key={name}>
-                                  <FileText size={14} aria-hidden="true" />
-                                  <span>{name}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="ssp-muted">
-                              {section.kind === "authored"
-                                ? "No tender source was cited."
-                                : section.kindLabel + "."}
-                            </p>
-                          )}
-                          {(section.kind === "evidence" || evidenceKeys.has(section.key)) && (
-                            <SalesProposalEvidence
-                              quoteId={quoteId}
-                              section={section}
-                              replaces={replacingKeys.has(section.key)}
-                              disabled={generating}
-                              onInclude={(item) =>
-                                rebuild(item, note.trim() || "Company evidence updated")
-                              }
-                            />
-                          )}
-                          <IssueList
-                            issues={{
-                              blockers: section.blockers,
-                              checks: section.checks,
-                            }}
-                          />
-                          <div className="ssp-actions">
-                            {section.approved ? (
-                              <button
-                                type="button"
-                                className="spg-button"
-                                disabled={
-                                  Boolean(busy) || generating || !note.trim()
-                                }
-                                onClick={() => review(section, false)}
-                              >
-                                <RotateCcw size={15} aria-hidden="true" />
-                                Return for changes
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                className="spg-button spg-primary"
-                                disabled={
-                                  Boolean(busy) || generating || !note.trim()
-                                }
-                                onClick={() => review(section, true)}
-                              >
-                                <CheckCircle2 size={15} aria-hidden="true" />
-                                Approve
-                              </button>
-                            )}
-                            {section.kind === "authored" && (
-                              <button
-                                type="button"
-                                className="spg-button"
-                                disabled={
-                                  Boolean(busy) || generating || !note.trim()
-                                }
-                                onClick={() => rebuild(section)}
-                              >
-                                <RefreshCw size={15} aria-hidden="true" />
-                                Rewrite section
-                              </button>
-                            )}
-                            {section.firstPage && (
-                              <button
-                                type="button"
-                                className="spg-button"
-                                onClick={() => openPreview(section.firstPage)}
-                              >
-                                <Eye size={15} aria-hidden="true" />
-                                View {pageLabel(section.pages)}
-                              </button>
-                            )}
-                          </div>
-                          {!note.trim() && (
-                            <p className="ssp-hint">
-                              Add a review note to approve, return or rewrite.
-                            </p>
-                          )}
-                        </div>
-                      </details>
+                        <span className={`ssp-dot ssp-dot-${states[item.key]}`} aria-hidden="true" />
+                        <span className="ssp-secnav-title">{item.title}</span>
+                        <span className="ssp-sr-only">{SECTION_STATE_LABEL[states[item.key]]}</span>
+                      </button>
                     </li>
                   ))}
-                </ul>
-              </div>
-            )}
+                </ol>
+                <p className="ssp-legend" aria-hidden="true">
+                  <span>
+                    <span className="ssp-dot ssp-dot-failed" />
+                    Not drafted
+                  </span>
+                  <span>
+                    <span className="ssp-dot ssp-dot-blocked" />
+                    Fix
+                  </span>
+                  <span>
+                    <span className="ssp-dot ssp-dot-review" />
+                    Review
+                  </span>
+                  <span>
+                    <span className="ssp-dot ssp-dot-approved" />
+                    Approved
+                  </span>
+                </p>
+              </nav>
 
-            {view === "Preview" && current && (
-              <div className="ssp-preview">
-                <nav className="ssp-outline" aria-label="Proposal sections">
-                  <h4>Sections</h4>
-                  <ol>
-                    {sections
-                      .filter((item) => item.firstPage)
-                      .map((item) => (
-                        <li key={item.key}>
-                          <button
-                            type="button"
-                            className={
-                              previewPage === item.firstPage
-                                ? "ssp-outline-active"
-                                : ""
-                            }
-                            onClick={() => setPreviewPage(item.firstPage)}
-                          >
-                            <span>{item.title}</span>
-                            <small>p. {item.firstPage}</small>
-                          </button>
+              {section && (
+                <article className="ssp-section-detail" aria-label={section.title}>
+                  <header>
+                    <div>
+                      <small>
+                        Section {sectionIndex + 1} of {sections.length} · {section.kindLabel}
+                      </small>
+                      <h4>{section.title}</h4>
+                    </div>
+                    <span className={`ssp-tag ssp-state-${states[section.key]}`}>
+                      {SECTION_STATE_LABEL[states[section.key]]}
+                    </span>
+                  </header>
+                  {states[section.key] === "failed" && (
+                    <p className="ssp-muted">
+                      This section was not drafted because the writing service did not respond. Use Retry
+                      generation above.
+                    </p>
+                  )}
+                  {section.preview.length > 0 && (
+                    <div className="ssp-draft">
+                      {section.preview.map((text, index) => (
+                        <p key={index}>{text}</p>
+                      ))}
+                      {section.paragraphs > section.preview.length && (
+                        <p className="ssp-muted">
+                          {section.paragraphs - section.preview.length} more paragraph
+                          {section.paragraphs - section.preview.length === 1 ? "" : "s"} in the PDF.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  <h5>Based on</h5>
+                  {section.sources.length ? (
+                    <ul className="ssp-documents">
+                      {section.sources.map((name) => (
+                        <li key={name}>
+                          <FileText size={14} aria-hidden="true" />
+                          <span>{name}</span>
                         </li>
                       ))}
-                  </ol>
-                </nav>
-                <div className="ssp-viewer">
+                    </ul>
+                  ) : (
+                    <p className="ssp-muted">
+                      {section.kind === "authored" ? "No tender source was cited." : section.kindLabel + "."}
+                    </p>
+                  )}
+                  {(section.kind === "evidence" || evidenceKeys.has(section.key)) && (
+                    <SalesProposalEvidence
+                      key={section.key}
+                      quoteId={quoteId}
+                      section={section}
+                      replaces={replacingKeys.has(section.key)}
+                      disabled={generating}
+                      onInclude={(item) => rebuild(item, note.trim() || "Company evidence updated")}
+                    />
+                  )}
+                  <IssueList issues={{ blockers: section.blockers, checks: section.checks }} />
+                  <label className="ssp-note">
+                    Review note{" "}
+                    <small>
+                      Recorded with the approval or return. For a rewrite, it tells the writer what to change.
+                    </small>
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      value={note}
+                      onChange={(event) => setNote(event.target.value)}
+                      placeholder="For example: checked against the tender scope, or: use months instead of weeks"
+                      disabled={generating}
+                    />
+                  </label>
+                  <div className="ssp-actions">
+                    {section.approved ? (
+                      <button
+                        type="button"
+                        className="spg-button"
+                        disabled={Boolean(busy) || generating || !note.trim()}
+                        onClick={() => review(section, false)}
+                      >
+                        <RotateCcw size={15} aria-hidden="true" />
+                        Return for changes
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="spg-button spg-primary"
+                        disabled={Boolean(busy) || generating || !note.trim()}
+                        onClick={() => review(section, true)}
+                      >
+                        <CheckCircle2 size={15} aria-hidden="true" />
+                        Approve section
+                      </button>
+                    )}
+                    {section.kind === "authored" && (
+                      <button
+                        type="button"
+                        className="spg-button"
+                        disabled={Boolean(busy) || generating || !note.trim()}
+                        onClick={() => rebuild(section)}
+                      >
+                        <RefreshCw size={15} aria-hidden="true" />
+                        Rewrite section
+                      </button>
+                    )}
+                    {section.firstPage && (
+                      <button type="button" className="spg-button" onClick={() => openPreview(section.firstPage)}>
+                        <Eye size={15} aria-hidden="true" />
+                        View {pageLabel(section.pages)}
+                      </button>
+                    )}
+                    <span className="ssp-spacer" />
+                    <button
+                      type="button"
+                      className="spg-button"
+                      disabled={sectionIndex <= 0}
+                      onClick={() => setSelectedKey(sections[sectionIndex - 1].key)}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      className="spg-button"
+                      disabled={sectionIndex >= sections.length - 1}
+                      onClick={() => setSelectedKey(sections[sectionIndex + 1].key)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                  {!note.trim() && <p className="ssp-hint">Add a review note to approve, return or rewrite.</p>}
+                </article>
+              )}
+
+              {previewOpen && (
+                <aside className="ssp-side" aria-label="PDF preview">
+                  <header>
+                    <strong>Preview · v{version}</strong>
+                    <button
+                      type="button"
+                      className="spg-icon-button"
+                      aria-label="Close preview"
+                      onClick={() => setPreviewOpen(false)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </header>
                   {pdf.loading && (
                     <p className="ssp-muted" role="status">
-                      <Loader2
-                        size={16}
-                        className="ssp-spin"
-                        aria-hidden="true"
-                      />{" "}
-                      Loading the proposal PDF. Large proposals can take a moment…
+                      <Loader2 size={16} className="ssp-spin" aria-hidden="true" /> Loading the PDF…
                     </p>
                   )}
                   {pdf.error && (
@@ -1123,16 +1203,31 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared }) {
                   {pdf.url && (
                     <iframe
                       key={previewPage}
-                      title={`Client PDF, revision ${version}`}
+                      title={`Proposal PDF, version ${version}`}
                       src={`${pdf.url}#page=${previewPage}`}
                     />
                   )}
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </div>
+                </aside>
+              )}
+            </div>
+          )}
+
+          {(workspace?.history || []).length > 0 && (
+            <details className="ssp-history">
+              <summary>Version history ({workspace.history.length})</summary>
+              <ol className="ssp-revisions">
+                {workspace.history.slice(0, 8).map((item) => (
+                  <li key={item.id}>
+                    <strong>v{item.version}</strong>
+                    <span>{formatDate(item.created_at)}</span>
+                    <span>{item.reason}</span>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
+        </>
+      )}
     </section>
   );
 }
@@ -1141,4 +1236,6 @@ SalesStandardProposal.propTypes = {
   quoteId: PropTypes.string.isRequired,
   dealId: PropTypes.string.isRequired,
   onPrepared: PropTypes.func,
+  onStateChange: PropTypes.func,
+  command: PropTypes.object,
 };
