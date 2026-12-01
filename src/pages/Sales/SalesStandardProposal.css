@@ -856,3 +856,7 @@ section.ssp .ssp-note {
     flex-wrap: wrap;
   }
 }
+/* Technical Proposal folder card (DEC-TP-001): start from a past bid. */
+.ssp-folder-source { display: grid; gap: 8px; }
+.ssp-folder-source select { min-height: 34px; max-width: 100%; border: 1px solid #dde5f2; border-radius: 6px; }
+.ssp-folder-source .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
