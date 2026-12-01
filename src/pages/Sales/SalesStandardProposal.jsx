@@ -15,7 +15,9 @@ import {
   X,
 } from "lucide-react";
 import salesService from "../../services/sales.service";
+import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
+import SalesProposalFolderSource from "./SalesProposalFolderSource";
 import {
   folderLabel,
   pageLabel,
@@ -155,7 +157,7 @@ IssueList.propTypes = {
   empty: PropTypes.string,
 };
 
-function Progress({ job }) {
+function Progress({ job, onWithoutAi = null, busy = false }) {
   const state = presentJob(job);
   if (!state) return null;
   return (
@@ -184,11 +186,18 @@ function Progress({ job }) {
                 ? `Version ${state.version} is ready for review.`
                 : "")}
         </small>
+        {onWithoutAi && (
+          <span className="ssp-actions">
+            <button type="button" className="spg-button" disabled={busy} onClick={onWithoutAi}>
+              Generate without AI
+            </button>
+          </span>
+        )}
       </span>
     </div>
   );
 }
-Progress.propTypes = { job: PropTypes.object };
+Progress.propTypes = { job: PropTypes.object, onWithoutAi: PropTypes.func, busy: PropTypes.bool };
 
 // Section state for the section list: failed (not drafted), blocked, approved or to review.
 const sectionState = (section, failed) =>
@@ -443,7 +452,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
       if (success) setNotice(success);
       return result;
     } catch (failure) {
-      setError(errorText(failure, "The action could not be completed."));
+      setError(failure?.userMessage || errorText(failure, "The action could not be completed."));
       return null;
     } finally {
       setBusy("");
@@ -471,6 +480,12 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
     run("generate", async () => {
       const result =
         await salesService.generateTechnicalProposalWorkspace(quoteId);
+      setJob(result.job);
+    });
+  // No AI: approved company text and quoted tender clauses only; every part is flagged for editing.
+  const generateWithoutAi = () =>
+    run("generate-no-ai", async () => {
+      const result = await salesService.generateTechnicalProposalWorkspace(quoteId, { author: "deterministic" });
       setJob(result.job);
     });
   const review = (section, approved) =>
@@ -709,7 +724,13 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
 
           {folderPreview && <FolderUpdatePanel preview={folderPreview} busy={busy} onApply={applyFolder} onClose={() => setFolderPreview(null)} />}
 
-          {(generating || (job?.status === "failed" && !status.system)) && <Progress job={job} />}
+          {(generating || (job?.status === "failed" && !status.system)) && (
+            <Progress
+              job={job}
+              onWithoutAi={job?.error_code === "ai_provider_unavailable" ? generateWithoutAi : null}
+              busy={Boolean(busy)}
+            />
+          )}
 
           {status.system > 0 && !generating && (
             <div className="ssp-system" role="alert">
@@ -764,9 +785,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   <h4>
                     <span className="ssp-step">1</span>Choose tender documents
                   </h4>
-                  <p className="ssp-muted">
-                    Select the tender files the proposal is written from.
-                  </p>
+
                   {documents === null ? (
                     <p className="ssp-muted" role="status">
                       Loading documents…
@@ -897,10 +916,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   <h4>
                     <span className="ssp-step">2</span>Check documents
                   </h4>
-                  <p className="ssp-muted">
-                    See what each section will be written from and what needs
-                    attention before generating.
-                  </p>
+
                   <button
                     type="button"
                     className="spg-button"
@@ -971,14 +987,14 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                     </>
                   )}
                 </section>
+                <section className="ssp-card" aria-label="Technical Proposal folder">
+                  <h4>Technical Proposal folder</h4>
+                  <SalesProposalFolderSource quoteId={quoteId} disabled={Boolean(busy) || generating} />
+                </section>
                 <section className="ssp-card">
                   <h4>
                     <span className="ssp-step">3</span>Generate proposal
                   </h4>
-                  <p className="ssp-muted">
-                   Writes the proposal from the selected tender files and saves it as a new version for review.
-                    {current ? " Approvals start again for the new version." : ""}
-                  </p>
                   <button
                     type="button"
                     className="spg-button spg-primary"
@@ -996,6 +1012,19 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                       : current
                         ? "Generate new version"
                         : "Generate proposal"}
+                  </button>{" "}
+                  <button
+                    type="button"
+                    className="spg-button"
+                    disabled={
+                      Boolean(busy) ||
+                      generating ||
+                      !savedSelection.length ||
+                      selectionChanged
+                    }
+                    onClick={generateWithoutAi}
+                  >
+                    {busy === "generate-no-ai" ? "Starting…" : "Generate without AI"}
                   </button>
                 </section>
               </div>
@@ -1058,10 +1087,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                     </span>
                   </header>
                   {states[section.key] === "failed" && (
-                    <p className="ssp-muted">
-                      This section was not drafted because the writing service did not respond. Use Retry
-                      generation above.
-                    </p>
+                    <p className="ssp-muted">Not drafted.</p>
                   )}
                   {section.preview.length > 0 && (
                     <div className="ssp-draft">
@@ -1098,15 +1124,16 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                       section={section}
                       replaces={replacingKeys.has(section.key)}
                       disabled={generating}
-                      onInclude={(item) => rebuild(item, note.trim() || "Company evidence updated")}
+                      onInclude={async (item) => {
+                        const ready = await run(`include-${item.key}`, () => includeEvidence(quoteId, dealId, item.key, setNotice));
+                        if (ready) rebuild(item, note.trim() || "Company evidence updated");
+                      }}
                     />
                   )}
                   <IssueList issues={{ blockers: section.blockers, checks: section.checks }} />
                   <label className="ssp-note">
                     Review note{" "}
-                    <small>
-                      Recorded with the approval or return. For a rewrite, it tells the writer what to change.
-                    </small>
+
                     <textarea
                       rows={2}
                       maxLength={500}

@@ -1349,10 +1349,11 @@ class SalesService {
     )).data;
   }
 
-  async generateTechnicalProposalWorkspace(quoteId) {
+  /** `options.author`: "deterministic" drafts without AI (approved company text and quoted tender clauses). */
+  async generateTechnicalProposalWorkspace(quoteId, options = {}) {
     return (await apiClient.post(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/generate/`,
-      {},
+      options.author ? { author: options.author } : {},
       EMAIL_REQUEST_OPTIONS,
     )).data;
   }
@@ -1412,6 +1413,15 @@ class SalesService {
     )).data;
   }
 
+  // File the section's evidence in its Technical Proposal folder and refresh the document analysis.
+  async includeProposalEvidence(quoteId, sectionKey, requestId) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/evidence-include/${encodeURIComponent(sectionKey)}/`,
+      { request_id: requestId },
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
   async saveTechnicalProposalSectionContent(quoteId, sectionKey, payload) {
     return (await apiClient.post(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/sections/${encodeURIComponent(sectionKey)}/content/`,
@@ -1433,6 +1443,44 @@ class SalesService {
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-update/`,
       { request_id: requestId },
       { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD },
+    )).data;
+  }
+
+  /** This bid's Technical Proposal folder state and the past bids it can start from. */
+  async getTechnicalProposalFolderSource(quoteId) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-source/`,
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  /** Copy a past bid's Technical Proposal folder into this bid, in the one-document-per-topic layout. */
+  async copyTechnicalProposalFolder(quoteId, sourceDealId, requestId) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-source/`,
+      { source_deal_id: sourceDealId, request_id: requestId },
+      { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD },
+    )).data;
+  }
+
+  /** Start this bid's folder from the Rejlers company template (one document per topic). */
+  async createTechnicalProposalFolderFromTemplate(quoteId, requestId) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-source/`,
+      { template: "rejlers", request_id: requestId },
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  /** Start this bid's folder from a past bid's Technical Proposal folder uploaded as a ZIP. */
+  async uploadTechnicalProposalFolderZip(quoteId, file, requestId, options = {}) {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("request_id", requestId);
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/folder-source/`,
+      body,
+      { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD, onUploadProgress: options.onUploadProgress },
     )).data;
   }
 
