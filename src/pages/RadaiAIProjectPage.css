@@ -435,3 +435,15 @@
   .radai-ai-table th, .radai-ai-table td { min-width: 8.5rem; }
   .radai-ai-table th:first-child, .radai-ai-table td:first-child { min-width: 7rem; }
 }
+
+/* Sidebar project rows: the name opens the project's chat; a settings icon opens its overview and settings
+   (shown on hover/focus, always on the active project and on touch screens). */
+.radai-ai-project-item { position: relative; }
+.radai-ai-nav .radai-ai-project-item .radai-ai-project-row { padding-right: 34px; }
+.radai-ai-project-settings { position: absolute; top: 50%; right: 4px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: var(--ai-purple); opacity: 0; transform: translateY(-50%); transition: opacity .12s, background-color .12s; }
+.radai-ai-project-settings:hover { background: var(--ai-soft-nav); }
+.radai-ai-project-settings:focus-visible { opacity: 1; outline: 2px solid var(--ai-purple); outline-offset: 1px; }
+.radai-ai-project-item:hover .radai-ai-project-settings,
+.radai-ai-project-item:focus-within .radai-ai-project-settings,
+.radai-ai-project-row.is-active + .radai-ai-project-settings { opacity: 1; }
+@media (hover: none) { .radai-ai-project-settings { opacity: 1; } }

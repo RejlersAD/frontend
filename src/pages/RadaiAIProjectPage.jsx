@@ -25,10 +25,12 @@ import {
   Plus,
   Plug,
   Search,
+  Settings2,
   ShieldCheck,
   Trash2,
   Users,
   X,
+  FolderTree,
 } from "lucide-react";
 import {
   archiveAIConversation,
@@ -57,11 +59,17 @@ import {
 import { useSearchParams } from "react-router-dom";
 import RadaiAIWorkspace from "./RadaiAIWorkspace";
 import RadaiProjectsBoard from "./RadaiProjectsBoard";
+import ProjectFilesConsole from "./ProjectFiles/ProjectFiles";
+import RadaiProjectActions, { splitActions } from "./RadaiProjectActions";
+import { downloadEntry as downloadProjectFile } from "../services/fileReplica.service";
+import { CHAT_STALL_LIMIT_MS, PROJECT_FILES_ENABLED, PROJECT_FILES_PLACEMENT } from "../config/projectFiles.config";
 import RadaiConnectorsDialog from "./RadaiConnectorsDialog";
 import RadaiAddToProjectDialog from "./RadaiAddToProjectDialog";
 import RadaiSkillsDialog from "./RadaiSkillsDialog";
 import RadaiPromptStarters, { recordSkillUse } from "./RadaiPromptStarters";
 import RadaiUsageMeter from "./RadaiUsageMeter";
+import RadaiModelPicker from "./RadaiModelPicker";
+import RadaiProjectMenu from "./RadaiProjectMenu";
 import RadaiStreamingReply, { AnswerMeta, RejlersMark, answerMarkdownComponents } from "./RadaiStreamingReply";
 import RadaiConversationHistory, { chatTitle, readPinnedChats, relativeTime, writePinnedChats } from "./RadaiConversationHistory";
 import TeamsGovernancePage from "./TeamsGovernancePage";
@@ -160,6 +168,15 @@ export default function RadaiAIProjectPage() {
     next.delete("view");
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
+  const [filesTarget, setFilesTarget] = useState({ project: null, scope: null, key: 0 });
+  useEffect(() => {
+    if (!PROJECT_FILES_ENABLED || searchParams.get("view") !== PROJECT_FILES_PLACEMENT.view) return;
+    setFilesTarget((previous) => ({ project: searchParams.get("project"), scope: searchParams.get("scope"), key: previous.key + 1 }));
+    setView(PROJECT_FILES_PLACEMENT.view);
+    const next = new URLSearchParams(searchParams);
+    ["view", "project", "scope"].forEach((name) => next.delete(name));
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
   useEffect(() => {
     try { localStorage.setItem(FOCUS_KEY, focusMode ? "1" : "0"); } catch { /* storage unavailable: keep the in-memory setting */ }
     if (!focusMode) return undefined;
@@ -184,6 +201,7 @@ export default function RadaiAIProjectPage() {
   const [pinnedChats, setPinnedChats] = useState(readPinnedChats);
   const [contextOpen, setContextOpen] = useState(true);
   const [projectTab, setProjectTab] = useState("Instructions");
+  const [projectNav, setProjectNav] = useState(0);
   const [projectInstructions, setProjectInstructions] = useState(null);
   const [projectSources, setProjectSources] = useState([]);
   const [contextError, setContextError] = useState("");
@@ -439,6 +457,16 @@ export default function RadaiAIProjectPage() {
       .catch(() => { if (active) setContextError("Project context could not be loaded."); });
     return () => { active = false; };
   }, [projectId, view]);
+  // Open a tab of a project's page (Overview, Instructions, Knowledge, ...) from anywhere.
+  const openProjectPage = (tab, row = null) => {
+    if (busy) return;
+    if (row) setProjectId(String(row.id));
+    setProjectTab(tab);
+    setProjectNav((value) => value + 1);
+    setView("project");
+    setMobileNav(false);
+    setContextOpen(false);
+  };
   const select = (row) => {
     if (busy) return;
     setProjectId(String(row.id));
@@ -509,15 +537,15 @@ export default function RadaiAIProjectPage() {
       setBusy(false);
     }
   };
-  const renameProject = async (row, value) => {
-    if (!value.trim()) return false;
+  // Edit dialog: name, description, folder, visibility, enterprise link. Returns true, or a message to show.
+  const editProject = async (row, payload) => {
     try {
-      await updateAIProject(row.id, { name: value.trim() });
+      await updateAIProject(row.id, payload);
       await reload();
       return true;
-    } catch {
-      setError("Project could not be renamed.");
-      return false;
+    } catch (exc) {
+      const data = exc?.response?.data || {};
+      return data.detail || Object.values(data).flat().find((value) => typeof value === "string") || "Project could not be saved.";
     }
   };
   const archiveProject = async (row) => {
@@ -557,6 +585,8 @@ export default function RadaiAIProjectPage() {
   };
   const send = async (event) => {
     event.preventDefault();
+    let timedOut = false;
+    let stallTimer = null;
     const question = draft.trim();
     if (!selectedModel || !question || busy) return;
     setBusy(true);
@@ -574,6 +604,9 @@ export default function RadaiAIProjectPage() {
       setPending({ question, attachments, text: "" });
       const controller = new AbortController();
       streamAbort.current = controller;
+      // Never wait forever: the server tries each model with its own time limit, so give up well after that.
+      timedOut = false;
+      stallTimer = setTimeout(() => { timedOut = true; controller.abort(); }, CHAT_STALL_LIMIT_MS);
       const result = await streamAIMessage(project?.id, id, question, requestId, selectedProvider, selectedModel, attachmentIds, webSearch && webStatus.allowed, activeSkill?.id, {
         signal: controller.signal,
         onDelta: (text) => setPending((current) => current && { ...current, text: current.text + text }),
@@ -583,6 +616,10 @@ export default function RadaiAIProjectPage() {
       setAttachments([]);
       retry.current = null;
     } catch (exc) {
+      if (exc?.name === "AbortError" && timedOut) {
+        setError("The assistant is taking too long (the AI models are busy). Your message is kept; send it again in a moment.");
+        return;
+      }
       if (exc?.name === "AbortError") return;
       setError(
         exc?.response?.data?.provider ||
@@ -590,6 +627,7 @@ export default function RadaiAIProjectPage() {
           "The assistant could not answer. Your draft remains available. A configured AI provider is required.",
       );
     } finally {
+      clearTimeout(stallTimer);
       streamAbort.current = null;
       setPending(null);
       setBusy(false);
@@ -854,6 +892,18 @@ export default function RadaiAIProjectPage() {
     if (String(source.source_id).startsWith("attachment-")) {
       return downloadAttachment(conversationId, Number(String(source.source_id).slice(11)), source.document);
     }
+    if (source.kind === "project_file" && source.entry_id) {  // a file from the project folder (Project files)
+      try {
+        const blob = await downloadProjectFile(source.entry_id);
+        const url = URL.createObjectURL(blob);
+        const link = Object.assign(document.createElement("a"), { href: url, download: source.document });
+        document.body.appendChild(link); link.click(); link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (exc) {
+        setError(exc?.response?.data?.detail || "The project file could not be downloaded.");
+      }
+      return;
+    }
     if (!project) return;
     try {
       const response = await downloadAIKnowledge(project.id, source.source_id);
@@ -975,17 +1025,37 @@ export default function RadaiAIProjectPage() {
               <button type="button" onClick={() => setView("projects")} className="radai-ai-icon-btn" aria-label="Create project" title="Create project"><Plus size={15} /></button>
             </div>
             {projects.slice(0, 8).map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                onClick={() => selectProjectInChat(row)}
-                className={`radai-ai-project-row ${projectId === String(row.id) ? "is-active" : ""}`}
-              >
-                <Folder size={15} className="shrink-0" />
-                <span className="truncate">{row.name}</span>
-              </button>
+              <div key={row.id} className="radai-ai-project-item">
+                <button
+                  type="button"
+                  onClick={() => selectProjectInChat(row)}
+                  className={`radai-ai-project-row ${projectId === String(row.id) ? "is-active" : ""}`}
+                  title={`Chat in ${row.name}`}
+                >
+                  <Folder size={15} className="shrink-0" />
+                  <span className="truncate">{row.name}</span>
+                </button>
+                <button type="button" onClick={() => openProjectPage("Overview", row)} className="radai-ai-project-settings"
+                  aria-label={`Open ${row.name} overview and settings`} title="Overview, instructions, knowledge, members and more">
+                  <Settings2 size={14} />
+                </button>
+              </div>
             ))}
             {!projects.length && <p className="radai-ai-nav-empty">No projects yet. You can still start a general chat.</p>}
+            {PROJECT_FILES_ENABLED && (
+              <div className="radai-ai-project-item">
+                <button
+                  type="button"
+                  onClick={() => { setFilesTarget((previous) => ({ project: null, scope: null, key: previous.key + 1 })); setView(PROJECT_FILES_PLACEMENT.view); setMobileNav(false); }}
+                  className={`radai-ai-project-row ${view === PROJECT_FILES_PLACEMENT.view ? "is-active" : ""}`}
+                  aria-current={view === PROJECT_FILES_PLACEMENT.view ? "page" : undefined}
+                  title={PROJECT_FILES_PLACEMENT.navTitle}
+                >
+                  <FolderTree size={15} className="shrink-0" />
+                  <span className="truncate">{PROJECT_FILES_PLACEMENT.navLabel}</span>
+                </button>
+              </div>
+            )}
           </div>
           <div className="radai-ai-nav-group">
             <div className="radai-ai-nav-label">
@@ -1076,11 +1146,11 @@ export default function RadaiAIProjectPage() {
         <div className="radai-ai-content-layout flex min-h-0 flex-1">
         <main className="radai-ai-main min-h-0 min-w-0 flex-1 overflow-y-auto">
           <div className="radai-ai-toolbar">
-            <div className="truncate"><button type="button" onClick={() => setView("projects")}>Projects</button><span className="mx-3 text-slate-400">/</span><strong>{project?.name || "General chat"}</strong></div>
+            <div className="truncate"><button type="button" onClick={() => setView("projects")}>Projects</button><span className="mx-3 text-slate-400">/</span>{project && view !== "project" ? <button type="button" onClick={() => openProjectPage("Overview")} className="font-semibold hover:underline" title="Open project overview and settings">{project.name}</button> : <strong>{project?.name || "General chat"}</strong>}</div>
             <div className="radai-ai-toolbar-actions flex items-center gap-2">
               {view === "chat" && (messages.length > 0 || pending) && <button type="button" onClick={newChat} className="radai-ai-context-toggle" aria-label="New chat" title="Start a new chat"><MessageSquarePlus size={16} /><span className="radai-ai-toggle-label">New chat</span></button>}
-              {project && view !== "project" && <button type="button" onClick={() => { setProjectTab("Members"); setView("project"); }} className="radai-ai-context-toggle" aria-label="People"><Users size={16} /><span className="radai-ai-toggle-label">People</span></button>}
-              {project && view !== "project" && view !== "projects" && <button type="button" onClick={() => setContextOpen((open) => !open)} className="radai-ai-context-toggle" aria-label="Project context"><FileText size={16} /><span className="radai-ai-toggle-label">Project context</span></button>}
+              {project && view !== "project" && <RadaiProjectMenu projectName={project.name} onOpen={(tab) => openProjectPage(tab)} />}
+              {project && view !== "project" && view !== "projects" && view !== PROJECT_FILES_PLACEMENT.view && <button type="button" onClick={() => setContextOpen((open) => !open)} className="radai-ai-context-toggle" aria-label="Project context"><FileText size={16} /><span className="radai-ai-toggle-label">Project context</span></button>}
               <button type="button" onClick={() => setFocusMode((on) => !on)} aria-pressed={focusMode}
                 className="radai-ai-context-toggle radai-ai-focus-toggle" aria-label={focusMode ? "Exit full window" : "Full window"} title={focusMode ? "Exit full window (Esc)" : "Use the whole window"}>
                 {focusMode ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span className="radai-ai-toggle-label">{focusMode ? "Exit full window" : "Full window"}</span>
@@ -1096,7 +1166,14 @@ export default function RadaiAIProjectPage() {
               {error}
             </p>
           )}
-          {view === "projects" ? (
+          {PROJECT_FILES_ENABLED && view === PROJECT_FILES_PLACEMENT.view ? (
+            <ProjectFilesConsole
+              key={filesTarget.key}
+              initialProject={filesTarget.project}
+              initialScope={filesTarget.scope}
+              onClose={() => setView("projects")}
+            />
+          ) : view === "projects" ? (
             <RadaiProjectsBoard
               projects={projects}
               loading={loading}
@@ -1104,15 +1181,21 @@ export default function RadaiAIProjectPage() {
               onCreate={createProject}
               onOpenChat={selectProjectInChat}
               onOpenSettings={select}
-              onRename={renameProject}
+              onEdit={editProject}
               onArchive={archiveProject}
+              onChanged={reload}
             />
           ) : view === "project" && project ? (
             <RadaiAIWorkspace
-              key={project.id}
+              key={`${project.id}-${projectNav}`}
               project={project}
               initialTab={projectTab}
-              onStartChat={newChat}
+              onStartChat={(skillId) => {
+                newChat();
+                // Project pulse report buttons pass a skill id: start the chat with that skill on.
+                const skill = typeof skillId === "string" ? skillCatalog.find((row) => row.id === skillId) : null;
+                if (skill) { setActiveSkill(skill); recordSkillUse(skill.id); setDraft(skill.starter); }
+              }}
               onProjectUpdated={reload}
               onManageTeams={() => setTeamsOpen(true)}
             />
@@ -1209,9 +1292,15 @@ export default function RadaiAIProjectPage() {
                                 skipHtml
                                 components={answerMarkdownComponents}
                               >
-                                {message.content}
+                                {splitActions(message.content).text}
                               </ReactMarkdown>
                             </div>
+                            <RadaiProjectActions
+                              actions={splitActions(message.content).actions}
+                              project={project}
+                              conversationId={conversationId}
+                              onOpenFiles={(scopeId) => { setFilesTarget((previous) => ({ project: null, scope: scopeId, key: previous.key + 1 })); setView(PROJECT_FILES_PLACEMENT.view); }}
+                            />
                             {message.generated_document && (
                               <div className="mt-3 flex items-center gap-2 rounded-lg border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-2.5">
                                 <FileText size={14} className="shrink-0" />
@@ -1282,7 +1371,7 @@ export default function RadaiAIProjectPage() {
                         </div>
                       </div>
                       <div className="flex w-full flex-col">
-                        <RadaiStreamingReply text={pending.text} />
+                        <RadaiStreamingReply text={String(pending.text || "").replace(/```radai_action[\s\S]*?(```|$)/g, "")} />
                       </div>
                     </div>
                   )}
@@ -1470,24 +1559,13 @@ export default function RadaiAIProjectPage() {
                   </div>
                   <div className="radai-ai-composer-send">
                   <RadaiUsageMeter projectId={projectId || undefined} conversationId={conversationId || undefined} refreshKey={messages.length} />
-                  <label htmlFor="ai-chat-model" className="sr-only">
-                    Chat model
-                  </label>
-                  <select
-                    id="ai-chat-model"
-                    aria-label="Chat model"
+                  <RadaiModelPicker
+                    models={models}
                     value={selectedModel}
-                    onChange={(event) => setSelectedModel(event.target.value)}
-                    title={modelScope === "general" && models.length === 1 ? "General chat uses Gemini Flash, the low-cost model. RADAI switches to another model only if it fails." : undefined}
-                    className="min-w-0 max-w-[170px] shrink rounded-lg border border-[var(--rd-border-soft)] bg-[var(--rd-surface)] px-2 py-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--rd-accent)]"
-                  >
-                    <option value="">{models.length ? "Model" : "No model available"}</option>
-                    {models.map((row) => (
-                      <option key={row.model_id} value={row.model_id}>
-                        {row.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSelectedModel}
+                    title={modelScope === "general" ? (models[0]?.provider === "free" ? "General chat uses free AI sources first (Gemini free tier, Groq, OpenRouter, local models) and paid Gemini Flash only if they're all used up. Choose another platform and model for this chat if you need one." : "General chat starts on Gemini Flash, the low-cost model. Choose another platform and model for this chat if you need one.") : undefined}
+                    className="min-w-0 shrink rounded-lg border border-[var(--rd-border-soft)] bg-[var(--rd-surface)] px-2 py-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--rd-accent)]"
+                  />
                   <button
                     type="submit"
                     disabled={!selectedModel || !draft.trim() || busy}
@@ -1578,7 +1656,7 @@ export default function RadaiAIProjectPage() {
           )}
           </div>
         </main>
-        {project && contextOpen && view !== "projects" && view !== "project" && <aside className="radai-ai-context" aria-label="Project context">
+        {project && contextOpen && view !== "projects" && view !== "project" && view !== PROJECT_FILES_PLACEMENT.view && <aside className="radai-ai-context" aria-label="Project context">
           <div className="radai-ai-context-header"><h2>Project context</h2><button type="button" onClick={() => setContextOpen(false)} aria-label="Close project context"><X size={18} /></button></div>
           <section className="radai-ai-context-section"><h3>Project instructions</h3>
             {contextError ? <p role="alert">{contextError}</p> : projectInstructions ? <div className="radai-ai-instructions">{["role_behavior", "goals", "response_format", "terminology", "standards", "evidence_requirements", "constraints"].map((key) => projectInstructions[key]).filter(Boolean).join("\n\n") || "No project instructions added yet."}</div> : <p>Loading instructions...</p>}

@@ -1,16 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import {
-  Activity, ArrowRight, BookOpen, CheckCircle2, Clock, Cpu, Download, Eye, FileText, Folder, Link2, Lock, MessageCircle,
+  Activity, ArrowRight, BookOpen, CheckCircle2, ClipboardList, Clock, Cpu, Download, Eye, FileText, Folder, Link2, Lock, MessageCircle,
   Pencil, Plus, Save, Search, Settings2, Share2, Sparkles, Trash2, UploadCloud, UserMinus, UserPlus, Users, X,
 } from 'lucide-react'
 import { listProjects } from '../services/projectControl.service'
 import {
-  addAIMember, archiveAIKnowledge, downloadAIKnowledge, getAIActivity, getAIInstructions, getAIKnowledge,
+  addAIMember, archiveAIKnowledge, downloadAIKnowledge, getAIActivity, getAIInstructions, getAIKnowledge, getEngineeringStandard,
   listAIKnowledge, listAIMembers, removeAIMember, saveAIInstructions, searchAIEmployees, uploadAIKnowledge, updateAIProject,
 } from '../services/radaiIntelligence.service'
 import RadaiTeamShare from './RadaiTeamShare'
 import RadaiProjectModels from './RadaiProjectModels'
+import RadaiProjectPulse from './RadaiProjectPulse'
+import RadaiEngineeringRegister from './RadaiEngineeringRegister'
+import RadaiProjectBudget from './RadaiProjectBudget'
+import RadaiKeyUtilisation from './RadaiKeyUtilisation'
+import { ProjectFilesPanel } from './ProjectFiles/ProjectFiles'
+import { PROJECT_FILES_ENABLED, PROJECT_FILES_PLACEMENT } from '../config/projectFiles.config'
 
 // Instruction fields, grouped so the form reads as three short sections instead of one long column.
 const FIELD_GROUPS = [
@@ -29,10 +35,18 @@ const FIELD_GROUPS = [
   ]],
 ]
 const FIELDS = FIELD_GROUPS.flatMap(([, rows]) => rows)
-const TABS = [
-  ['Overview', Sparkles], ['Instructions', BookOpen], ['Knowledge', FileText], ['Models', Cpu],
+const BASE_TABS = [
+  ['Overview', Sparkles], ['Instructions', BookOpen], ['Knowledge', FileText], ['Register', ClipboardList], ['Models', Cpu],
   ['Members', Users], ['Activity', Activity], ['Connections', Link2],
 ]
+// Project files (S3 project folder) tab, placed by soft-coded config.
+const FILES_TAB = PROJECT_FILES_PLACEMENT.tabName
+const TABS = (() => {
+  if (!PROJECT_FILES_ENABLED) return BASE_TABS
+  const after = BASE_TABS.findIndex(([name]) => name === PROJECT_FILES_PLACEMENT.tabAfter)
+  const at = after === -1 ? BASE_TABS.length : after + 1
+  return [...BASE_TABS.slice(0, at), [FILES_TAB, Folder], ...BASE_TABS.slice(at)]
+})()
 const STATUS = {
   ready: ['Ready', 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'],
   processing: ['Processing', 'bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200'],
@@ -202,7 +216,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
   const sectionTitle = 'flex items-center gap-2 text-sm font-semibold text-[var(--rd-text)]'
   const muted = 'text-[var(--rd-text-muted)]'
 
-  return <div className="mx-auto w-full max-w-[1200px] pb-10">
+  // Uses the available width (up to 1680px); the Files tab adapts to whatever width it gets.
+  return <div className="radai-project-window mx-auto w-full max-w-[1680px] pb-10">
     {/* Header */}
     <div className="flex flex-wrap items-start gap-4">
       <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br ${tone} text-lg font-bold text-white shadow-md`} aria-hidden="true">{initials(project.name)}</span>
@@ -234,6 +249,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
     {!instructions ? <p className={`mt-6 text-sm ${muted}`} role="status">Loading project…</p> : <section role="tabpanel" aria-label={`${tab} panel`} className="pt-5">
 
       {tab === 'Overview' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
+        <RadaiProjectBudget project={project} card={card} muted={muted} />
+        <RadaiKeyUtilisation project={project} card={card} muted={muted} />
         <div className="relative overflow-hidden rounded-2xl border border-[var(--rd-border-soft)] bg-gradient-to-br from-indigo-50 via-[var(--rd-surface)] to-sky-50 p-6 lg:col-span-3 dark:from-indigo-950/50 dark:to-sky-950/30">
           <h2 className="text-lg font-semibold">Ask RADAI about {project.name}</h2>
           <p className={`mt-1 max-w-2xl text-sm ${muted}`}>Chats in this project use its {filled} instruction section{filled === 1 ? '' : 's'} and {readyDocs} ready file{readyDocs === 1 ? '' : 's'}. Your conversations stay private unless you share them.</p>
@@ -266,6 +283,23 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
           <p className={`max-w-2xl text-sm ${muted}`}>These preferences guide every answer in this project. Security and engineering approval rules still apply.</p>
           <span className={`text-xs ${muted}`}>{instructions.version ? `Version ${instructions.version}` : 'Not saved yet'} · {filled} of {FIELDS.length} filled</span>
         </div>
+        {canEdit && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-3">
+          <BookOpen size={18} className="shrink-0 text-[var(--rd-primary)]" aria-hidden="true" />
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="font-semibold">RADAI engineering standard</div>
+            <div className={muted}>The company rulebook (lifecycle, quality gates, status codes, evidence rules, document control) in all seven fields. Review, adjust for the contract, then save.</div>
+          </div>
+          <button type="button" className="rd-btn" disabled={busy} onClick={async () => {
+            // Fill the form only (no reload, which would reset it); nothing is saved until "Save instructions".
+            setBusy(true); setError(''); setNotice('')
+            try {
+              const standard = await getEngineeringStandard()
+              setForm(Object.fromEntries(FIELDS.map(([key]) => [key, standard.instructions?.[key] || ''])))
+              setNotice('Engineering standard filled in. Review it, then save the instructions (or discard).')
+            } catch { setError('The engineering standard could not be loaded. Try again.') }
+            finally { setBusy(false) }
+          }}>Apply engineering standard</button>
+        </div>}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
           {FIELD_GROUPS.map(([title, rows], groupIndex) => <fieldset key={title} className={`${card} space-y-4 ${groupIndex === 0 ? 'lg:row-span-2' : ''}`}>
             <legend className="sr-only">{title}</legend>
@@ -382,13 +416,17 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
         })}</ol> : <p className={`mt-3 text-sm ${muted}`}>No activity yet.</p>}
       </div>}
 
+      {tab === 'Register' && <RadaiEngineeringRegister project={project} card={card} muted={muted} />}
+
+      {PROJECT_FILES_ENABLED && tab === FILES_TAB && <ProjectFilesPanel enterpriseProjectId={project.enterprise_project_id || null} aiProject={project} onLinked={onProjectUpdated} />}
+
       {tab === 'Models' && <RadaiProjectModels project={project} isOwner={isOwner} busy={busy} run={run}
         onProjectUpdated={onProjectUpdated} card={card} muted={muted} />}
 
       {tab === 'Connections' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
         <div className={card}>
           <div className={sectionTitle}><Settings2 size={16} />Enterprise project link</div>
-          <p className={`mt-1 text-sm ${muted}`}>Identifies an existing RADAI project. It doesn&apos;t import documents or give members access to engineering records.</p>
+          <p className={`mt-1 text-sm ${muted}`}>Connects this AI project to a RADAI project. Its live records power the Project pulse below, chat answers and project reports. Nobody gets extra access: each person only sees records their own RADAI access allows.</p>
           {isOwner ? enterpriseError ? <p className={`mt-3 text-sm ${muted}`}>{enterpriseError}</p> : <div className="mt-4 flex flex-wrap gap-2">
             <label className="sr-only" htmlFor="ai-enterprise-link">Enterprise project</label>
             <select id="ai-enterprise-link" value={enterpriseId} onChange={event => setEnterpriseId(event.target.value)} className="rd-input min-w-0 flex-1"><option value="">No enterprise project</option>{enterpriseProjects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
@@ -400,6 +438,9 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
           <p className={`mt-1 text-sm ${muted}`}>SharePoint, OneDrive and Outlook connections become available once your organization authorizes tenant access.</p>
           <span className="mt-4 inline-flex rounded-full bg-[var(--rd-surface-subtle)] px-2.5 py-1 text-xs">Coming later</span>
         </div>
+        <RadaiProjectPulse project={project} isOwner={isOwner} card={card} muted={muted} busy={busy} run={run}
+          onStartChat={onStartChat} onProjectUpdated={onProjectUpdated}
+          onOpenFiles={PROJECT_FILES_ENABLED ? () => { setTab(FILES_TAB); setError(''); setNotice('') } : undefined} />
       </div>}
     </section>}
   </div>

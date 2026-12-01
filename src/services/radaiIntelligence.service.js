@@ -43,9 +43,23 @@ export const createAIProject = payload => unwrap(apiClient.post(aiBase, payload)
 export const getAIProject = id => unwrap(apiClient.get(aiProject(id)))
 export const updateAIProject = (id, payload) => unwrap(apiClient.patch(aiProject(id), payload))
 export const archiveAIProject = id => unwrap(apiClient.delete(aiProject(id)))
+// Archived projects: the owner (or an administrator) can restore them or delete them permanently.
+export const listArchivedAIProjects = () => unwrap(apiClient.get(`${aiBase}archived/`))
+export const restoreAIProject = id => unwrap(apiClient.post(`${aiProject(id)}restore/`, {}))
+export const deleteAIProjectPermanently = (id, confirmName) => unwrap(apiClient.delete(`${aiProject(id)}permanent/`, { data: { confirm_name: confirmName } }))
 export const listAIMembers = id => unwrap(apiClient.get(`${aiProject(id)}members/`))
 export const addAIMember = (id, payload) => unwrap(apiClient.post(`${aiProject(id)}members/`, payload))
-export const removeAIMember = (id, userId) => unwrap(apiClient.delete(`${aiProject(id)}members/${encodeURIComponent(userId)}/`))
+// RADAI engineering standard (rulebook as AI-project instructions) from R:\Projects\RADAI.
+export const getEngineeringStandard = () => unwrap(apiClient.get(`${aiBase}engineering-standard/`))
+// Engineering register of the linked project (R: Deliverables Register kept live in RADAI).
+export const getAIRegister = id => unwrap(apiClient.get(`${aiProject(id)}register/`, { suppressErrorToast: true }))
+export const seedAIRegister = id => unwrap(apiClient.post(`${aiProject(id)}register/`, { action: 'seed' }))
+export const importAIRegister = (id, file) => { const body = new FormData(); body.append('file', file); return unwrap(apiClientLongTimeout.post(`${aiProject(id)}register/import/`, body)) }
+export const updateAIRegisterRow = (id, docId, body) => unwrap(apiClient.patch(`${aiProject(id)}register/${encodeURIComponent(docId)}/`, body))
+// Enterprise project link: live pulse of the linked RADAI project, and copying its documents into knowledge.
+export const getAIProjectPulse = id => unwrap(apiClient.get(`${aiProject(id)}project-pulse/`, { suppressErrorToast: true }))
+export const importAIProjectDocument = (id, documentId) => unwrap(apiClientLongTimeout.post(`${aiProject(id)}project-pulse/documents/`, { document_id: documentId }))
+export const removeAIMember =(id, userId) => unwrap(apiClient.delete(`${aiProject(id)}members/${encodeURIComponent(userId)}/`))
 export const searchAIEmployees = (search, signal) => unwrap(apiClient.get('/users/employees/active_employees/', {
   params: { search: search.trim().split(/\s+/)[0], minimal: 'true' }, signal, suppressErrorToast: true,
 }))

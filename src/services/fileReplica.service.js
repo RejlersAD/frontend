@@ -70,3 +70,37 @@ export const canManageReplica = user => {
     role?.is_active !== false && ['super_admin', 'admin', 'ict_admin'].includes(role?.code || role?.role_code || role))
   )
 }
+
+// ---- RADAI-managed project files (S3 is the master; administrators have full control)
+export const managedOverview = () => unwrap(apiClient.get(`${ROOT}/managed/overview/`, requestOptions))
+export const setupProjectFiles = projectId => unwrap(apiClient.post(`${ROOT}/managed/projects/${projectId}/setup/`, {}, { ...requestOptions, timeout: 300000 }))
+export const listManagedScopes = (purpose = 'projects', signal) => readAll('scopes', { purpose }, signal)
+export const getScope = id => unwrap(apiClient.get(`${ROOT}/scopes/${id}/`, requestOptions))
+export const listFolder = (scope, parentPath, signal) => readAll('entries', { scope, parent_path: parentPath }, signal)
+export const listTrash = (scope, signal) => readAll('entries', { scope, trash: 1 }, signal)
+export const createFolder = (scope, parentPath, name) => unwrap(apiClient.post(`${ROOT}/entries/folder/`, { scope, parent_path: parentPath, name }, requestOptions))
+export const uploadFiles = (scope, parentPath, files, onUploadProgress) => {
+  const body = new FormData()
+  body.append('scope', scope)
+  body.append('parent_path', parentPath)
+  Array.from(files).forEach(file => body.append('file', file))
+  return unwrap(apiClient.post(`${ROOT}/entries/upload/`, body, { ...requestOptions, timeout: 600000, onUploadProgress }))
+}
+export const renameEntry = (id, name) => unwrap(apiClient.post(`${ROOT}/entries/${id}/rename/`, { name }, requestOptions))
+export const moveEntry = (id, parentPath) => unwrap(apiClient.post(`${ROOT}/entries/${id}/move/`, { parent_path: parentPath }, requestOptions))
+export const deleteEntry = id => unwrap(apiClient.post(`${ROOT}/entries/${id}/delete/`, {}, requestOptions))
+export const restoreEntry = id => unwrap(apiClient.post(`${ROOT}/entries/${id}/restore/`, {}, requestOptions))
+export const listVersions = id => unwrap(apiClient.get(`${ROOT}/entries/${id}/versions/`, requestOptions))
+export const restoreVersion = (id, version) => unwrap(apiClient.post(`${ROOT}/entries/${id}/restore-version/`, { version }, requestOptions))
+export const downloadVersion = (id, version) => unwrap(apiClient.get(`${ROOT}/entries/${id}/download/`, { ...requestOptions, responseType: 'blob', params: { version } }))
+export const listGrants = scope => unwrap(apiClient.get(`${ROOT}/scopes/${scope}/access/`, requestOptions))
+export const grantAccess = (scope, user, role) => unwrap(apiClient.post(`${ROOT}/scopes/${scope}/access/`, { user, role }, requestOptions))
+export const revokeAccess = (scope, user) => unwrap(apiClient.delete(`${ROOT}/scopes/${scope}/access/${user}/`, requestOptions))
+export const listChanges = scope => unwrap(apiClient.get(`${ROOT}/scopes/${scope}/audit/`, requestOptions))
+export const searchEmployees = (search, signal) => unwrap(apiClient.get('/users/employees/active_employees/', {
+  ...requestOptions, signal, params: { search: search.trim().split(/\s+/)[0], minimal: 'true' },
+}))
+export const findProjectScope = (projectId, signal) => readAll('scopes', { purpose: 'projects', project: projectId }, signal)
+export const listJobs = (scope, signal) => readAll('jobs', { scope }, signal)
+export const getJob = id => unwrap(apiClient.get(`${ROOT}/jobs/${id}/`, requestOptions))
+export const startJob = (scope, kind, params = {}, origin = {}) => unwrap(apiClient.post(`${ROOT}/jobs/`, { scope, kind, params, origin }, requestOptions))

@@ -11,7 +11,8 @@ export const SKILL_ICONS = {
 };
 export const SKILL_TONES = {
   Engineering: "from-violet-500 to-indigo-700", Documents: "from-sky-500 to-blue-700",
-  Commercial: "from-amber-500 to-orange-600", Communication: "from-emerald-500 to-teal-700", Custom: "from-fuchsia-500 to-purple-700",
+  Commercial: "from-amber-500 to-orange-600", Communication: "from-emerald-500 to-teal-700",
+  Project: "from-rose-500 to-red-700", Custom: "from-fuchsia-500 to-purple-700",
 };
 export const skillIcon = (skill) => SKILL_ICONS[skill?.icon] || BookOpen;
 export const skillTone = (skill) => SKILL_TONES[skill?.custom ? "Custom" : skill?.category] || SKILL_TONES.Engineering;

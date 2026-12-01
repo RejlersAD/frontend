@@ -78,9 +78,10 @@ export function AnswerMeta({ message }) {
 const PROVIDER_NAMES = { anthropic: "Claude", openai: "OpenAI", gemini: "Gemini", ollama: "Local model" };
 const FALLBACK_REASONS = {
   limit: "usage limit or credit reached",
+  credit: "out of credit (skipped for now)",
   credentials: "key was rejected",
   not_configured: "not configured",
-  unavailable: "unavailable",
+  unavailable: "busy or not responding",
 };
 
 AnswerMeta.propTypes = {

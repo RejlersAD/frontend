@@ -2,7 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { CheckCircle2, ChevronRight, KeyRound, Loader2, Plus, RefreshCw, Settings2, ShieldCheck, X } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import * as API from '../../services/aiAPIKeys.service'
+import * as Budget from '../../services/aiBudget.service'
+import AIBudgets from './AIBudgets'
+import AIKeyProjects from './AIKeyProjects'
 import './AIAPIKeys.css'
 
 const providerName = provider => API.AI_PROVIDERS[provider] || provider
@@ -130,6 +134,11 @@ function TestForm({ credential, provider, onSaved, onClose, onDenied }) {
 function AIKeysConsole() {
   const [overview, setOverview] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState('')
   const [denied, setDenied] = useState(false), [dialog, setDialog] = useState(null), [notice, setNotice] = useState(null), [busy, setBusy] = useState(false)
+  const [restrictions, setRestrictions] = useState({})  // credential id -> projects it is restricted to
+  const loadRestrictions = useCallback(() => Budget.listDedicatedKeys()
+    .then(data => setRestrictions(Object.fromEntries((data.results || []).map(row => [String(row.credential), row.projects]))))
+    .catch(() => {}), [])
+  useEffect(() => { loadRestrictions() }, [loadRestrictions])
   const inFlight = useRef(false), requestId = useRef(0)
   const deny = () => { setDenied(true); setOverview(null); setDialog(null); setNotice(null) }
   const refresh = useCallback(async signal => {
@@ -160,11 +169,12 @@ function AIKeysConsole() {
       {!overview.encryption_ready && <p role="alert" className="aik-message aik-warning"><ShieldCheck size={18} />Secure credential storage is not configured on this server. Ask the server administrator to configure its encryption key, then refresh.</p>}
       <div className="aik-providers" aria-label="Provider configuration">{overview.providers.map(provider => <article className="aik-provider" key={provider.provider}><div><h2>{providerName(provider.provider)}</h2><span className={`aik-badge ${provider.ready ? 'aik-ready' : ''}`}>{!provider.managed ? 'Server configuration' : !provider.enabled ? 'Disabled' : provider.ready ? 'Configured' : 'Needs configuration'}</span></div><p>{provider.model || 'Module-specific model'}</p><small>{provider.managed ? 'Uses the selected central credential.' : 'No central credential selected. Existing server configuration applies.'}</small><button className="aik-button" disabled={blocked || !provider.managed} onClick={() => setDialog({ type: 'provider', provider })}><Settings2 size={15} />Provider settings</button></article>)}</div>
       <div className="aik-card"><header><h2>Saved credentials</h2><span>{overview.credentials.length} {overview.credentials.length === 1 ? 'key' : 'keys'}</span></header>
-        {!overview.credentials.length ? <div className="aik-empty"><KeyRound size={28} /><h3>No central API keys yet</h3><p>Add a provider key to make it available to supported RADAI modules.</p></div> : <div className="aik-table-scroll" role="region" aria-label="Saved API keys" tabIndex={0}><table><thead><tr><th>Key name</th><th>Provider</th><th>API key</th><th>Status</th><th>Last connection test</th><th>Actions</th></tr></thead><tbody>{overview.credentials.map(credential => <tr key={credential.id}><th scope="row">{credential.label}{credential.is_selected && <span className="aik-default"><CheckCircle2 size={13} />Default</span>}</th><td>{providerName(credential.provider)}</td><td><span aria-label="API key stored securely">••••••••</span></td><td><span className={`aik-badge ${credential.enabled ? 'aik-ready' : ''}`}>{credential.enabled ? 'Enabled' : 'Disabled'}</span></td><td><span>{testLabel(credential.last_test_status)}</span><small>{when(credential.last_tested_at)}</small>{credential.last_test_model && <small>{credential.last_test_model}</small>}{credential.last_test_status === 'failed' && credential.last_test_reason && <small>{API.aiTestReason(credential.last_test_reason)}</small>}</td><td><div className="aik-row-actions"><button disabled={blocked} onClick={() => setDialog({ type: 'edit', credential })}>Edit<span className="aik-sr"> {credential.label}</span></button><button disabled={blocked} onClick={() => setDialog({ type: 'test', credential, provider: overview.providers.find(provider => provider.provider === credential.provider) })}>Test<span className="aik-sr"> {credential.label}</span></button>{!credential.is_selected && <button disabled={blocked || !credential.enabled} onClick={() => mutate(() => API.selectAIKey(credential.id, revisions(credential)), 'Default credential selected.')}>Set default<span className="aik-sr"> {credential.label}</span></button>}<button disabled={blocked} onClick={() => mutate(() => API.updateAIKey(credential.id, { ...revisions(credential), enabled: !credential.enabled }), credential.enabled ? 'Credential disabled.' : 'Credential enabled.')}>{credential.enabled ? 'Disable' : 'Enable'}<span className="aik-sr"> {credential.label}</span></button><button disabled={blocked} onClick={() => setDialog({ type: 'delete', credential })}>Remove<span className="aik-sr"> {credential.label}</span></button></div></td></tr>)}</tbody></table></div>}
+        {!overview.credentials.length ? <div className="aik-empty"><KeyRound size={28} /><h3>No central API keys yet</h3><p>Add a provider key to make it available to supported RADAI modules.</p></div> : <div className="aik-table-scroll" role="region" aria-label="Saved API keys" tabIndex={0}><table><thead><tr><th>Key name</th><th>Provider</th><th>API key</th><th>Status</th><th>Used by</th><th>Last connection test</th><th>Actions</th></tr></thead><tbody>{overview.credentials.map(credential => <tr key={credential.id}><th scope="row">{credential.label}{credential.is_selected && <span className="aik-default"><CheckCircle2 size={13} />Default</span>}</th><td>{providerName(credential.provider)}</td><td><span aria-label="API key stored securely">••••••••</span></td><td><span className={`aik-badge ${credential.enabled ? 'aik-ready' : ''}`}>{credential.enabled ? 'Enabled' : 'Disabled'}</span></td><td>{(restrictions[String(credential.id)] || []).length ? <><span className="aik-badge aib-key-scope">Only {restrictions[String(credential.id)].length} project{restrictions[String(credential.id)].length === 1 ? '' : 's'}</span><small>{restrictions[String(credential.id)].map(row => row.code).join(', ')}</small></> : <span className="aik-badge">All projects</span>}</td><td><span>{testLabel(credential.last_test_status)}</span><small>{when(credential.last_tested_at)}</small>{credential.last_test_model && <small>{credential.last_test_model}</small>}{credential.last_test_status === 'failed' && credential.last_test_reason && <small>{API.aiTestReason(credential.last_test_reason)}</small>}</td><td><div className="aik-row-actions"><button disabled={blocked} onClick={() => setDialog({ type: 'edit', credential })}>Edit<span className="aik-sr"> {credential.label}</span></button><button disabled={blocked} onClick={() => setDialog({ type: 'projects', credential })}>Projects<span className="aik-sr"> for {credential.label}</span></button><button disabled={blocked} onClick={() => setDialog({ type: 'test', credential, provider: overview.providers.find(provider => provider.provider === credential.provider) })}>Test<span className="aik-sr"> {credential.label}</span></button>{!credential.is_selected && <button disabled={blocked || !credential.enabled} onClick={() => mutate(() => API.selectAIKey(credential.id, revisions(credential)), 'Default credential selected.')}>Set default<span className="aik-sr"> {credential.label}</span></button>}<button disabled={blocked} onClick={() => mutate(() => API.updateAIKey(credential.id, { ...revisions(credential), enabled: !credential.enabled }), credential.enabled ? 'Credential disabled.' : 'Credential enabled.')}>{credential.enabled ? 'Disable' : 'Enable'}<span className="aik-sr"> {credential.label}</span></button><button disabled={blocked} onClick={() => setDialog({ type: 'delete', credential })}>Remove<span className="aik-sr"> {credential.label}</span></button></div></td></tr>)}</tbody></table></div>}
       </div><p className="aik-footnote"><ShieldCheck size={16} />Keys remain on the server. Connection tests verify only the named model at the recorded time; extraction results still need review.</p>
     </>}
     {dialog?.type === 'add' || dialog?.type === 'edit' ? <KeyForm credential={dialog.credential} overview={overview} onSaved={saved} onClose={() => setDialog(null)} onDenied={deny} /> : null}
     {dialog?.type === 'provider' && <ProviderForm provider={dialog.provider} credentials={overview?.credentials || []} onSaved={saved} onClose={() => setDialog(null)} onDenied={deny} />}
+    {dialog?.type === 'projects' && <AIKeyProjects credential={dialog.credential} assigned={restrictions[String(dialog.credential.id)] || []} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); loadRestrictions(); setNotice({ message: 'Project restriction saved.', tone: 'success' }) }} />}
     {dialog?.type === 'test' && <TestForm credential={dialog.credential} provider={dialog.provider} onSaved={saved} onClose={() => setDialog(null)} onDenied={deny} />}
     {dialog?.type === 'delete' && <SettingsDialog title="Remove AI API key" busy={busy} onClose={() => setDialog(null)}><div className="aik-dialog-body"><p>Remove <strong>{dialog.credential.label}</strong>? {dialog.credential.is_selected ? 'This is the default key. A replacement will not be selected automatically.' : 'The selected default key will remain unchanged.'}</p>{error && <p role="alert" className="aik-message aik-warning">{error}</p>}<footer><button className="aik-button" disabled={busy} onClick={() => setDialog(null)}>Cancel</button><button className="aik-button aik-danger" disabled={busy} onClick={() => mutate(() => API.deleteAIKey(dialog.credential.id, revisions(dialog.credential)), 'Credential removed.')}>Remove key</button></footer></div></SettingsDialog>}
   </section>
@@ -174,6 +184,20 @@ function Denied() { return <section className="aik-page aik-denied"><ShieldCheck
 
 export default function AIAPIKeys() {
   const user = useSelector(state => state.auth?.user)
-  if (!API.canManageAIKeys(user)) return <Denied />
-  return <AIKeysConsole key={user?.user?.id || user?.id} />
+  const keys = API.canManageAIKeys(user)
+  const budgets = Budget.canManageAIBudgets(user)
+  const [params, setParams] = useSearchParams()
+  if (!keys && !budgets) return <Denied />
+  const tab = !keys || params.get('tab') === 'budgets' ? 'budgets' : 'keys'
+  const choose = next => setParams(previous => { const p = new URLSearchParams(previous); if (next === 'keys') p.delete('tab'); else p.set('tab', next); return p }, { replace: true })
+  return <>
+    <nav className="aik-tabs" role="tablist" aria-label="AI administration">
+      {keys && <button type="button" role="tab" aria-selected={tab === 'keys'} onClick={() => choose('keys')}><KeyRound size={15} />API keys</button>}
+      {budgets && <button type="button" role="tab" aria-selected={tab === 'budgets'} onClick={() => choose('budgets')}><ShieldCheck size={15} />Project budgets</button>}
+    </nav>
+    {tab === 'keys' ? <AIKeysConsole key={user?.user?.id || user?.id} /> : <section className="aik-page" aria-labelledby="ai-budgets-title">
+      <header className="aik-header"><div><div className="aik-breadcrumb">Administration <ChevronRight size={13} /> AI configuration</div><h1 id="ai-budgets-title"><ShieldCheck size={24} />Project AI budgets</h1><p>Allocate AI spend in US dollars per enterprise project. RAD Intelligence and AI features stop for a project when its budget is used up.</p></div></header>
+      <AIBudgets />
+    </section>}
+  </>
 }

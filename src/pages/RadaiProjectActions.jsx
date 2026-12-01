@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import PropTypes from 'prop-types'
+import { CheckCircle2, Download, FolderOpen, ListChecks, Loader2, Play, AlertTriangle } from 'lucide-react'
+import * as Files from '../services/fileReplica.service'
+import { PROJECT_ACTIONS } from '../config/projectFiles.config'
+
+// The assistant PROPOSES actions as fenced ```radai_action {json}``` blocks; the person runs them here.
+const ACTION_BLOCK = /```radai_action\s*([\s\S]*?)```/g
+
+/** Split an answer into its readable text and the actions it proposes (unknown ops are ignored). */
+export function splitActions(content) {
+  const actions = []
+  const text = String(content || '').replace(ACTION_BLOCK, (_, body) => {
+    try {
+      const action = JSON.parse(body.trim())
+      if (action && PROJECT_ACTIONS[action.op]) actions.push(action)
+    } catch { /* not valid JSON: drop the block */ }
+    return ''
+  }).trim()
+  return { text, actions }
+}
+
+function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, onOpenFiles }) {
+  const spec = PROJECT_ACTIONS[action.op]
+  const [scope, setScope] = useState(null)
+  const [job, setJob] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const timer = useRef(null)
+  const pids = Array.isArray(action.pids) ? action.pids.filter(name => typeof name === 'string').slice(0, 40) : []
+  // P&IDs attached to this chat: saved into the P&ID folder when the action runs.
+  const attached = Array.isArray(action.attachments) ? action.attachments.filter(name => typeof name === 'string').slice(0, 20) : []
+
+  // Find the project folder, and a job this conversation already started for the same request.
+  useEffect(() => {
+    let live = true
+    if (!enterpriseProjectId) { setError('Link this AI project to an enterprise project first (Connections tab).'); return undefined }
+    Files.findProjectScope(enterpriseProjectId).then(async ([match]) => {
+      if (!live) return
+      if (!match) { setError('This project has no project folder you can open.'); return }
+      setScope(match)
+      const jobs = await Files.listJobs(match.id)
+      const same = jobs.find(row => row.kind === spec.kind && String(row.origin?.conversation) === String(conversationId)
+        && JSON.stringify(row.params?.pids || []) === JSON.stringify(pids))
+      if (live && same) setJob(same)
+    }).catch(err => { if (live) setError(Files.replicaError(err)) })
+    return () => { live = false }
+  }, [enterpriseProjectId, conversationId, spec.kind]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const poll = useCallback(id => {
+    clearTimeout(timer.current)
+    timer.current = setTimeout(async () => {
+      try {
+        const next = await Files.getJob(id)
+        setJob(next)
+        if (['queued', 'running'].includes(next.status)) poll(id)
+      } catch (err) { setError(Files.replicaError(err)) }
+    }, spec.pollMs)
+  }, [spec.pollMs])
+  useEffect(() => {
+    if (job && ['queued', 'running'].includes(job.status)) poll(job.id)
+    return () => clearTimeout(timer.current)
+  }, [job?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const run = async () => {
+    setBusy(true); setError('')
+    try {
+      const params = { ...(pids.length ? { pids } : {}), ...(attached.length ? { attachments: attached } : {}) }
+      const started = await Files.startJob(scope.id, spec.kind, params, { ai_workspace: workspaceId, conversation: conversationId })
+      setJob(started)
+      if (['queued', 'running'].includes(started.status)) poll(started.id)
+    } catch (err) { setError(Files.replicaError(err, 'The action could not be started.')) } finally { setBusy(false) }
+  }
+  const download = async file => {
+    try {
+      const blob = await Files.downloadEntry(file.id)
+      const url = URL.createObjectURL(blob)
+      const link = Object.assign(document.createElement('a'), { href: url, download: file.name })
+      document.body.appendChild(link); link.click(); link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (err) { setError(Files.replicaError(err, 'The file could not be downloaded.')) }
+  }
+
+  const status = job?.status
+  const progress = job?.progress || {}
+  return <div className="mt-3 rounded-xl border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-3 text-sm">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="min-w-0">
+        <p className="flex items-center gap-2 font-semibold"><ListChecks size={15} />{spec.title}</p>
+        <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · saves to {spec.outputLabel} · DRAFT for engineering check</p>
+      </div>
+      {!job && <button type="button" className="rd-btn rd-btn-primary" disabled={!scope || busy} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}Run</button>}
+    </div>
+    {status && ['queued', 'running'].includes(status) && <p className="mt-2 flex items-center gap-2 text-xs" role="status"><Loader2 size={14} className="animate-spin" />
+      {progress.total ? `Reading P&ID ${Math.min((progress.done || 0) + 1, progress.total)} of ${progress.total}${progress.current ? `: ${progress.current}` : ''}…` : 'Starting…'} Drawings without readable text take several minutes.</p>}
+    {status === 'completed' && job.result && <div className="mt-2 space-y-2" role="status">
+      <p className="flex items-center gap-2 text-xs"><CheckCircle2 size={14} className="text-[var(--rd-success)]" />Revision {job.result.revision}: {job.result.lines} line{job.result.lines === 1 ? '' : 's'} from {job.result.pids?.length} P&ID{job.result.pids?.length === 1 ? '' : 's'}{job.result.archived?.length ? ` · previous revision moved to the archive` : ''}.</p>
+      <ul className="space-y-1">{(job.result.pids || []).map(pid => <li key={pid.name} className="text-xs text-[var(--rd-text-muted)]">{pid.name}: {pid.lines} lines · read by {pid.method}{pid.error ? ` · ${pid.error}` : ''}</li>)}</ul>
+      <div className="flex flex-wrap gap-2">{(job.result.files || []).map(file => <button key={file.id} type="button" className="rd-btn" onClick={() => download(file)}><Download size={14} />{file.name}</button>)}
+        {onOpenFiles && <button type="button" className="rd-btn" onClick={() => onOpenFiles(job.result.scope)}><FolderOpen size={14} />Open in Project files</button>}</div>
+    </div>}
+    {status === 'failed' && <p className="mt-2 flex items-start gap-2 text-xs text-[var(--rd-danger)]" role="alert"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{job.error || 'The action failed.'}</p>}
+    {status === 'failed' && <button type="button" className="rd-btn mt-2" disabled={busy} onClick={() => { setJob(null); run() }}><Play size={14} />Run again</button>}
+    {error && <p className="mt-2 text-xs text-[var(--rd-danger)]" role="alert">{error}</p>}
+  </div>
+}
+
+ActionCard.propTypes = {
+  action: PropTypes.shape({ op: PropTypes.string.isRequired, pids: PropTypes.array, attachments: PropTypes.array }).isRequired,
+  enterpriseProjectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  workspaceId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onOpenFiles: PropTypes.func,
+}
+
+/** Proposed actions under an assistant answer. */
+export default function RadaiProjectActions({ actions, project, conversationId, onOpenFiles }) {
+  if (!actions?.length || !project) return null
+  return actions.map((action, index) => <ActionCard key={`${action.op}-${index}`} action={action}
+    enterpriseProjectId={project.enterprise_project_id} workspaceId={project.id} conversationId={conversationId} onOpenFiles={onOpenFiles} />)
+}
+
+RadaiProjectActions.propTypes = {
+  actions: PropTypes.array, project: PropTypes.object, conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  onOpenFiles: PropTypes.func,
+}

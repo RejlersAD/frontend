@@ -103,6 +103,7 @@ import WrenchIntegration from "./pages/WrenchIntegration";
 import AIChampion from "./pages/Admin/AIAdoptionDashboard";
 import EnquiryManagement from "./pages/Admin/EnquiryManagement";
 import FileServerReplica from "./pages/Admin/FileServerReplica";
+import { ProjectFilesRedirect } from "./pages/ProjectFiles/ProjectFiles";
 import AIAPIKeys from "./pages/Admin/AIAPIKeys";
 import EnquiryDetail from "./pages/Admin/EnquiryDetail";
 import MyEnquiries from "./pages/MyEnquiries";
@@ -1874,6 +1875,14 @@ function App() {
               element={
                 <ProtectedRoute>
                   <FileServerReplica />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="project-files"
+              element={
+                <ProtectedRoute>
+                  <ProjectFilesRedirect />
                 </ProtectedRoute>
               }
             />

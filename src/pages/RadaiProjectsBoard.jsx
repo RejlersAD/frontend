@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import {
-  Archive, Check, Clock, FileText, Folder, FolderPlus, Lock, MessageCircle, MoreHorizontal,
+  Archive, Clock, FileText, Folder, FolderPlus, Lock, MessageCircle, MoreHorizontal,
   Pencil, Plus, Search, Settings2, Sparkles, Users, X,
 } from "lucide-react";
+import RadaiProjectEditDialog from "./RadaiProjectEditDialog";
+import RadaiArchivedProjects from "./RadaiArchivedProjects";
 
 // RADAI Intelligence > Projects: a full-width board of AI project cards with filters and quick actions.
 const SCOPES = [["all", "All"], ["mine", "Mine"], ["shared", "Shared with me"]];
@@ -28,11 +30,10 @@ const ago = (iso) => {
 };
 const ROLE_LABEL = { owner: "Owner", editor: "Editor", viewer: "Viewer" };
 
-function ProjectCard({ row, busy, onOpenChat, onOpenSettings, onRename, onArchive }) {
+function ProjectCard({ row, busy, folders, onOpenChat, onOpenSettings, onEdit, onArchive }) {
   const [menu, setMenu] = useState(false);
-  const [renaming, setRenaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const [value, setValue] = useState(row.name);
   const menuRef = useRef(null);
   const owner = row.role === "owner";
 
@@ -50,16 +51,7 @@ function ProjectCard({ row, busy, onOpenChat, onOpenSettings, onRename, onArchiv
       <div className="flex items-start gap-3">
         <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br ${tone(row.id)} text-sm font-bold text-white shadow-sm`} aria-hidden="true">{initials(row.name)}</span>
         <div className="min-w-0 flex-1">
-          {renaming ? (
-            <form className="flex gap-1" onSubmit={async (event) => { event.preventDefault(); if (await onRename(row, value)) setRenaming(false); }}>
-              <label htmlFor={`rename-${row.id}`} className="sr-only">Project name</label>
-              <input id={`rename-${row.id}`} autoFocus maxLength={160} value={value} onChange={(event) => setValue(event.target.value)} className="rd-input min-w-0 flex-1 !py-1 text-sm" />
-              <button type="submit" className="radai-ai-icon-btn" aria-label="Save name" disabled={busy || !value.trim()}><Check size={15} /></button>
-              <button type="button" className="radai-ai-icon-btn" aria-label="Cancel rename" onClick={() => { setRenaming(false); setValue(row.name); }}><X size={15} /></button>
-            </form>
-          ) : (
-            <button type="button" onClick={() => onOpenChat(row)} className="block w-full truncate text-left text-[15px] font-semibold text-[var(--ai-ink)] hover:text-[var(--ai-violet)]">{row.name}</button>
-          )}
+          <button type="button" onClick={() => onOpenChat(row)} className="block w-full truncate text-left text-[15px] font-semibold text-[var(--ai-ink)] hover:text-[var(--ai-violet)]">{row.name}</button>
           <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="rounded-full bg-[var(--ai-soft)] px-2 py-0.5 font-medium text-[var(--ai-purple)]">{ROLE_LABEL[row.role] || row.role}</span>
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--ai-line)] px-2 py-0.5 text-[var(--ai-muted)]">
@@ -74,7 +66,7 @@ function ProjectCard({ row, busy, onOpenChat, onOpenSettings, onRename, onArchiv
             <div role="menu" className="absolute right-0 z-20 mt-1 w-48 overflow-hidden rounded-xl border border-[var(--ai-line)] bg-[var(--ai-surface)] py-1 text-sm shadow-[0_12px_32px_var(--ai-shadow-menu)]">
               <button role="menuitem" type="button" className="radai-project-menu-item" onClick={() => { setMenu(false); onOpenChat(row); }}><MessageCircle size={15} />New chat in project</button>
               <button role="menuitem" type="button" className="radai-project-menu-item" onClick={() => { setMenu(false); onOpenSettings(row); }}><Settings2 size={15} />Open project</button>
-              {owner && <button role="menuitem" type="button" className="radai-project-menu-item" onClick={() => { setMenu(false); setRenaming(true); }}><Pencil size={15} />Rename</button>}
+              {owner && <button role="menuitem" type="button" className="radai-project-menu-item" onClick={() => { setMenu(false); setEditing(true); }}><Pencil size={15} />Edit</button>}
               {owner && <button role="menuitem" type="button" className="radai-project-menu-item text-[var(--rd-danger)]" onClick={() => { setMenu(false); setConfirming(true); }}><Archive size={15} />Archive</button>}
             </div>
           )}
@@ -94,7 +86,7 @@ function ProjectCard({ row, busy, onOpenChat, onOpenSettings, onRename, onArchiv
 
       {confirming ? (
         <div className="mt-3 rounded-lg border border-[var(--rd-danger)]/40 bg-[var(--rd-danger-soft)] p-2.5 text-xs">
-          <p className="text-[var(--ai-ink)]">Archive “{row.name}”? It disappears for everyone it&apos;s shared with.</p>
+          <p className="text-[var(--ai-ink)]">Archive “{row.name}”? It disappears for everyone it&apos;s shared with. You can restore it from Archived projects, or delete it permanently there.</p>
           <div className="mt-2 flex gap-2">
             <button type="button" disabled={busy} onClick={async () => { if (await onArchive(row)) setConfirming(false); }} className="rounded-md bg-[var(--rd-danger)] px-2.5 py-1 font-medium text-white">Archive</button>
             <button type="button" onClick={() => setConfirming(false)} className="rounded-md px-2.5 py-1 text-[var(--ai-muted)] hover:bg-[var(--ai-soft-hover)]">Cancel</button>
@@ -108,17 +100,19 @@ function ProjectCard({ row, busy, onOpenChat, onOpenSettings, onRename, onArchiv
           </button>
         </div>
       )}
+      {editing && <RadaiProjectEditDialog row={row} folders={folders} onSave={onEdit} onClose={() => setEditing(false)} />}
     </li>
   );
 }
 ProjectCard.propTypes = {
-  row: PropTypes.object.isRequired, busy: PropTypes.bool,
+  row: PropTypes.object.isRequired, busy: PropTypes.bool, folders: PropTypes.arrayOf(PropTypes.string).isRequired,
   onOpenChat: PropTypes.func.isRequired, onOpenSettings: PropTypes.func.isRequired,
-  onRename: PropTypes.func.isRequired, onArchive: PropTypes.func.isRequired,
+  onEdit: PropTypes.func.isRequired, onArchive: PropTypes.func.isRequired,
 };
 
-export default function RadaiProjectsBoard({ projects, loading, busy, onCreate, onOpenChat, onOpenSettings, onRename, onArchive }) {
+export default function RadaiProjectsBoard({ projects, loading, busy, onCreate, onOpenChat, onOpenSettings, onEdit, onArchive, onChanged }) {
   const [creating, setCreating] = useState(false);
+  const [archived, setArchived] = useState(false);
   const [form, setForm] = useState({ name: "", description: "", folder: "", visibility: "private" });
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState("all");
@@ -157,10 +151,17 @@ export default function RadaiProjectsBoard({ projects, loading, busy, onCreate, 
           <h1 className="text-2xl font-bold tracking-tight text-[var(--ai-ink)]">Projects</h1>
           <p className="mt-1 text-sm text-[var(--ai-muted)]">Workspaces with their own instructions, files and team access. Chats in a project use its knowledge.</p>
         </div>
-        <button type="button" onClick={() => setCreating((open) => !open)} className="radai-ai-new-chat !h-10 px-4" aria-expanded={creating}>
-          {creating ? <X size={16} /> : <FolderPlus size={16} />}{creating ? "Close" : "New project"}
-        </button>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setArchived((open) => !open)} className="rd-btn !h-10" aria-expanded={archived}>
+            <Archive size={16} />{archived ? "Hide archived" : "Archived"}
+          </button>
+          <button type="button" onClick={() => setCreating((open) => !open)} className="radai-ai-new-chat !h-10 px-4" aria-expanded={creating}>
+            {creating ? <X size={16} /> : <FolderPlus size={16} />}{creating ? "Close" : "New project"}
+          </button>
+        </div>
       </div>
+
+      {archived && <RadaiArchivedProjects onChanged={onChanged} />}
 
       {creating && (
         <form onSubmit={submit} className="mt-5 rounded-2xl border border-[var(--ai-line)] bg-[var(--ai-surface)] p-5 shadow-[0_10px_28px_var(--ai-shadow-soft)]">
@@ -236,7 +237,7 @@ export default function RadaiProjectsBoard({ projects, loading, busy, onCreate, 
       ) : (
         <ul className="mt-5 grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
           {visible.map((row) => (
-            <ProjectCard key={row.id} row={row} busy={busy} onOpenChat={onOpenChat} onOpenSettings={onOpenSettings} onRename={onRename} onArchive={onArchive} />
+            <ProjectCard key={row.id} row={row} busy={busy} folders={folders} onOpenChat={onOpenChat} onOpenSettings={onOpenSettings} onEdit={onEdit} onArchive={onArchive} />
           ))}
         </ul>
       )}
@@ -247,5 +248,5 @@ export default function RadaiProjectsBoard({ projects, loading, busy, onCreate, 
 RadaiProjectsBoard.propTypes = {
   projects: PropTypes.arrayOf(PropTypes.object).isRequired, loading: PropTypes.bool, busy: PropTypes.bool,
   onCreate: PropTypes.func.isRequired, onOpenChat: PropTypes.func.isRequired, onOpenSettings: PropTypes.func.isRequired,
-  onRename: PropTypes.func.isRequired, onArchive: PropTypes.func.isRequired,
+  onEdit: PropTypes.func.isRequired, onArchive: PropTypes.func.isRequired, onChanged: PropTypes.func.isRequired,
 };
