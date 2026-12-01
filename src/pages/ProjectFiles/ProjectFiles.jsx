@@ -425,6 +425,18 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
     }
   }, [loading, initialScope, initialProject, scopes, overview, openScope])
 
+  const zipInput = useRef(null)
+  const [adminBusy, setAdminBusy] = useState('')
+  const [notice, setNotice] = useState('')
+  const adminRun = async (label, operation, message) => {
+    setAdminBusy(label); setError(''); setNotice('')
+    try { const result = await operation(); setNotice(typeof message === 'function' ? message(result) : message); await refresh() }
+    catch (err) { setError(Files.replicaError(err, 'The action could not be completed.')) } finally { setAdminBusy('') }
+  }
+  const importZip = file => file && adminRun('zip', () => Files.importStandardZip(file),
+    result => `Standard imported: ${result.folders} folders, ${result.files} files.`)
+  const pendingSetup = (overview?.projects || []).filter(row => row.setup_status !== 'completed').length
+
   const setUp = async row => {
     setBusyProject(row.project); setError('')
     try { const result = await Files.setupProjectFiles(row.project); await refresh(); if (result.scope) openScope(result.scope) }
@@ -441,16 +453,26 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
     <header className="pf-page-head">
       <div><h1>{TEXT.consoleTitle}</h1><p className="pf-muted">{TEXT.consoleSubtitle}</p></div>
       <div className="pf-toolbar">
+        {isAdmin && pendingSetup > 0 && <button type="button" className="pf-button" disabled={Boolean(adminBusy)} onClick={() => adminRun('all', Files.setupAllProjects,
+          result => `Setting up ${result.queued} project folder${result.queued === 1 ? '' : 's'} in the background. Refresh in a minute to see them.`)}>
+          {adminBusy === 'all' ? <Loader2 size={16} className="pf-spin" /> : <FolderPlus size={16} />}Set up all projects ({pendingSetup})</button>}
         <button type="button" className="pf-button" onClick={() => { setLoading(true); refresh() }}><RefreshCw size={16} />Refresh</button>
         {onClose && <button type="button" className="pf-icon" aria-label="Close project files" onClick={onClose}><X size={18} /></button>}
       </div>
     </header>
     {error && <p className="pf-error" role="alert"><AlertTriangle size={15} />{error}</p>}
+    {notice && <p className="pf-notice" role="status"><CheckCircle2 size={15} />{notice}</p>}
     <div className="pf-layout">
       <aside className="pf-projects" aria-label="Projects">
         {isAdmin && overview && <button type="button" className={`pf-standard${selected?.source_purpose === 'standard' ? ' pf-selected' : ''}`} disabled={!overview.standard.scope} onClick={() => openScope(overview.standard.scope)}>
           <Settings2 size={18} /><span><strong>{TEXT.standardTitle}</strong><small>{overview.standard.ready ? `${overview.standard.folder_count} folders per project` : 'Not imported yet'}</small></span>
         </button>}
+        {isAdmin && overview && <div className="pf-standard-actions">
+          {!overview.standard.ready && <button type="button" className="pf-button pf-primary" disabled={Boolean(adminBusy)} onClick={() => adminRun('builtin', Files.importBuiltInStandard,
+            result => `Built-in standard ready: ${result.folders} folders per project.`)}>{adminBusy === 'builtin' ? <Loader2 size={15} className="pf-spin" /> : null}Use the built-in standard</button>}
+          <button type="button" className="pf-link" disabled={Boolean(adminBusy)} onClick={() => zipInput.current?.click()}>{adminBusy === 'zip' ? 'Importing…' : overview.standard.ready ? 'Replace from zip…' : 'Import from zip…'}</button>
+          <input ref={zipInput} type="file" accept=".zip" hidden onChange={event => { importZip(event.target.files?.[0]); event.target.value = '' }} />
+        </div>}
         <div className="pf-filter"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects" aria-label="Search projects" /></div>
         {loading ? <p className="pf-muted"><Loader2 size={15} className="pf-spin" /> Loading…</p> : !rows.length ? <p className="pf-muted">{isAdmin ? 'No projects match.' : 'No project folders are shared with you yet.'}</p> :
           <ul>{rows.map(row => <li key={row.project || row.scope} className={selected && selected.id === row.scope ? 'pf-selected' : ''}>
@@ -458,7 +480,7 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
               <span className="pf-code">{row.code}</span><span className="pf-pname">{row.name}</span>
             </button>
             <div className="pf-project-meta"><SetupPill row={row} />
-              {isAdmin && row.setup_status !== 'completed' && overview?.standard.ready && <button type="button" className="pf-link" disabled={busyProject !== null} onClick={() => setUp(row)}>{busyProject === row.project ? 'Setting up…' : row.scope ? 'Complete setup' : 'Set up folders'}</button>}
+              {isAdmin && row.setup_status !== 'completed' && <button type="button" className="pf-link" disabled={busyProject !== null} onClick={() => setUp(row)}>{busyProject === row.project ? 'Setting up…' : row.scope ? 'Complete setup' : 'Set up folders'}</button>}
             </div>
             {row.setup_status === 'failed' && row.setup_detail?.error && <p className="pf-error pf-small">{row.setup_detail.error}</p>}
           </li>)}</ul>}

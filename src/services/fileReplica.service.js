@@ -73,6 +73,9 @@ export const canManageReplica = user => {
 
 // ---- RADAI-managed project files (S3 is the master; administrators have full control)
 export const managedOverview = () => unwrap(apiClient.get(`${ROOT}/managed/overview/`, requestOptions))
+export const importStandardZip = file => { const body = new FormData(); body.append('file', file); return unwrap(apiClient.post(`${ROOT}/managed/standard/import/`, body, { ...requestOptions, timeout: 300000 })) }
+export const importBuiltInStandard = () => unwrap(apiClient.post(`${ROOT}/managed/standard/import/`, { source: 'default' }, { ...requestOptions, timeout: 300000 }))
+export const setupAllProjects = () => unwrap(apiClient.post(`${ROOT}/managed/setup-all/`, {}, requestOptions))
 export const setupProjectFiles = projectId => unwrap(apiClient.post(`${ROOT}/managed/projects/${projectId}/setup/`, {}, { ...requestOptions, timeout: 300000 }))
 export const listManagedScopes = (purpose = 'projects', signal) => readAll('scopes', { purpose }, signal)
 export const getScope = id => unwrap(apiClient.get(`${ROOT}/scopes/${id}/`, requestOptions))

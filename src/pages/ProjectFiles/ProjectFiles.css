@@ -164,3 +164,5 @@
 .project-files .pf-setup label { display: grid; gap: 4px; font-size: var(--rd-text-caption, .75rem); font-weight: 600; color: var(--rd-text-muted, #475569); text-align: left; }
 .project-files .pf-setup .pf-wide { grid-column: 1 / -1; width: 100%; }
 @media (max-width: 640px) { .project-files .pf-setup-grid { grid-template-columns: 1fr; } }
+
+.project-files .pf-standard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 10px; }
