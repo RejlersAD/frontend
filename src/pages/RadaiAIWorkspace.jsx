@@ -1,15 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import {
-  Activity, ArrowRight, BookOpen, CheckCircle2, Clock, Download, Eye, FileText, Folder, Link2, Lock, MessageCircle,
+  Activity, ArrowRight, BookOpen, CheckCircle2, ClipboardList, Clock, Cpu, Download, Eye, FileText, Folder, Link2, Lock, MessageCircle,
   Pencil, Plus, Save, Search, Settings2, Share2, Sparkles, Trash2, UploadCloud, UserMinus, UserPlus, Users, X,
 } from 'lucide-react'
 import { listProjects } from '../services/projectControl.service'
 import {
-  addAIMember, archiveAIKnowledge, downloadAIKnowledge, getAIActivity, getAIInstructions, getAIKnowledge,
+  addAIMember, archiveAIKnowledge, downloadAIKnowledge, getAIActivity, getAIInstructions, getAIKnowledge, getEngineeringStandard,
   listAIKnowledge, listAIMembers, removeAIMember, saveAIInstructions, searchAIEmployees, uploadAIKnowledge, updateAIProject,
 } from '../services/radaiIntelligence.service'
 import RadaiTeamShare from './RadaiTeamShare'
+import RadaiProjectModels from './RadaiProjectModels'
+import RadaiProjectPulse from './RadaiProjectPulse'
+import RadaiEngineeringRegister from './RadaiEngineeringRegister'
+import RadaiProjectBudget from './RadaiProjectBudget'
+import RadaiKeyUtilisation from './RadaiKeyUtilisation'
+import { ProjectFilesPanel } from './ProjectFiles/ProjectFiles'
+import { PROJECT_FILES_ENABLED, PROJECT_FILES_PLACEMENT } from '../config/projectFiles.config'
 
 // Instruction fields, grouped so the form reads as three short sections instead of one long column.
 const FIELD_GROUPS = [
@@ -28,10 +35,18 @@ const FIELD_GROUPS = [
   ]],
 ]
 const FIELDS = FIELD_GROUPS.flatMap(([, rows]) => rows)
-const TABS = [
-  ['Overview', Sparkles], ['Instructions', BookOpen], ['Knowledge', FileText],
+const BASE_TABS = [
+  ['Overview', Sparkles], ['Instructions', BookOpen], ['Knowledge', FileText], ['Register', ClipboardList], ['Models', Cpu],
   ['Members', Users], ['Activity', Activity], ['Connections', Link2],
 ]
+// Project files (S3 project folder) tab, placed by soft-coded config.
+const FILES_TAB = PROJECT_FILES_PLACEMENT.tabName
+const TABS = (() => {
+  if (!PROJECT_FILES_ENABLED) return BASE_TABS
+  const after = BASE_TABS.findIndex(([name]) => name === PROJECT_FILES_PLACEMENT.tabAfter)
+  const at = after === -1 ? BASE_TABS.length : after + 1
+  return [...BASE_TABS.slice(0, at), [FILES_TAB, Folder], ...BASE_TABS.slice(at)]
+})()
 const STATUS = {
   ready: ['Ready', 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'],
   processing: ['Processing', 'bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200'],
@@ -172,7 +187,10 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
         ? previous.map(member => String(member.user_id) === String(added.user_id) ? added : member)
         : [...previous, added])
       setEmployeeQuery(''); setSelectedEmployee(null); setEmployeeResults([])
-      setNotice('Project access updated.')
+      // New people get an invitation in Approvals and join only after accepting.
+      setNotice(added.status === 'invited'
+        ? `Invitation sent to ${added.email}. They get a notification and join once they accept it in Approvals.${added.warning ? ` ${added.warning}` : ''}`
+        : 'Project access updated.')
     } catch (err) {
       setError(err?.response?.data?.detail || err?.response?.data?.email?.[0] || 'The employee could not be added. Check the selection and try again.')
     } finally { setBusy(false) }
@@ -198,7 +216,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
   const sectionTitle = 'flex items-center gap-2 text-sm font-semibold text-[var(--rd-text)]'
   const muted = 'text-[var(--rd-text-muted)]'
 
-  return <div className="mx-auto w-full max-w-[1200px] pb-10">
+  // Uses the available width (up to 1680px); the Files tab adapts to whatever width it gets.
+  return <div className="radai-project-window mx-auto w-full max-w-[1680px] pb-10">
     {/* Header */}
     <div className="flex flex-wrap items-start gap-4">
       <span className={`grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br ${tone} text-lg font-bold text-white shadow-md`} aria-hidden="true">{initials(project.name)}</span>
@@ -230,6 +249,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
     {!instructions ? <p className={`mt-6 text-sm ${muted}`} role="status">Loading project…</p> : <section role="tabpanel" aria-label={`${tab} panel`} className="pt-5">
 
       {tab === 'Overview' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
+        <RadaiProjectBudget project={project} card={card} muted={muted} />
+        <RadaiKeyUtilisation project={project} card={card} muted={muted} />
         <div className="relative overflow-hidden rounded-2xl border border-[var(--rd-border-soft)] bg-gradient-to-br from-indigo-50 via-[var(--rd-surface)] to-sky-50 p-6 lg:col-span-3 dark:from-indigo-950/50 dark:to-sky-950/30">
           <h2 className="text-lg font-semibold">Ask RADAI about {project.name}</h2>
           <p className={`mt-1 max-w-2xl text-sm ${muted}`}>Chats in this project use its {filled} instruction section{filled === 1 ? '' : 's'} and {readyDocs} ready file{readyDocs === 1 ? '' : 's'}. Your conversations stay private unless you share them.</p>
@@ -262,6 +283,23 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
           <p className={`max-w-2xl text-sm ${muted}`}>These preferences guide every answer in this project. Security and engineering approval rules still apply.</p>
           <span className={`text-xs ${muted}`}>{instructions.version ? `Version ${instructions.version}` : 'Not saved yet'} · {filled} of {FIELDS.length} filled</span>
         </div>
+        {canEdit && <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-3">
+          <BookOpen size={18} className="shrink-0 text-[var(--rd-primary)]" aria-hidden="true" />
+          <div className="min-w-0 flex-1 text-sm">
+            <div className="font-semibold">RADAI engineering standard</div>
+            <div className={muted}>The company rulebook (lifecycle, quality gates, status codes, evidence rules, document control) in all seven fields. Review, adjust for the contract, then save.</div>
+          </div>
+          <button type="button" className="rd-btn" disabled={busy} onClick={async () => {
+            // Fill the form only (no reload, which would reset it); nothing is saved until "Save instructions".
+            setBusy(true); setError(''); setNotice('')
+            try {
+              const standard = await getEngineeringStandard()
+              setForm(Object.fromEntries(FIELDS.map(([key]) => [key, standard.instructions?.[key] || ''])))
+              setNotice('Engineering standard filled in. Review it, then save the instructions (or discard).')
+            } catch { setError('The engineering standard could not be loaded. Try again.') }
+            finally { setBusy(false) }
+          }}>Apply engineering standard</button>
+        </div>}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
           {FIELD_GROUPS.map(([title, rows], groupIndex) => <fieldset key={title} className={`${card} space-y-4 ${groupIndex === 0 ? 'lg:row-span-2' : ''}`}>
             <legend className="sr-only">{title}</legend>
@@ -327,12 +365,14 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
       {tab === 'Members' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]">
         <div className={card}>
           <div className={sectionTitle}><Users size={16} />People with access</div>
-          <p className={`mt-1 text-xs ${muted}`}>Members can use this project&apos;s knowledge. Their own conversations stay private unless explicitly shared.</p>
+          <p className={`mt-1 text-xs ${muted}`}>Members can use this project&apos;s knowledge. Their own conversations stay private unless explicitly shared. People you add are invited and join once they accept in Approvals.</p>
           <ul className="mt-3 divide-y divide-[var(--rd-border-soft)]">{members.map(member => <li key={member.user_id} className="flex items-center gap-3 py-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--rd-surface-subtle)] text-xs font-semibold">{initials(personName(member.email))}</span>
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{personName(member.email)}</p><p className={`truncate text-xs ${muted}`}>{member.email || `User ${member.user_id}`}</p></div>
+            {member.status === 'invited' && <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200" title={`Invited ${member.invited_at ? ago(member.invited_at) : ''}. Waiting for them to accept in Approvals.`}><Clock size={11} />Invited</span>}
+            {member.role !== 'owner' && member.rbac_access === false && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950 dark:text-red-200" title="Their RBAC roles don't include RADAI Intelligence. An administrator can grant it in Roles & Access.">No RBAC access</span>}
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${member.role === 'owner' ? 'bg-[var(--rd-primary-soft)] text-[var(--rd-primary)]' : 'bg-[var(--rd-surface-subtle)]'}`}>{member.role}</span>
-            {isOwner && member.role !== 'owner' && <button type="button" className="radai-ai-icon-btn hover:!text-[var(--rd-danger)]" onClick={() => run(() => removeAIMember(project.id, member.user_id), 'Member removed.')} aria-label={`Remove ${member.email || member.user_id}`} disabled={busy}><Trash2 size={15} /></button>}
+            {isOwner && member.role !== 'owner' && <button type="button" className="radai-ai-icon-btn hover:!text-[var(--rd-danger)]" onClick={() => run(() => removeAIMember(project.id, member.user_id), member.status === 'invited' ? 'Invitation cancelled.' : 'Member removed.')} aria-label={`${member.status === 'invited' ? 'Cancel invitation for' : 'Remove'} ${member.email || member.user_id}`} title={member.status === 'invited' ? 'Cancel invitation' : 'Remove member'} disabled={busy}><Trash2 size={15} /></button>}
           </li>)}</ul>
         </div>
         <div className="space-y-4">
@@ -356,7 +396,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
                 <span className="block font-medium">{title}</span><span className={`block text-[11px] ${muted}`}>{hint}</span>
               </label>)}
             </div>
-            <button type="submit" disabled={busy || (!selectedEmployee && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employeeQuery.trim()))} className="rd-btn rd-btn-primary w-full justify-center"><Plus size={16} />Add person</button>
+            <button type="submit" disabled={busy || (!selectedEmployee && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employeeQuery.trim()))} className="rd-btn rd-btn-primary w-full justify-center"><Plus size={16} />Invite person</button>
             <p className={`text-xs ${muted}`}>You can also enter an exact employee email if search is unavailable.</p>
           </form>}
           {isOwner && <RadaiTeamShare project={project} onChanged={refresh} onManageTeams={onManageTeams} />}
@@ -376,10 +416,17 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
         })}</ol> : <p className={`mt-3 text-sm ${muted}`}>No activity yet.</p>}
       </div>}
 
+      {tab === 'Register' && <RadaiEngineeringRegister project={project} card={card} muted={muted} />}
+
+      {PROJECT_FILES_ENABLED && tab === FILES_TAB && <ProjectFilesPanel enterpriseProjectId={project.enterprise_project_id || null} aiProject={project} onLinked={onProjectUpdated} />}
+
+      {tab === 'Models' && <RadaiProjectModels project={project} isOwner={isOwner} busy={busy} run={run}
+        onProjectUpdated={onProjectUpdated} card={card} muted={muted} />}
+
       {tab === 'Connections' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-2">
         <div className={card}>
           <div className={sectionTitle}><Settings2 size={16} />Enterprise project link</div>
-          <p className={`mt-1 text-sm ${muted}`}>Identifies an existing RADAI project. It doesn&apos;t import documents or give members access to engineering records.</p>
+          <p className={`mt-1 text-sm ${muted}`}>Connects this AI project to a RADAI project. Its live records power the Project pulse below, chat answers and project reports. Nobody gets extra access: each person only sees records their own RADAI access allows.</p>
           {isOwner ? enterpriseError ? <p className={`mt-3 text-sm ${muted}`}>{enterpriseError}</p> : <div className="mt-4 flex flex-wrap gap-2">
             <label className="sr-only" htmlFor="ai-enterprise-link">Enterprise project</label>
             <select id="ai-enterprise-link" value={enterpriseId} onChange={event => setEnterpriseId(event.target.value)} className="rd-input min-w-0 flex-1"><option value="">No enterprise project</option>{enterpriseProjects.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
@@ -391,6 +438,9 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
           <p className={`mt-1 text-sm ${muted}`}>SharePoint, OneDrive and Outlook connections become available once your organization authorizes tenant access.</p>
           <span className="mt-4 inline-flex rounded-full bg-[var(--rd-surface-subtle)] px-2.5 py-1 text-xs">Coming later</span>
         </div>
+        <RadaiProjectPulse project={project} isOwner={isOwner} card={card} muted={muted} busy={busy} run={run}
+          onStartChat={onStartChat} onProjectUpdated={onProjectUpdated}
+          onOpenFiles={PROJECT_FILES_ENABLED ? () => { setTab(FILES_TAB); setError(''); setNotice('') } : undefined} />
       </div>}
     </section>}
   </div>

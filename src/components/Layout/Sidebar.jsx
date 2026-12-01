@@ -13,6 +13,7 @@ import "./Sidebar.css";
 import { FEATURE_FLAGS } from "../../config/features.config";
 import { canManageReplica } from "../../services/fileReplica.service";
 import { canManageAIKeys } from "../../services/aiAPIKeys.service";
+import { canManageAIBudgets } from "../../services/aiBudget.service";
 import {
   QHSE_MODULE_LABELS,
 } from "../../config/qhseModules.config";
@@ -948,12 +949,12 @@ const Sidebar = ({
           path: "/admin/file-server-replica",
           description: "Server connections, project folders, and synchronization",
         }] : []),
-        ...(canManageAIKeys(user) ? [{
+        ...(canManageAIKeys(user) || canManageAIBudgets(user) ? [{
           id: "aiAPIKeys",
-          title: "9.8 AI API Keys",
+          title: "9.8 AI Keys & Budgets",
           icon: ShieldCheckIcon,
           path: "/admin/ai-api-keys",
-          description: "Central AI provider credentials and connection tests",
+          description: "AI provider keys, project-dedicated keys and project AI budgets",
         }] : []),
         // SOFT-CODED: Subscription feature disabled for in-house deployment
         // {

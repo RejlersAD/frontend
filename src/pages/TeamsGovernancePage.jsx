@@ -61,7 +61,7 @@ import { searchAIEmployees } from "../services/radaiIntelligence.service";
 
 const RANK = { individual: 0, team: 1, enterprise: 2 };
 const EDITION_LABEL = { individual: "Individual", team: "Team", enterprise: "Enterprise" };
-const FLAG_ON = import.meta.env.VITE_ENABLE_ENTERPRISE_TEAMS === "true";
+const FLAG_ON = import.meta.env.VITE_ENABLE_ENTERPRISE_TEAMS !== "false";
 
 const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900";
 const input =
@@ -73,6 +73,13 @@ const btnGhost =
 const label = "mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400";
 
 const fmt = value => (value ? new Date(value).toLocaleString() : "—");
+// yyyy-mm-dd in the browser's time zone, for <input type="date"> (the API stores local midnight).
+const localDay = value => {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const dateOnly = value => (value ? new Date(value).toLocaleDateString() : "—");
 
 function Notice({ tone = "info", children }) {
@@ -87,9 +94,9 @@ function Notice({ tone = "info", children }) {
 function UpgradeHint({ needed }) {
   return (
     <Notice>
-      <span className="inline-flex items-center gap-2">
-        <Lock className="h-4 w-4" />
-        This needs the <strong>{EDITION_LABEL[needed]}</strong> edition. Ask your platform administrator to upgrade your organization.
+      <span className="inline-flex items-start gap-2 sm:items-center">
+        <Lock className="mt-0.5 h-4 w-4 shrink-0 sm:mt-0" />
+        <span>This needs the <strong>{EDITION_LABEL[needed]}</strong> edition. Ask your platform administrator to upgrade your organization.</span>
       </span>
     </Notice>
   );
@@ -801,24 +808,35 @@ const ORG_ROLE_HELP = {
   security: "Changes the security policy and reads the audit log.",
   auditor: "Read-only access to policy and the audit log.",
 };
-const POSTURE_TONES = {
-  enforced: ["emerald", "Enforced"],
-  off: ["slate", "Off"],
+const POSTURE_NOTES = {
   recorded: ["amber", "Recorded only"],
   manual: ["sky", "Manual clean-up"],
 };
 
-function PostureRow({ icon: Icon, title, detail, state }) {
-  const [tone, text] = POSTURE_TONES[state];
+// One line of the Security posture panel: a live switch. Simple on/off settings save at once;
+// settings that need a value jump to their field when switched on, and clear it when switched off.
+function PostureRow({ icon: Icon, title, detail, on, note, disabled, onToggle }) {
+  const [noteTone, noteText] = (on && note && POSTURE_NOTES[note]) || [];
   return (
     <li className="flex items-center gap-3 py-2.5">
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><Icon className="h-4 w-4" /></span>
-      <div className="min-w-0 flex-1"><div className="text-sm font-medium text-slate-900 dark:text-slate-100">{title}</div><div className="truncate text-xs text-slate-500">{detail}</div></div>
-      <span className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${AUDIT_TONES[tone]}`}>{text}</span>
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}><Icon className="h-4 w-4" /></span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900 dark:text-slate-100">{title}
+          {noteText && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${AUDIT_TONES[noteTone]}`}>{noteText}</span>}</div>
+        <div className="truncate text-xs text-slate-500" title={detail}>{detail}</div>
+      </div>
+      <span className={`w-7 shrink-0 text-right text-[11px] font-medium ${on ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500"}`}>{on ? "On" : "Off"}</span>
+      <button type="button" role="switch" aria-checked={on} aria-label={`${title}: ${on ? "on" : "off"}`} disabled={disabled} onClick={onToggle}
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-600"}`}>
+        <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+      </button>
     </li>
   );
 }
-PostureRow.propTypes = { icon: PropTypes.elementType.isRequired, title: PropTypes.string.isRequired, detail: PropTypes.string.isRequired, state: PropTypes.string.isRequired };
+PostureRow.propTypes = {
+  icon: PropTypes.elementType.isRequired, title: PropTypes.string.isRequired, detail: PropTypes.string.isRequired,
+  on: PropTypes.bool, note: PropTypes.string, disabled: PropTypes.bool, onToggle: PropTypes.func,
+};
 
 function PolicyToggle({ checked, disabled, onChange, title, hint, recordedOnly }) {
   return (
@@ -847,7 +865,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
   const canSeePolicy = caps.manage_policy || caps.view_audit;
   const [edition, setEdition] = useState({
     edition: ctx.edition.edition, seat_limit: ctx.edition.seat_limit ?? "", max_teams: ctx.edition.max_teams ?? "",
-    valid_until: ctx.edition.valid_until ? ctx.edition.valid_until.slice(0, 10) : "",
+    valid_until: localDay(ctx.edition.valid_until),
   });
   const p = ctx.policy;
   const initial = useMemo(() => policyState(p), [p]);
@@ -878,7 +896,11 @@ function OrganizationTab({ ctx, reload, setFlash }) {
   const save = async (fn, ok) => {
     setBusy(true);
     try { await fn(); setFlash({ tone: "success", text: ok }); await reload(); return true; }
-    catch (error) { setFlash({ tone: "error", text: enterpriseError(error) }); return false; }
+    catch (error) {
+      setFlash({ tone: "error", text: enterpriseError(error) });
+      if (error?.response?.status === 403) await reload();
+      return false;
+    }
     finally { setBusy(false); }
   };
   const lines = v => v.split("\n").map(s => s.trim()).filter(Boolean);
@@ -905,6 +927,15 @@ function OrganizationTab({ ctx, reload, setFlash }) {
   const seatLimit = ctx.edition.seat_limit;
   const daysLeft = ctx.edition.valid_until ? Math.ceil((new Date(ctx.edition.valid_until).getTime() - Date.now()) / DAY_MS) : null;
   const saved = p; // posture shows what is saved (and therefore enforced), not unsaved edits
+  // Switching a posture row saves straight away; with unsaved form edits, save or discard those first.
+  const postureLocked = !canEditPolicy || busy || dirty;
+  const setPosture = (body, text) => save(() => updatePolicy(body), text);
+  const goToField = (id, text) => {
+    const field = document.getElementById(id);
+    field?.scrollIntoView({ behavior: "smooth", block: "center" });
+    field?.focus?.({ preventScroll: true });
+    setFlash({ tone: "info", text });
+  };
   const savedRanges = saved.allowed_ip_ranges || [];
   const savedModels = saved.allowed_chat_models || [];
   const section = "space-y-1 rounded-xl border border-slate-200 p-4 dark:border-slate-700";
@@ -915,25 +946,37 @@ function OrganizationTab({ ctx, reload, setFlash }) {
       {isEnterprise && canSeePolicy && (
         <div className={card}>
           <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Security posture</h3>
-          <p className="text-xs text-slate-500">What your organization&apos;s saved policy does right now.</p>
+          <p className="text-xs text-slate-500">
+            What your organization&apos;s saved policy does right now. Everything is off until switched on.
+            {canEditPolicy && (dirty ? " Save or discard your policy changes below to use these switches." : " Switches save straight away.")}
+          </p>
           <ul className="mt-2 grid divide-y divide-slate-100 md:grid-cols-2 md:gap-x-8 md:divide-y-0 dark:divide-slate-800">
-            <PostureRow icon={Clock} title="Session timeout" state={saved.session_timeout_minutes ? "enforced" : "off"}
+            <PostureRow icon={Clock} title="Session timeout" on={!!saved.session_timeout_minutes} disabled={postureLocked}
+              onToggle={() => (saved.session_timeout_minutes ? setPosture({ session_timeout_minutes: null }, "Session timeout turned off.") : goToField("sto", "Enter the session timeout in minutes, then save the policy."))}
               detail={saved.session_timeout_minutes ? `Signed out after ${saved.session_timeout_minutes} minutes of inactivity` : "Standard 24-hour sign-in"} />
-            <PostureRow icon={Globe} title="Allowed networks" state={savedRanges.length ? "enforced" : "off"}
+            <PostureRow icon={Globe} title="Allowed networks" on={savedRanges.length > 0} disabled={postureLocked}
+              onToggle={() => (savedRanges.length ? setPosture({ allowed_ip_ranges: [] }, "Network restriction turned off: any network is allowed.") : goToField("ipr", "Add the allowed IP ranges (include your own address), then save the policy."))}
               detail={savedRanges.length ? `${savedRanges.length} IP range${savedRanges.length === 1 ? "" : "s"}: ${savedRanges.slice(0, 2).join(", ")}${savedRanges.length > 2 ? "…" : ""}` : "Any network"} />
-            <PostureRow icon={Bot} title="Approved AI models" state={savedModels.length ? "enforced" : "off"}
+            <PostureRow icon={Bot} title="Approved AI models" on={savedModels.length > 0} disabled={postureLocked}
+              onToggle={() => (savedModels.length ? setPosture({ allowed_chat_models: [] }, "Model restriction turned off: every configured model is allowed.") : goToField("policy-models", "Select the approved AI models, then save the policy."))}
               detail={savedModels.length ? savedModels.join(", ") : "Every configured model is allowed"} />
-            <PostureRow icon={Globe} title="Web search" state={saved.allow_web_search ? "enforced" : "off"}
+            <PostureRow icon={Globe} title="Web search" on={!!saved.allow_web_search} disabled={postureLocked}
+              onToggle={() => setPosture({ allow_web_search: !saved.allow_web_search }, saved.allow_web_search ? "Web search turned off." : "Web search turned on.")}
               detail={saved.allow_web_search ? "Allowed with Claude; every search is in the audit log" : "Not allowed: answers use project data only"} />
-            <PostureRow icon={Archive} title="Data retention" state={saved.data_retention_days ? "manual" : "off"}
+            <PostureRow icon={Archive} title="Data retention" on={!!saved.data_retention_days} note="manual" disabled={postureLocked}
+              onToggle={() => (saved.data_retention_days ? setPosture({ data_retention_days: null }, "Data retention turned off: chats are kept.") : goToField("ret", "Enter how many days to keep chats (at least 30), then save the policy."))}
               detail={saved.data_retention_days ? `RADAI Intelligence chats older than ${saved.data_retention_days} days${retention?.enabled ? ` · ${retention.conversations} ready to delete` : ""}` : "Chats are kept"} />
-            <PostureRow icon={UserPlus} title="External guests" state="enforced"
+            <PostureRow icon={UserPlus} title="External guests" on={!!saved.allow_external_guests} disabled={postureLocked}
+              onToggle={() => setPosture({ allow_external_guests: !saved.allow_external_guests }, saved.allow_external_guests ? "External guests turned off." : "External guests turned on.")}
               detail={saved.allow_external_guests ? `Allowed, read-only, up to ${saved.guest_max_days} days` : "Not allowed"} />
-            <PostureRow icon={KeyRound} title="Multi-factor sign-in" state={saved.require_mfa ? "recorded" : "off"}
+            <PostureRow icon={KeyRound} title="Multi-factor sign-in" on={!!saved.require_mfa} note="recorded" disabled={postureLocked}
+              onToggle={() => setPosture({ require_mfa: !saved.require_mfa }, saved.require_mfa ? "Multi-factor sign-in turned off." : "Multi-factor sign-in turned on (recorded only for now).")}
               detail={saved.require_mfa ? "Required by policy, not yet enforced at sign-in" : "Not required"} />
-            <PostureRow icon={BadgeCheck} title="AI output approval" state={saved.ai_outputs_require_approval ? "recorded" : "off"}
+            <PostureRow icon={BadgeCheck} title="AI output approval" on={!!saved.ai_outputs_require_approval} note="recorded" disabled={postureLocked}
+              onToggle={() => setPosture({ ai_outputs_require_approval: !saved.ai_outputs_require_approval }, saved.ai_outputs_require_approval ? "AI output approval turned off." : "AI output approval turned on (recorded only for now).")}
               detail={saved.ai_outputs_require_approval ? "Required by policy, review workflow not built yet" : "Not required"} />
-            <PostureRow icon={MapPin} title="Data residency" state={saved.data_residency_region ? "recorded" : "off"}
+            <PostureRow icon={MapPin} title="Data residency" on={!!saved.data_residency_region} note="recorded" disabled={postureLocked}
+              onToggle={() => (saved.data_residency_region ? setPosture({ data_residency_region: "" }, "Data residency region cleared.") : goToField("drr", "Enter the data residency region (for example uae), then save the policy."))}
               detail={saved.data_residency_region ? `Region: ${saved.data_residency_region.toUpperCase()} (hosting decision)` : "No region set"} />
           </ul>
         </div>
@@ -1036,7 +1079,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
 
             <section className={section}>
               <h4 className={sectionTitle}><Bot className="h-4 w-4" />AI governance</h4>
-              <div className={label}>Approved AI models</div>
+              <div className={label} id="policy-models" tabIndex={-1}>Approved AI models</div>
               <p className="mb-2 text-xs text-slate-500">{policy.allowed_chat_models.length ? "Only the selected models can be used in RADAI Intelligence." : "None selected: every configured model is allowed."}</p>
               <div className="flex flex-wrap gap-2">
                 {models.map(m => {
@@ -1053,7 +1096,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
                     {id}{canEditPolicy && <button type="button" aria-label={`Remove ${id}`} className="rounded-full p-0.5 hover:bg-sky-100 dark:hover:bg-sky-900" onClick={() => toggleModel(id)}><X className="h-3 w-3" /></button>}
                   </span>
                 ))}
-                {!models.length && !extraModels.length && <p className="text-xs text-slate-500">No chat models are configured on this server yet.</p>}
+                {isEnterprise && !models.length && !extraModels.length && <p className="text-xs text-slate-500">No chat models are configured on this server yet.</p>}
               </div>
               {canEditPolicy && (
                 <div className="flex gap-2 pt-2">
@@ -1128,6 +1171,13 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
   const refresh = async () => { setRefreshing(true); await reload(); setRefreshing(false); };
 
   useEffect(() => { if (FLAG_ON) reload(); }, [reload]);
+  // Pick up changes made in another tab or by another admin when the window regains focus.
+  useEffect(() => {
+    if (!FLAG_ON) return undefined;
+    const onVisible = () => { if (document.visibilityState === "visible") reload(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [reload]);
   useEffect(() => { if (!flash) return undefined; const t = setTimeout(() => setFlash(null), 6000); return () => clearTimeout(t); }, [flash]);
   // Full-window mode: Esc closes, and the page underneath doesn't scroll.
   useEffect(() => {
@@ -1147,7 +1197,7 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
   const content = ctx && !status && (
     <>
       {tab === "teams" && <TeamsTab ctx={ctx} reload={reload} setFlash={setFlash} />}
-      {tab === "org" && <OrganizationTab key={ctx.policy.updated_at || "p"} ctx={ctx} reload={reload} setFlash={setFlash} />}
+      {tab === "org" && <OrganizationTab key={`${ctx.policy.updated_at || "p"}|${ctx.edition.edition}|${ctx.edition.effective_edition}|${ctx.edition.valid_until || ""}|${ctx.edition.seat_limit ?? ""}|${ctx.edition.max_teams ?? ""}`} ctx={ctx} reload={reload} setFlash={setFlash} />}
       {tab === "audit" && <AuditTab ctx={ctx} setFlash={setFlash} />}
     </>
   );
@@ -1211,9 +1261,9 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
               <button type="button" className={btnGhost} onClick={refresh} disabled={refreshing}><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /><span className="hidden sm:inline">Refresh</span></button>
               <button type="button" onClick={onClose} aria-label="Close Teams and Governance" className="hidden rounded-lg p-2 text-slate-500 hover:bg-slate-200 lg:block dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
             </div>
+            {flash && <div className="basis-full"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
           </header>
           <div className="space-y-5 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">
-            {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
             {status || content}
           </div>
         </main>
