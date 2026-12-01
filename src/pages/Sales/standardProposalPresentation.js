@@ -339,7 +339,7 @@ const JOB_ERRORS = {
   attempts_exhausted:
     "The proposal could not be built after several attempts. Contact support.",
   ai_provider_unavailable:
-    "The AI service rejected every request, so no new version was saved and the current proposal is unchanged. An administrator should check the AI credential and credit (Admin › AI providers), then generate again.",
+    "The AI service rejected every request, so no new version was saved and the current proposal is unchanged. An administrator should check the AI credential and credit (Admin › AI providers), then generate again, or generate without AI.",
 };
 
 export function presentJob(job) {

@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { AlertTriangle, CheckCircle2, FileText, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import salesService from '../../services/sales.service';
+import { includeEvidence as addEvidence } from "./proposalEvidenceInclude";
 import { reviewSections } from './standardProposalPresentation';
+import SalesProposalEvidence from './SalesProposalEvidence';
 
 const POLL_MS = 4000;
 const STATE_LABEL = { failed: 'Not drafted', blocked: 'Issues to fix', approved: 'Approved', review: 'To review' };
@@ -19,7 +21,7 @@ const errorText = (failure, fallback) => {
  * "Section review" panel of the review canvas: approve, return or rewrite the section shown on
  * the current page, next to the PDF. Same commands as the Write tab of the proposal workspace.
  */
-export default function SalesProposalSectionReview({ proposalId, workspace, pageNumber, onGoToPage, onUpdated, onReviewed, focus = '' }) {
+export default function SalesProposalSectionReview({ proposalId, dealId = '', workspace, pageNumber, onGoToPage, onUpdated, onReviewed, focus = '' }) {
   const current = workspace?.current;
   const sections = useMemo(() => reviewSections(current?.content), [current]);
   const [chosen, setChosen] = useState('');
@@ -84,7 +86,7 @@ export default function SalesProposalSectionReview({ proposalId, workspace, page
       await action();
       if (success) setNotice(success);
     } catch (failure) {
-      setError(errorText(failure, 'The action could not be completed. Refresh and try again.'));
+      setError(failure?.userMessage || errorText(failure, 'The action could not be completed. Refresh and try again.'));
     } finally {
       setBusy('');
     }
@@ -103,6 +105,17 @@ export default function SalesProposalSectionReview({ proposalId, workspace, page
     });
     setJob(result.job);
   });
+  // Uploaded company evidence (project references, CVs, org charts) is enclosed when the section is rebuilt.
+  const includeEvidence = () => act('rewrite', async () => {
+    await addEvidence(proposalId, dealId, section.key, setNotice);
+    setNotice('');
+    const result = await salesService.regenerateTechnicalProposalSection(proposalId, section.key, {
+      expected_version: current.version, reason: note.trim() || 'Company evidence updated',
+    });
+    setJob(result.job);
+  });
+  const evidenceKeys = new Set(current?.evidence_sections || []);
+  const replacingKeys = new Set(current?.evidence_replaces || []);
 
   if (!current) return <p className="spe-muted spe-pad">The Technical Proposal has not been generated yet.</p>;
   if (!section) return <p className="spe-muted spe-pad">This proposal has no sections to review.</p>;
@@ -128,7 +141,7 @@ export default function SalesProposalSectionReview({ proposalId, workspace, page
         <span className={`ssr-tag ssr-${state}`}>{STATE_LABEL[state]}</span>
       </div>
       {state === 'failed' && (
-        <p className="spe-muted">This section was not drafted because the writing service did not respond. Rewrite it with a note.</p>
+        <p className="spe-muted">Not drafted.</p>
       )}
       <div>
         <h3 className="ssr-label">Based on</h3>
@@ -151,9 +164,18 @@ export default function SalesProposalSectionReview({ proposalId, workspace, page
             ))}
         </ul>
       )}
+      {(section.kind === 'evidence' || evidenceKeys.has(section.key)) && (
+        <SalesProposalEvidence
+          key={section.key}
+          quoteId={proposalId}
+          section={section}
+          replaces={replacingKeys.has(section.key)}
+          disabled={locked}
+          onInclude={includeEvidence}
+        />
+      )}
       <label className="ssr-note" htmlFor="ssr-note">
         Review note
-        <small>Recorded with the approval or return. For a rewrite, it tells the writer what to change.</small>
       </label>
       <textarea id="ssr-note" rows={3} maxLength={500} value={note} disabled={locked}
         placeholder="For example: checked against the tender scope, or: use months instead of weeks"
@@ -191,6 +213,7 @@ export default function SalesProposalSectionReview({ proposalId, workspace, page
 
 SalesProposalSectionReview.propTypes = {
   proposalId: PropTypes.string.isRequired,
+  dealId: PropTypes.string,
   workspace: PropTypes.shape({ current: PropTypes.object }),
   pageNumber: PropTypes.number.isRequired,
   onGoToPage: PropTypes.func.isRequired,
