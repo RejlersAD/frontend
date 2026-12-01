@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
-import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, FileSpreadsheet, FolderOpen, Gauge, Loader2, PauseCircle, RefreshCw, Search, Upload } from 'lucide-react'
-import { getAIRegister, importAIRegister, seedAIRegister, updateAIRegisterRow } from '../services/radaiIntelligence.service'
+import { AlertTriangle, CalendarClock, CalendarRange, CheckCircle2, ClipboardList, FileSpreadsheet, FolderOpen, Gauge, Loader2, PauseCircle, RefreshCw, Search, Upload } from 'lucide-react'
+import { getAIRegister, importAIRegister, previewAIRegisterSchedule, seedAIRegister, updateAIRegisterRow } from '../services/radaiIntelligence.service'
+import RadaiRegisterSchedule from './RadaiRegisterSchedule'
 
 // Project > Register: the R: "Deliverables Register" kept live in RADAI for the linked project. Progress follows the
 // workbook: earned % from status, planned = weight of deliverables past their planned finish, SPI = actual / planned.
@@ -29,6 +30,8 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
   const [discipline, setDiscipline] = useState('')
   const [filter, setFilter] = useState('all')
   const fileInput = useRef(null)
+  const xerInput = useRef(null)
+  const [schedule, setSchedule] = useState(null)
 
   const load = useCallback(() => getAIRegister(project.id)
     .then(result => { setData(result); setError('') })
@@ -85,6 +88,14 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
     }} />
     <button type="button" className="rd-btn" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={14} />Import register (.xlsx)</button>
   </>
+  const scheduleButton = editable && data.rows.length > 0 && <>
+    <input ref={xerInput} type="file" accept=".xer" className="hidden" onChange={event => {
+      const file = event.target.files?.[0]; event.target.value = ''
+      if (file) act(async () => setSchedule(await previewAIRegisterSchedule(project.id, file)), '')
+    }} />
+    <button type="button" className="rd-btn" disabled={busy} onClick={() => xerInput.current?.click()} title="Read a Primavera P6 .xer export, match its activities to these deliverables and review the dates before applying">
+      {busy ? <Loader2 size={14} className="animate-spin" /> : <CalendarRange size={14} />}Import P6 schedule (.xer)</button>
+  </>
 
   if (!data.rows.length) {
     return <div className={card}>
@@ -99,6 +110,8 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
   }
 
   return <div className="space-y-4">
+    {schedule && <RadaiRegisterSchedule projectId={project.id} result={schedule} statuses={data.statuses} onClose={() => setSchedule(null)}
+      onApplied={result => { setSchedule(null); load(); setNotice(`P6 schedule applied: ${result.updated} deliverable${result.updated === 1 ? '' : 's'} updated. Changes are in the audit log.`) }} />}
     <div className={card}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -106,6 +119,7 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
           <p className={`mt-0.5 text-xs ${muted}`}>{data.project.name}{data.project.code ? ` (${data.project.code})` : ''} · as of {data.as_of}{data.info.source_file ? ` · imported from ${data.info.source_file}` : data.info.source === 'standard' ? ' · from the RADAI standard' : ''}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {scheduleButton}
           {importButton}
           <button type="button" className="rd-btn !px-2" onClick={load} disabled={busy} aria-label="Refresh register"><RefreshCw size={14} className={busy ? 'animate-spin' : ''} /></button>
         </div>

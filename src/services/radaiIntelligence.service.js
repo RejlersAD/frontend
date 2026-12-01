@@ -55,6 +55,9 @@ export const getEngineeringStandard = () => unwrap(apiClient.get(`${aiBase}engin
 export const getAIRegister = id => unwrap(apiClient.get(`${aiProject(id)}register/`, { suppressErrorToast: true }))
 export const seedAIRegister = id => unwrap(apiClient.post(`${aiProject(id)}register/`, { action: 'seed' }))
 export const importAIRegister = (id, file) => { const body = new FormData(); body.append('file', file); return unwrap(apiClientLongTimeout.post(`${aiProject(id)}register/import/`, body)) }
+// Primavera P6 schedule (.xer): preview the matches first, then apply the rows a person accepts.
+export const previewAIRegisterSchedule = (id, file) => { const body = new FormData(); body.append('file', file); return unwrap(apiClientLongTimeout.post(`${aiProject(id)}register/schedule/`, body)) }
+export const applyAIRegisterSchedule = (id, file, rows) => unwrap(apiClientLongTimeout.post(`${aiProject(id)}register/schedule/`, { action: 'apply', file, rows }))
 export const updateAIRegisterRow = (id, docId, body) => unwrap(apiClient.patch(`${aiProject(id)}register/${encodeURIComponent(docId)}/`, body))
 // Enterprise project link: live pulse of the linked RADAI project, and copying its documents into knowledge.
 export const getAIProjectPulse = id => unwrap(apiClient.get(`${aiProject(id)}project-pulse/`, { suppressErrorToast: true }))
