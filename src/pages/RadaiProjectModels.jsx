@@ -1,17 +1,29 @@
 import { useEffect, useMemo, useState } from 'react'
 import PropTypes from 'prop-types'
-import { Cpu, Loader2, RotateCcw, Save } from 'lucide-react'
+import { AlertTriangle, Cpu, KeyRound, Loader2, RotateCcw, Save } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { listAIModelCatalog, updateAIProject } from '../services/radaiIntelligence.service'
 
 // Project > Models: the owner picks which of the latest OpenAI, Gemini and Claude models members
 // may chat with, and the default. Members see the list; with none chosen, the organization's models apply.
 const PROVIDERS = [['anthropic', 'Claude'], ['openai', 'OpenAI'], ['gemini', 'Gemini']]
 const key = row => `${row.provider}:${row.model_id}`
+// Why a provider is missing from the list (from the server; never any key material).
+const MISSING = {
+  not_set_up: 'not set up on this server yet', no_key: 'no API key is selected for it',
+  disabled: 'it is switched off', key_disabled: 'its selected key is switched off',
+  storage: 'key storage is not ready on the server (encryption key missing)',
+  policy: "your organization's approved-model list does not include its models",
+}
+const LIST_ERROR = { credentials: 'the key was rejected when listing models', limit: 'the provider refused (rate or credit limit)',
+  not_configured: 'the key could not be read', unavailable: 'the provider did not answer' }
 
 export default function RadaiProjectModels({ project, isOwner, busy, run, onProjectUpdated, card, muted }) {
   const saved = useMemo(() => project.chat_models || [], [project.chat_models])
   const [catalog, setCatalog] = useState(null)
   const [catalogError, setCatalogError] = useState('')
+  const [providers, setProviders] = useState([])
+  const [canManageKeys, setCanManageKeys] = useState(false)
   const [chosen, setChosen] = useState(() => new Set(saved.map(key)))
   const [defaultId, setDefaultId] = useState(project.default_chat_model || '')
 
@@ -20,7 +32,7 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
     if (!isOwner) return undefined
     let active = true
     listAIModelCatalog()
-      .then(result => { if (active) setCatalog(result.models || []) })
+      .then(result => { if (active) { setCatalog(result.models || []); setProviders(result.providers || []); setCanManageKeys(Boolean(result.can_manage_keys)) } })
       .catch(() => { if (active) { setCatalog([]); setCatalogError('The latest model lists could not be loaded. Try again in a moment.') } })
     return () => { active = false }
   }, [isOwner])
@@ -70,6 +82,14 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
     {catalog === null ? <p className={`mt-4 flex items-center gap-2 text-sm ${muted}`} role="status"><Loader2 size={15} className="animate-spin" />Loading the latest models…</p> : <>
       {catalogError && <p className={`mt-3 text-sm ${muted}`}>{catalogError}</p>}
       {!rows.length && !catalogError && <p className={`mt-3 text-sm ${muted}`}>No OpenAI, Gemini or Claude key is configured. An administrator can add one in AI API keys.</p>}
+      {providers.some(row => row.state !== 'ready' || row.list_error) && <div className="mt-3 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" role="status">
+        {providers.filter(row => row.state !== 'ready').map(row => <p key={row.provider} className="flex items-start gap-1.5"><AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span><strong>{row.name}</strong> is not offered: {MISSING[row.state] || row.state}.</span></p>)}
+        {providers.filter(row => row.state === 'ready' && row.list_error).map(row => <p key={row.provider} className="flex items-start gap-1.5"><AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span><strong>{row.name}</strong> shows only its configured model{row.configured_model ? ` (${row.configured_model})` : ''}: {LIST_ERROR[row.list_error] || 'its model list could not be read'}. It is retried within 5 minutes.</span></p>)}
+        {canManageKeys ? <Link to="/admin/ai-api-keys" className="inline-flex items-center gap-1 font-medium underline"><KeyRound size={13} />Open AI Keys &amp; Budgets</Link>
+          : <p className="text-xs">Ask an administrator to check AI Keys &amp; Budgets.</p>}
+      </div>}
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-3">
         {PROVIDERS.map(([provider, name]) => {
           const list = rows.filter(row => row.provider === provider)

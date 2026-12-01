@@ -1299,6 +1299,7 @@ export default function RadaiAIProjectPage() {
                               actions={splitActions(message.content).actions}
                               project={project}
                               conversationId={conversationId}
+                              model={models.find((row) => row.model_id === selectedModel && row.provider === selectedProvider)}
                               onOpenFiles={(scopeId) => { setFilesTarget((previous) => ({ project: null, scope: scopeId, key: previous.key + 1 })); setView(PROJECT_FILES_PLACEMENT.view); }}
                             />
                             {message.generated_document && (

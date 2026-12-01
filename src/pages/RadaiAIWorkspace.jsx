@@ -13,8 +13,9 @@ import RadaiTeamShare from './RadaiTeamShare'
 import RadaiProjectModels from './RadaiProjectModels'
 import RadaiProjectPulse from './RadaiProjectPulse'
 import RadaiEngineeringRegister from './RadaiEngineeringRegister'
-import RadaiProjectBudget from './RadaiProjectBudget'
 import RadaiKeyUtilisation from './RadaiKeyUtilisation'
+import RadaiProjectAdvisor from './RadaiProjectAdvisor'
+import RadaiProjectKnowledge from './RadaiProjectKnowledge'
 import { ProjectFilesPanel } from './ProjectFiles/ProjectFiles'
 import { PROJECT_FILES_ENABLED, PROJECT_FILES_PLACEMENT } from '../config/projectFiles.config'
 
@@ -88,9 +89,11 @@ function describeEvent(e) {
 
 export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdated, onManageTeams, initialTab = 'Overview' }) {
   const [tab, setTab] = useState(TABS.some(([name]) => name === initialTab) ? initialTab : 'Overview')
+  const [filesPath, setFilesPath] = useState('') // folder the Files tab opens at (from a recommendation)
   const [instructions, setInstructions] = useState(null)
   const [form, setForm] = useState({})
   const [documents, setDocuments] = useState([])
+  const [knowledgeFolder, setKnowledgeFolder] = useState(null) // set when Knowledge lives in the project folder
   const [docQuery, setDocQuery] = useState('')
   const [dragging, setDragging] = useState(false)
   const [preview, setPreview] = useState(null)
@@ -119,7 +122,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
       getAIInstructions(project.id), listAIKnowledge(project.id), listAIMembers(project.id), getAIActivity(project.id),
     ])
     applyInstructions(rule)
-    setDocuments(knowledge.results || [])
+    setDocuments(knowledge.results || []); setKnowledgeFolder(knowledge.project_folder || null)
     setMembers(people.results || [])
     setActivity(events || [])
   }
@@ -129,7 +132,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
     Promise.all([getAIInstructions(project.id), listAIKnowledge(project.id), listAIMembers(project.id), getAIActivity(project.id)])
       .then(([rule, knowledge, people, events]) => {
         if (!active) return
-        applyInstructions(rule); setDocuments(knowledge.results || []); setMembers(people.results || []); setActivity(events || [])
+        applyInstructions(rule); setDocuments(knowledge.results || []); setKnowledgeFolder(knowledge.project_folder || null); setMembers(people.results || []); setActivity(events || [])
       })
       .catch(() => { if (active) setError('Project details could not be loaded. Check your access.') })
     return () => { active = false }
@@ -249,7 +252,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
     {!instructions ? <p className={`mt-6 text-sm ${muted}`} role="status">Loading project…</p> : <section role="tabpanel" aria-label={`${tab} panel`} className="pt-5">
 
       {tab === 'Overview' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-3">
-        <RadaiProjectBudget project={project} card={card} muted={muted} />
+        <RadaiProjectAdvisor project={project} card={card} muted={muted} onOpenTab={name => setTab(name)}
+          onOpenFolder={PROJECT_FILES_ENABLED ? path => { setFilesPath(path); setTab(FILES_TAB) } : undefined} />
         <RadaiKeyUtilisation project={project} card={card} muted={muted} />
         <div className="relative overflow-hidden rounded-2xl border border-[var(--rd-border-soft)] bg-gradient-to-br from-indigo-50 via-[var(--rd-surface)] to-sky-50 p-6 lg:col-span-3 dark:from-indigo-950/50 dark:to-sky-950/30">
           <h2 className="text-lg font-semibold">Ask RADAI about {project.name}</h2>
@@ -318,7 +322,9 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
         </div> : <p className={`mt-4 text-xs ${muted}`}>Editors and owners can change instructions.</p>}
       </form>}
 
-      {tab === 'Knowledge' && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
+      {tab === 'Knowledge' && knowledgeFolder && <RadaiProjectKnowledge folder={knowledgeFolder} legacy={documents} card={card} muted={muted}
+        onOpenFolder={PROJECT_FILES_ENABLED ? path => { setFilesPath(path); setTab(FILES_TAB) } : undefined} />}
+      {tab === 'Knowledge' && !knowledgeFolder && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]">
         <div className="space-y-4">
           {canEdit && <div
             onDragOver={event => { event.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
@@ -418,7 +424,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
 
       {tab === 'Register' && <RadaiEngineeringRegister project={project} card={card} muted={muted} />}
 
-      {PROJECT_FILES_ENABLED && tab === FILES_TAB && <ProjectFilesPanel enterpriseProjectId={project.enterprise_project_id || null} aiProject={project} onLinked={onProjectUpdated} />}
+      {PROJECT_FILES_ENABLED && tab === FILES_TAB && <ProjectFilesPanel enterpriseProjectId={project.enterprise_project_id || null} aiProject={project} onLinked={onProjectUpdated} initialPath={filesPath} />}
 
       {tab === 'Models' && <RadaiProjectModels project={project} isOwner={isOwner} busy={busy} run={run}
         onProjectUpdated={onProjectUpdated} card={card} muted={muted} />}

@@ -9,7 +9,6 @@ export const getBudgetAccess = () => unwrap(apiClient.get(`${ROOT}me/`, options)
 export const listBudgets = (search = '', signal) => unwrap(apiClient.get(`${ROOT}budgets/`, { ...options, signal, params: search ? { search } : {} }))
 export const getBudget = projectId => unwrap(apiClient.get(`${ROOT}budgets/${projectId}/`, options))
 export const saveBudget = (projectId, body) => unwrap(apiClient.put(`${ROOT}budgets/${projectId}/`, body, options))
-export const getWorkspaceBudget = workspaceId => unwrap(apiClient.get(`${ROOT}workspaces/${workspaceId}/`, options))
 export const listDedicatedKeys = signal => unwrap(apiClient.get(`${ROOT}dedicated-keys/`, { ...options, signal }))
 export const setDedicatedKey = (credentialId, projectIds, reason, move = false) =>
   unwrap(apiClient.put(`${ROOT}dedicated-keys/${credentialId}/`, { project_ids: projectIds, reason, ...(move ? { move: true } : {}) }, options))

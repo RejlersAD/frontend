@@ -52,6 +52,8 @@ export const addAIMember = (id, payload) => unwrap(apiClient.post(`${aiProject(i
 // RADAI engineering standard (rulebook as AI-project instructions) from R:\Projects\RADAI.
 export const getEngineeringStandard = () => unwrap(apiClient.get(`${aiBase}engineering-standard/`))
 // Engineering register of the linked project (R: Deliverables Register kept live in RADAI).
+// Next best actions for the linked project (late / waiting / missing documents, where files belong, health score).
+export const getAIAdvisor = id => unwrap(apiClient.get(`${aiProject(id)}advisor/`, { suppressErrorToast: true }))
 export const getAIRegister = id => unwrap(apiClient.get(`${aiProject(id)}register/`, { suppressErrorToast: true }))
 export const seedAIRegister = id => unwrap(apiClient.post(`${aiProject(id)}register/`, { action: 'seed' }))
 export const importAIRegister = (id, file) => { const body = new FormData(); body.append('file', file); return unwrap(apiClientLongTimeout.post(`${aiProject(id)}register/import/`, body)) }

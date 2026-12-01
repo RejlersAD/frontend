@@ -20,7 +20,10 @@ export function splitActions(content) {
   return { text, actions }
 }
 
-function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, onOpenFiles }) {
+// "Auto" and "Free" let RADAI pick; any other model chosen in the chat reads the drawings for this request.
+const chosenModel = model => (model && model.model_id && !['auto', 'free'].includes(model.provider) ? model : null)
+
+function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, onOpenFiles, model }) {
   const spec = PROJECT_ACTIONS[action.op]
   const [scope, setScope] = useState(null)
   const [job, setJob] = useState(null)
@@ -65,7 +68,9 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
   const run = async () => {
     setBusy(true); setError('')
     try {
-      const params = { ...(pids.length ? { pids } : {}), ...(attached.length ? { attachments: attached } : {}) }
+      const reader = chosenModel(model)
+      const params = { ...(pids.length ? { pids } : {}), ...(attached.length ? { attachments: attached } : {}),
+        ...(reader ? { model: { provider: reader.provider, model_id: reader.model_id } } : {}) }
       const started = await Files.startJob(scope.id, spec.kind, params, { ai_workspace: workspaceId, conversation: conversationId })
       setJob(started)
       if (['queued', 'running'].includes(started.status)) poll(started.id)
@@ -88,6 +93,7 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
       <div className="min-w-0">
         <p className="flex items-center gap-2 font-semibold"><ListChecks size={15} />{spec.title}</p>
         <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · saves to {spec.outputLabel} · DRAFT for engineering check</p>
+        {!job && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Drawings read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong> and the drawing text; lines found by both are marked “Confirmed twice”. Change the model in the chat box to use another.</> : 'Model: Auto (RADAI picks). Choose a model in the chat box to have it read every drawing.'}</p>}
       </div>
       {!job && <button type="button" className="rd-btn rd-btn-primary" disabled={!scope || busy} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}Run</button>}
     </div>
@@ -111,16 +117,18 @@ ActionCard.propTypes = {
   workspaceId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   onOpenFiles: PropTypes.func,
+  model: PropTypes.shape({ provider: PropTypes.string, model_id: PropTypes.string, label: PropTypes.string }),
 }
 
-/** Proposed actions under an assistant answer. */
-export default function RadaiProjectActions({ actions, project, conversationId, onOpenFiles }) {
+/** Proposed actions under an assistant answer. `model` is the model currently chosen in the chat box. */
+export default function RadaiProjectActions({ actions, project, conversationId, onOpenFiles, model }) {
   if (!actions?.length || !project) return null
   return actions.map((action, index) => <ActionCard key={`${action.op}-${index}`} action={action}
-    enterpriseProjectId={project.enterprise_project_id} workspaceId={project.id} conversationId={conversationId} onOpenFiles={onOpenFiles} />)
+    enterpriseProjectId={project.enterprise_project_id} workspaceId={project.id} conversationId={conversationId} onOpenFiles={onOpenFiles} model={model} />)
 }
 
 RadaiProjectActions.propTypes = {
   actions: PropTypes.array, project: PropTypes.object, conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   onOpenFiles: PropTypes.func,
+  model: PropTypes.shape({ provider: PropTypes.string, model_id: PropTypes.string, label: PropTypes.string }),
 }

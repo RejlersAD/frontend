@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Activity, CheckCircle2, CircleDollarSign, KeyRound, Loader2, PauseCircle, RefreshCw, AlertTriangle } from 'lucide-react'
-import { getWorkspaceUtilisation, usd } from '../services/aiBudget.service'
+import { BUDGET_STATES, getWorkspaceUtilisation, usd } from '../services/aiBudget.service'
 
-// Live status of the AI keys this project uses. Keys themselves are never sent to the browser.
+// One "AI usage & budget" card for the project Overview: the project's AI budget (what is left, when AI pauses) and
+// the live status of the AI keys it uses, from one API. Keys themselves are never sent to the browser.
 const STATE = {
   ready: ['Available', 'ok'], project_key: ['Project key', 'ok'], busy: ['Busy (high demand)', 'warn'],
   limit: ['Rate limited', 'warn'], credit: ['Out of credit', 'bad'], credentials: ['Key rejected', 'bad'],
@@ -54,9 +55,12 @@ export default function RadaiKeyUtilisation({ project, card, muted }) {
     return () => { controller.abort(); clearTimeout(timer.current); document.removeEventListener('visibilitychange', onVisible) }
   }, [load, paused, project.enterprise_project_id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return <div className={`${card} lg:col-span-3`} aria-label="Live AI key utilisation">
+  const budget = data?.budget?.has_budget ? data.budget : null
+  const budgetPct = Math.min(100, budget?.percent_used || 0)
+  const budgetTone = budget?.state === 'exhausted' ? 'bg-[var(--rd-danger)]' : budget?.state === 'warning' ? 'bg-amber-500' : 'bg-emerald-500'
+  return <div className={`${card} lg:col-span-3`} aria-label="AI usage and budget">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex items-center gap-2 text-sm font-semibold"><Activity size={16} />Live AI key utilisation
+      <div className="flex items-center gap-2 text-sm font-semibold"><Activity size={16} />AI usage &amp; budget
         {data?.project && <span className={`text-xs font-normal ${muted}`}>· {data.project.code}</span>}</div>
       <div className="flex items-center gap-2 text-xs">
         <span className={muted} aria-live="polite">{loading ? <Loader2 size={13} className="inline animate-spin" /> : data ? `Updated ${ago(data.generated_at)}` : ''}</span>
@@ -67,6 +71,21 @@ export default function RadaiKeyUtilisation({ project, card, muted }) {
     </div>
     {error && <p className={`mt-2 text-sm ${muted}`}>{error}</p>}
     {data && <>
+      {budget && <div className="mt-3 rounded-xl border border-[var(--rd-border-soft)] p-3" aria-label="AI budget">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="flex items-center gap-1.5 font-semibold"><CircleDollarSign size={15} />Budget</span>
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${budget.state === 'exhausted' ? 'bg-[var(--rd-danger-soft)] text-[var(--rd-danger)]' : 'bg-[var(--rd-surface-subtle)]'}`}>{(BUDGET_STATES[budget.state] || [budget.state])[0]}</span>
+        </div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--rd-surface-subtle)]" role="img" aria-label={`${budget.percent_used ?? 0}% of the AI budget used`}>
+          <div className={`h-full rounded-full ${budgetTone}`} style={{ width: `${budgetPct}%` }} />
+        </div>
+        <p className={`mt-1.5 text-sm ${muted}`}>
+          {budget.remaining_usd !== null ? <><strong className="text-[var(--rd-text)]">{usd(budget.remaining_usd)}</strong> left</> : 'No cap'}
+          {budget.monthly_usd !== null && <> · this month {usd(budget.spent_month_usd)} of {usd(budget.monthly_usd)}</>}
+          {budget.total_usd !== null && <> · total {usd(budget.spent_total_usd)} of {usd(budget.total_usd)}</>}
+        </p>
+        {budget.state === 'exhausted' && <p className="mt-1 text-sm text-[var(--rd-danger)]">AI answers for this project are paused until an AI budget manager raises the budget.</p>}
+      </div>}
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {data.providers.map(row => {
           const [label, tone] = STATE[row.state] || [row.state, 'off']
@@ -90,7 +109,6 @@ export default function RadaiKeyUtilisation({ project, card, muted }) {
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="flex items-center gap-1"><CircleDollarSign size={14} /><strong>{usd(data.month_cost_usd)}</strong> <span className={muted}>this month · {data.month_calls} AI calls{data.scope === 'ai_project' ? ' (this AI project; link an enterprise project to track the whole project)' : ''}</span></span>
-        {data.budget?.has_budget && <span className={muted}>Budget left: <strong className="text-[var(--rd-text)]">{usd(data.budget.remaining_usd)}</strong>{data.budget.state === 'exhausted' ? ' · AI paused' : ''}</span>}
         {data.providers.every(row => ['credit', 'credentials', 'not_configured'].includes(row.state)) && <span className="flex items-center gap-1 text-[var(--rd-danger)]"><AlertTriangle size={14} />No AI provider can answer right now</span>}
         {data.providers.some(row => ['ready', 'project_key'].includes(row.state)) && <span className="flex items-center gap-1 text-emerald-700"><CheckCircle2 size={14} />AI available</span>}
       </div>

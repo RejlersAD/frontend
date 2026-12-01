@@ -166,3 +166,7 @@
 @media (max-width: 640px) { .project-files .pf-setup-grid { grid-template-columns: 1fr; } }
 
 .project-files .pf-standard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px 0 10px; }
+
+.project-files .pf-placement { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 10px; max-height: 50vh; overflow: auto; }
+.project-files .pf-placement li { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--rd-border-soft, #e2e8f0); border-radius: var(--rd-radius-control, .5rem); }
+.project-files .pf-placement .pf-check { display: flex; align-items: flex-start; gap: 6px; font-size: .85rem; }

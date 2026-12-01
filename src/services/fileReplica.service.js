@@ -90,6 +90,11 @@ export const uploadFiles = (scope, parentPath, files, onUploadProgress) => {
   return unwrap(apiClient.post(`${ROOT}/entries/upload/`, body, { ...requestOptions, timeout: 600000, onUploadProgress }))
 }
 export const renameEntry = (id, name) => unwrap(apiClient.post(`${ROOT}/entries/${id}/rename/`, { name }, requestOptions))
+// Folder advice for files about to be uploaded: {name: {path, folder, reason, confidence, doc_id, rename} | null}.
+export const suggestPlacement = (scope, names) => unwrap(apiClient.post(`${ROOT}/scopes/${scope}/placement/`, { names }, requestOptions)).then(data => data.suggestions || {})
+// Project knowledge: files pinned "Use in chat" are given to RAD Intelligence with every question.
+export const setUseInChat = (id, value) => unwrap(apiClient.post(`${ROOT}/entries/${id}/chat/`, { use_in_chat: value }, requestOptions))
+export const listPinned = (scope, signal) => readAll('entries', { scope, use_in_chat: '1' }, signal)
 export const moveEntry = (id, parentPath) => unwrap(apiClient.post(`${ROOT}/entries/${id}/move/`, { parent_path: parentPath }, requestOptions))
 export const deleteEntry = id => unwrap(apiClient.post(`${ROOT}/entries/${id}/delete/`, {}, requestOptions))
 export const restoreEntry = id => unwrap(apiClient.post(`${ROOT}/entries/${id}/restore/`, {}, requestOptions))

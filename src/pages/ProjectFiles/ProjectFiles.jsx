@@ -4,7 +4,7 @@ import { useSelector } from 'react-redux'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
   AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, FileText, Folder, FolderOpen, FolderPlus, History,
-  Loader2, Pencil, RefreshCw, RotateCcw, Search, Settings2, Trash2, Upload, Users, X,
+  Loader2, MessageSquare, Pencil, RefreshCw, RotateCcw, Search, Settings2, Trash2, Upload, Users, X,
 } from 'lucide-react'
 import * as Files from '../../services/fileReplica.service'
 import { CHANGE_LABELS, FILING_SHORTCUTS, PROJECT_FILES_PLACEMENT, PROJECT_FILES_TEXT as TEXT, UPLOAD_LIMITS } from '../../config/projectFiles.config'
@@ -56,6 +56,38 @@ function NameDialog({ title, initial = '', action, onDone, onClose }) {
       {error && <p className="pf-error" role="alert">{error}</p>}
       <div className="pf-actions"><button type="button" className="pf-button" onClick={onClose} disabled={busy}>Cancel</button><button type="submit" className="pf-button pf-primary" disabled={busy || !name.trim() || name.trim() === initial}>{busy ? 'Saving…' : 'Save'}</button></div>
     </form>
+  </Dialog>
+}
+
+/** Before an upload: files RADAI thinks belong elsewhere, each with its suggested folder (the person decides). */
+function PlacementDialog({ scope, here, files, suggestions, onUpload, onClose }) {
+  const [choice, setChoice] = useState(() => Object.fromEntries(files.map(file => [file.name, suggestions[file.name] ? 'suggested' : 'here'])))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const hereLabel = tail(here, scope.relative_path) || 'Project root'
+  const submit = async () => {
+    setBusy(true); setError('')
+    try { await onUpload(files.map(file => ({ file, path: choice[file.name] === 'suggested' ? suggestions[file.name].path : here }))) }
+    catch (err) { setError(Files.replicaError(err)); setBusy(false) }
+  }
+  return <Dialog title="Where should these go?" onClose={onClose} busy={busy}>
+    <p className="pf-muted">RADAI read the file names and the project folders. Choose for each file; nothing is uploaded until you confirm.</p>
+    <ul className="pf-placement">{files.map(file => {
+      const advice = suggestions[file.name]
+      return <li key={file.name}>
+        <strong>{file.name}</strong>
+        {advice ? <>
+          <label className="pf-check"><input type="radio" name={`pf-place-${file.name}`} checked={choice[file.name] === 'suggested'} onChange={() => setChoice(c => ({ ...c, [file.name]: 'suggested' }))} />
+            <span>{advice.folder}<small className="pf-muted"> · {advice.reason} ({advice.confidence})</small></span></label>
+          <label className="pf-check"><input type="radio" name={`pf-place-${file.name}`} checked={choice[file.name] === 'here'} onChange={() => setChoice(c => ({ ...c, [file.name]: 'here' }))} />
+            <span>Keep here: {hereLabel}</span></label>
+          {advice.rename && <small className="pf-muted">Naming rule: {advice.rename}</small>}
+        </> : <small className="pf-muted">Uploads here ({hereLabel}).</small>}
+      </li>
+    })}</ul>
+    {error && <p className="pf-error" role="alert">{error}</p>}
+    <div className="pf-actions"><button type="button" className="pf-button" onClick={onClose} disabled={busy}>Cancel</button>
+      <button type="button" className="pf-button pf-primary" disabled={busy} onClick={submit}>{busy ? 'Uploading…' : `Upload ${files.length} file${files.length === 1 ? '' : 's'}`}</button></div>
   </Dialog>
 }
 
@@ -228,8 +260,10 @@ function FolderTree({ scope, path, revision, onOpen }) {
   </nav>
 }
 
-function Browser({ scope, isAdmin, onChanged }) {
-  const [path, setPath] = useState(scope.relative_path)
+const startPath = (scope, initialPath) => (initialPath && (initialPath === scope.relative_path || initialPath.startsWith(`${scope.relative_path}/`)) ? initialPath : scope.relative_path)
+
+function Browser({ scope, isAdmin, onChanged, initialPath = '' }) {
+  const [path, setPath] = useState(() => startPath(scope, initialPath))
   const [items, setItems] = useState([])
   const [trashMode, setTrashMode] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -243,7 +277,7 @@ function Browser({ scope, isAdmin, onChanged }) {
   const canEdit = Boolean(scope.can_edit)
   const canUpload = Boolean(scope.can_upload ?? scope.can_edit)
 
-  useEffect(() => { setPath(scope.relative_path); setTrashMode(false) }, [scope.id, scope.relative_path])
+  useEffect(() => { setPath(startPath(scope, initialPath)); setTrashMode(false) }, [scope.id, scope.relative_path, initialPath]) // eslint-disable-line react-hooks/exhaustive-deps
   const load = useCallback(signal => {
     setLoading(true); setError('')
     const request = trashMode ? Files.listTrash(scope.id, signal) : Files.listFolder(scope.id, path, signal)
@@ -263,12 +297,34 @@ function Browser({ scope, isAdmin, onChanged }) {
     const tooBig = Array.from(fileList).filter(file => file.size > UPLOAD_LIMITS.maxFileBytes)
     if (tooBig.length) { setError(`Too large to upload: ${tooBig.map(file => file.name).join(', ')}.`); return }
     if (fileList.length > UPLOAD_LIMITS.maxFilesPerUpload) { setError(`Upload at most ${UPLOAD_LIMITS.maxFilesPerUpload} files at a time.`); return }
+    const files = Array.from(fileList)
+    if (scope.source_purpose === 'projects') {
+      // Ask where each file belongs; only clear suggestions for a different folder are offered.
+      try {
+        const advice = await Files.suggestPlacement(scope.id, files.map(file => file.name))
+        const elsewhere = Object.fromEntries(files.map(file => [file.name, advice[file.name]])
+          .filter(([, row]) => row && row.path !== path && row.confidence !== 'low'))
+        if (Object.keys(elsewhere).length) {
+          if (fileInput.current) fileInput.current.value = ''
+          setDialog({ type: 'placement', files, suggestions: elsewhere }); return
+        }
+      } catch { /* advice is optional: upload where the person is */ }
+    }
+    await uploadGroups(files.map(file => ({ file, path })))
+  }
+  const uploadGroups = async placed => {
+    const groups = placed.reduce((all, row) => ({ ...all, [row.path]: [...(all[row.path] || []), row.file] }), {})
     setUploading(0); setError(''); setNotice('')
     try {
-      const results = await Files.uploadFiles(scope.id, path, fileList, event => setUploading(event.total ? Math.round(event.loaded * 100 / event.total) : 0))
-      const updated = results.filter(row => !row.created).length
-      done(`${results.length} file${results.length === 1 ? '' : 's'} uploaded${updated ? ` (${updated} saved as a new version)` : ''}.`)
-    } catch (err) { setError(Files.replicaError(err)) } finally { setUploading(null); if (fileInput.current) fileInput.current.value = '' }
+      let total = 0, updated = 0
+      for (const [target, group] of Object.entries(groups)) {
+        const results = await Files.uploadFiles(scope.id, target, group, event => setUploading(event.total ? Math.round(event.loaded * 100 / event.total) : 0))
+        total += results.length; updated += results.filter(row => !row.created).length
+      }
+      const elsewhere = Object.keys(groups).filter(target => target !== path)
+      done(`${total} file${total === 1 ? '' : 's'} uploaded${updated ? ` (${updated} saved as a new version)` : ''}`
+        + `${elsewhere.length ? ` · filed in ${elsewhere.map(target => tail(target, scope.relative_path)).join(', ')}` : ''}.`)
+    } catch (err) { setError(Files.replicaError(err)); throw err } finally { setUploading(null); if (fileInput.current) fileInput.current.value = '' }
   }
   const download = async entry => {
     try { saveBlob(await Files.downloadEntry(entry.id), entry.name) } catch (err) { setError(Files.replicaError(err, 'The file could not be downloaded.')) }
@@ -338,7 +394,8 @@ function Browser({ scope, isAdmin, onChanged }) {
         {!loading && shown.map(entry => <tr key={entry.id}>
           <td className="pf-name">{entry.is_directory && !trashMode
             ? <button type="button" onClick={() => setPath(entry.relative_path)}><Folder size={17} className="pf-folder" />{entry.name}</button>
-            : <span>{entry.is_directory ? <Folder size={17} className="pf-folder" /> : <FileText size={17} />}{trashMode ? tail(entry.trashed_path, scope.relative_path) : entry.name}</span>}</td>
+            : <span>{entry.is_directory ? <Folder size={17} className="pf-folder" /> : <FileText size={17} />}{trashMode ? tail(entry.trashed_path, scope.relative_path) : entry.name}
+              {entry.use_in_chat && !trashMode && <span className="pf-pill pf-ok" title="Given to RAD Intelligence chat with every question">In chat</span>}</span>}</td>
           <td>{dateLabel(trashMode ? entry.deleted_at : entry.modified_at)}</td>
           <td>{entry.is_directory ? '—' : sizeLabel(entry.size_bytes)}</td>
           <td>{trashMode ? entry.deleted_by_name || '—' : entry.is_directory ? '—' : entry.version_number ? `v${entry.version_number}` : '—'}</td>
@@ -348,6 +405,9 @@ function Browser({ scope, isAdmin, onChanged }) {
               : <>
                 {!entry.is_directory && <button type="button" className="pf-icon" title="Download" aria-label={`Download ${entry.name}`} onClick={() => download(entry)}><Download size={16} /></button>}
                 {!entry.is_directory && <button type="button" className="pf-icon" title="Versions" aria-label={`Versions of ${entry.name}`} onClick={() => setDialog({ type: 'versions', entry })}><History size={16} /></button>}
+                {!entry.is_directory && canUpload && scope.source_purpose === 'projects' && <button type="button" className={`pf-icon${entry.use_in_chat ? ' pf-active' : ''}`} aria-pressed={Boolean(entry.use_in_chat)}
+                  title={entry.use_in_chat ? 'Used in chat: click to stop' : 'Use in chat (project knowledge)'} aria-label={`${entry.use_in_chat ? 'Stop using' : 'Use'} ${entry.name} in chat`}
+                  onClick={() => act(() => Files.setUseInChat(entry.id, !entry.use_in_chat), entry.use_in_chat ? `"${entry.name}" is no longer used in chat.` : `"${entry.name}" is now used in chat.`)}><MessageSquare size={16} /></button>}
                 {canEdit && <>
                   <button type="button" className="pf-icon" title="Rename" aria-label={`Rename ${entry.name}`} onClick={() => setDialog({ type: 'rename', entry })}><Pencil size={16} /></button>
                   <button type="button" className="pf-icon" title="Move" aria-label={`Move ${entry.name}`} onClick={() => setDialog({ type: 'move', entry })}><ArrowRightLeft size={16} /></button>
@@ -363,6 +423,8 @@ function Browser({ scope, isAdmin, onChanged }) {
 
     {dialog?.type === 'folder' && <NameDialog title="New folder" action={name => Files.createFolder(scope.id, path, name)} onDone={() => done('Folder created.')} onClose={() => setDialog(null)} />}
     {dialog?.type === 'rename' && <NameDialog title={`Rename "${dialog.entry.name}"`} initial={dialog.entry.name} action={name => Files.renameEntry(dialog.entry.id, name)} onDone={() => done('Renamed.')} onClose={() => setDialog(null)} />}
+    {dialog?.type === 'placement' && <PlacementDialog scope={scope} here={path} files={dialog.files} suggestions={dialog.suggestions}
+      onUpload={uploadGroups} onClose={() => setDialog(null)} />}
     {dialog?.type === 'move' && <MoveDialog scope={scope} entry={dialog.entry} onDone={() => done('Moved.')} onClose={() => setDialog(null)} />}
     {dialog?.type === 'versions' && <VersionsDialog entry={dialog.entry} canEdit={canEdit} onDone={() => done('Version restored.')} onClose={() => setDialog(null)} />}
     {dialog?.type === 'access' && <AccessDialog scope={scope} onClose={() => setDialog(null)} />}
@@ -494,7 +556,7 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
 }
 
 /** One enterprise project's folder: the "Files" tab of a linked RAD Intelligence project. */
-export function ProjectFilesPanel({ enterpriseProjectId, aiProject = null, onLinked = null }) {
+export function ProjectFilesPanel({ enterpriseProjectId, aiProject = null, onLinked = null, initialPath = '' }) {
   const user = useSelector(state => state.auth?.user)
   const isAdmin = Files.canManageReplica(user)
   const [scope, setScope] = useState(null)
@@ -519,7 +581,7 @@ export function ProjectFilesPanel({ enterpriseProjectId, aiProject = null, onLin
     catch (err) { setError(Files.replicaError(err, 'Setup could not be completed.')) } finally { setBusy(false) }
   }
 
-  if (state === 'ready' && scope) return <div className="project-files pf-embedded"><Browser key={scope.id} scope={scope} isAdmin={isAdmin} /></div>
+  if (state === 'ready' && scope) return <div className="project-files pf-embedded"><Browser key={scope.id} scope={scope} isAdmin={isAdmin} initialPath={initialPath} /></div>
   if (state === 'not_linked' && aiProject?.role === 'owner' && onLinked) {
     return <div className="project-files pf-embedded"><div className="pf-placeholder"><SetupProjectFolder aiProject={aiProject} onLinked={onLinked} /></div></div>
   }
@@ -557,12 +619,13 @@ VersionsDialog.propTypes = { entry: entryShape.isRequired, canEdit: PropTypes.bo
 AccessDialog.propTypes = { scope: scopeShape.isRequired, onClose: PropTypes.func.isRequired }
 HistoryDialog.propTypes = { scope: scopeShape.isRequired, onClose: PropTypes.func.isRequired }
 FolderTree.propTypes = { scope: scopeShape.isRequired, path: PropTypes.string.isRequired, revision: PropTypes.number.isRequired, onOpen: PropTypes.func.isRequired }
-Browser.propTypes = { scope: scopeShape.isRequired, isAdmin: PropTypes.bool, onChanged: PropTypes.func }
+Browser.propTypes = { scope: scopeShape.isRequired, isAdmin: PropTypes.bool, onChanged: PropTypes.func, initialPath: PropTypes.string }
+PlacementDialog.propTypes = { scope: scopeShape.isRequired, here: PropTypes.string.isRequired, files: PropTypes.array.isRequired, suggestions: PropTypes.object.isRequired, onUpload: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired }
 SetupPill.propTypes = { row: PropTypes.shape({ scope: PropTypes.string, setup_status: PropTypes.string }).isRequired }
 ProjectFilesConsole.propTypes = { initialProject: PropTypes.oneOfType([PropTypes.string, PropTypes.number]), initialScope: PropTypes.string, onClose: PropTypes.func }
 ProjectFilesPanel.propTypes = {
   enterpriseProjectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  aiProject: PropTypes.object, onLinked: PropTypes.func,
+  aiProject: PropTypes.object, onLinked: PropTypes.func, initialPath: PropTypes.string,
 }
 
 export default ProjectFilesConsole
