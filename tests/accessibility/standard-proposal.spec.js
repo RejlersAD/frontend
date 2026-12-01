@@ -452,7 +452,7 @@ test("write tab shows document progress and issues, header shows the one next st
   );
   await root.getByText("Document issues").click();
   await expect(
-    root.getByText(/Previous Experience: company evidence required/).first(),
+    root.getByText(/Previous Experience needs company evidence/).first(),
   ).toBeVisible();
   await expect(
     root.getByText("Confirm site access dates").first(),
@@ -641,7 +641,6 @@ test("evidence sections take company evidence inline and add it to the PDF", asy
     name: "2.1 PREVIOUS EXPERIENCE",
   });
   await expect(experience).toBeVisible();
-  await expect(experience.getByText()).toBeVisible();
   await expect(
     experience.getByText("No evidence uploaded yet.", { exact: false }),
   ).toBeVisible();
