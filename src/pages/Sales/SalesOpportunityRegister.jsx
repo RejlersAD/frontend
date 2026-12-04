@@ -163,6 +163,7 @@ export default function SalesOpportunityRegister({
   locked,
   explorer = false,
   explorerFolder = "",
+  explorerSubfolder = "",
   onOpenWorkspace,
   onCloseWorkspace,
 }) {
@@ -1201,6 +1202,7 @@ export default function SalesOpportunityRegister({
         locked={locked}
         explorer={explorer}
         explorerFolder={explorerFolder}
+        explorerSubfolder={explorerSubfolder}
         onOpenWorkspace={(folder) => onOpenWorkspace?.(record, folder)}
         onCloseWorkspace={onCloseWorkspace}
       />
@@ -1211,6 +1213,7 @@ export default function SalesOpportunityRegister({
 SalesOpportunityRegister.propTypes = {
   explorer: PropTypes.bool,
   explorerFolder: PropTypes.string,
+  explorerSubfolder: PropTypes.string,
   onOpenWorkspace: PropTypes.func,
   onCloseWorkspace: PropTypes.func,
   rows: PropTypes.array.isRequired,

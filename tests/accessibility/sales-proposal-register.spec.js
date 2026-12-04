@@ -204,7 +204,10 @@ test('proposal, PDF review and file versions stay distinct and internal feedback
   await expect(selected(page).getByRole('button', { name: 'Approve proposal', exact: true })).toBeVisible();
   await expect(selected(page)).toContainText('09 Oct 2026');
   await expect(selected(page)).not.toContainText('31 Dec 2026');
-  await selected(page).getByText('Supporting documents (5)', { exact: true }).click();
+  await selected(page).getByText('Supporting documents (6)', { exact: true }).click();
+  const folder = selected(page).getByRole('listitem').filter({ hasText: '2. Technical Proposal' });
+  await expect(folder.getByLabel('Folder', { exact: true })).toBeVisible();
+  await expect(folder.getByRole('link', { name: '2. Technical Proposal', exact: true })).toHaveAttribute('href', /&subfolder=radai-folder-00000000-0000-4000-8000-000000000190$/);
   await expect(selected(page).getByRole('listitem').filter({ hasText: 'Commercial_Proposal.xlsx' })).toContainText('v1');
   await openWorkspace(page);
   await workspacePage(page).getByRole('tab', { name: 'Review', exact: true }).click();

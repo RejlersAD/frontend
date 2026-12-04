@@ -44,14 +44,20 @@ const first = (value) => (Array.isArray(value) ? value[0] : value);
 const errorText = (failure, fallback) => {
   const data = failure?.response?.data;
   if (!data || typeof data !== "object") return fallback;
-  const message = Object.values(data).map(first).find((value) => typeof value === "string" && value);
+  const message = Object.values(data)
+    .map(first)
+    .find((value) => typeof value === "string" && value);
   return message || fallback;
 };
 // The tender documents or their analysis changed since the selection was saved (e.g. after a
 // folder update stored new file versions): refreshing and re-confirming the selection fixes it.
 const documentsChanged = (failure) => {
   const data = failure?.response?.data || {};
-  return Boolean(data.analysis || (data.sources && /changed|no longer current/i.test(String(first(data.sources)))));
+  return Boolean(
+    data.analysis ||
+    (data.sources &&
+      /changed|no longer current/i.test(String(first(data.sources)))),
+  );
 };
 const ANALYSIS_POLL_MS = 5000;
 const ANALYSIS_TIMEOUT_MS = 15 * 60 * 1000;
@@ -229,22 +235,32 @@ export default function SalesProposalNewVersion({
         await new Promise((resolve) => setTimeout(resolve, ANALYSIS_POLL_MS));
         const analysis = await salesService.getOpportunityAnalysis(dealId);
         const counts = analysis?.counts || {};
-        const pending = analysis?.stale ? counts.total || 1 : counts.queued || 0;
+        const pending = analysis?.stale
+          ? counts.total || 1
+          : counts.queued || 0;
         if (!pending && analysis?.status !== "running") break;
         if (Date.now() > deadline) throw new Error("timeout");
       }
       const selection = await salesService.getProposalSourceSelection(dealId);
       if (!selection?.source_keys?.length) throw new Error("no-selection");
-      await salesService.saveProposalSourceSelection(dealId, selection.source_keys);
+      await salesService.saveProposalSourceSelection(
+        dealId,
+        selection.source_keys,
+      );
       setNotice("");
       const { name, action } = retry;
       setBusy("");
       await start(name, action);
     } catch (failure) {
       setNotice("");
-      setError(failure?.message === "no-selection"
-        ? "No tender documents are selected. Choose them in the Write tab, then generate again."
-        : errorText(failure, "The tender documents could not be refreshed. Try again, or refresh the analysis on the opportunity."));
+      setError(
+        failure?.message === "no-selection"
+          ? "No tender documents are selected. Choose them in the Write tab, then generate again."
+          : errorText(
+              failure,
+              "The tender documents could not be refreshed. Try again, or refresh the analysis on the opportunity.",
+            ),
+      );
       setBusy("");
     }
   };
@@ -311,7 +327,11 @@ export default function SalesProposalNewVersion({
       </div>
       {retry && !locked && (
         <div className="ssr-actions">
-          <button type="button" className="spr-button spr-button-primary" onClick={refreshAndRetry}>
+          <button
+            type="button"
+            className="spr-button spr-button-primary"
+            onClick={refreshAndRetry}
+          >
             <RefreshCw size={15} aria-hidden="true" />
             Refresh documents and retry
           </button>
@@ -320,7 +340,8 @@ export default function SalesProposalNewVersion({
       {busy === "refresh" && (
         <p className="spe-progress" role="status">
           <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
-          Refreshing the tender documents, then generating… this can take a few minutes.
+          Refreshing the tender documents, then generating… this can take a few
+          minutes.
         </p>
       )}
       {aiUnavailable && (
