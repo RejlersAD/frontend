@@ -7,6 +7,7 @@
  */
 
 import { adoptionKnowledge } from '../pages/Admin/aiAdoptionKnowledge'
+import { RADAI_INTELLIGENCE_ARTICLES } from './radaiIntelligenceHelp'
 
 const article = (id, title, summary, sections) => ({ id, title, summary, sections })
 
@@ -864,6 +865,20 @@ const PROJECT_VIEW_ALIASES = {
 }
 
 export const HELP_ROUTE_RULES = [
+  {
+    // RAD Intelligence: the full, searchable user guide (config/radaiIntelligenceHelp.js).
+    id: 'radai-intelligence',
+    test: path => path === '/radai-intelligence' || path.startsWith('/radai-intelligence/'),
+    resolve: params => ({
+      ...context({
+        id: 'radai-intelligence.guide', moduleCode: 'radai_intelligence', moduleLabel: 'RAD Intelligence', featureLabel: 'RAD Intelligence',
+        summary: 'Chat with AI about your projects, build draft deliverables and preview documents.',
+        articles: RADAI_INTELLIGENCE_ARTICLES,
+      }),
+      searchableArticles: true,
+      selectedArticleId: RADAI_INTELLIGENCE_ARTICLES.some(item => item.id === params.get('help')) ? params.get('help') : RADAI_INTELLIGENCE_ARTICLES[0].id,
+    }),
+  },
   {
     id: 'ai-adoption',
     test: path => ['/admin/ai-champion', '/admin/ai-adoption', '/admin/ai-champion/legacy'].includes(path),
