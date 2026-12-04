@@ -69,13 +69,18 @@ export default function AIKeyProjects({ credential, assigned, onSaved, onClose }
         <span className="aib-muted">Last test: {key.last_test_status || 'not tested'}{key.last_tested_at ? ` · ${ago(key.last_tested_at)}` : ''}</span>
       </div>}
       <p>A key restricted to projects is used only for their AI work (e.g. a client-funded key); other projects keep the platform key. A project can have one project key per provider.</p>
-      {key?.is_platform && <p className="aik-message aik-warning"><AlertTriangle size={16} />This is the platform default for {PROVIDERS[key.provider]}. Make another key the default before restricting this one to projects.</p>}
+      {key?.is_platform && <div className="aik-message aik-warning" role="note"><AlertTriangle size={16} /><div>
+        <strong>&ldquo;{credential.label}&rdquo; is the platform default for {PROVIDERS[key.provider] || key.provider}</strong>, so every project uses it. It can only serve selected projects once another {PROVIDERS[key.provider] || key.provider} key is the default; otherwise all other projects would lose {PROVIDERS[key.provider] || key.provider}.
+        <ol className="aib-steps"><li>Add API key: add a second {PROVIDERS[key.provider] || key.provider} key (for example the company key).</li><li>In the {PROVIDERS[key.provider] || key.provider} card, open Provider settings and select the new key.</li><li>Come back here and choose Only selected projects.</li></ol>
+      </div></div>}
       {error && <p role="alert" className="aik-message aik-warning">{error}</p>}
       <fieldset disabled={busy}>
         <div className="aib-modes">
           <label className="aik-check"><input type="radio" name="aik-scope" checked={mode === 'all'} onChange={() => setMode('all')} /> All projects (platform key)</label>
-          <label className="aik-check"><input type="radio" name="aik-scope" checked={mode === 'some'} onChange={() => setMode('some')} disabled={key?.is_platform} /> Only selected projects</label>
+          <label className="aik-check" title={key?.is_platform ? 'Not available for the platform default key: make another key the default first.' : undefined}><input type="radio" name="aik-scope" checked={mode === 'some'} onChange={() => setMode('some')} disabled={!key || key.is_platform} aria-describedby={key?.is_platform ? 'aik-scope-locked' : undefined} /> Only selected projects</label>
         </div>
+        {!key && !error && <small className="aib-locked"><Loader2 size={12} className="aik-spin" /> Checking this key…</small>}
+        {key?.is_platform && <small id="aik-scope-locked" className="aib-locked">Locked: this key is the platform default (see above).</small>}
         {mode === 'some' && <>
           <div className="aib-pick-tools">
             <label className="aib-search"><Search size={15} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search number, name or client" aria-label="Search projects" /></label>
