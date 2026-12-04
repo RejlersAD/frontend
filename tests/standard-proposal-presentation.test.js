@@ -201,7 +201,7 @@ test("authored-mode findings read as actions", () => {
       code: "SECTION_NOT_DRAFTED",
       message: "WORK SCHEDULE: could not be drafted (provider_unavailable)",
     }).title,
-    "WORK SCHEDULE could not be written",
+    "WORK SCHEDULE was not drafted",
   );
   assert.equal(
     presentFinding({
@@ -230,10 +230,11 @@ test("status, jobs and page labels", () => {
   };
   assert.deepEqual(proposalStatus(content, null), {
     key: "attention",
-    label: "Needs attention",
+    label: "Issues to fix",
     approved: 1,
     total: 1,
     blockers: 1,
+    system: 0,
   });
   assert.equal(
     proposalStatus(
