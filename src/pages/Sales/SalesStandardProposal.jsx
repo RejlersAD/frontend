@@ -1169,6 +1169,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                       onInclude={async (item) => {
                         const ready = await run(`include-${item.key}`, () => includeEvidence(quoteId, dealId, item.key, setNotice));
                         if (ready) rebuild(item, note.trim() || "Company evidence updated");
+                        return Boolean(ready);
                       }}
                     />
                   )}

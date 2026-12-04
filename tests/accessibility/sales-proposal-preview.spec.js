@@ -987,7 +987,7 @@ test("company evidence for Previous Experience is uploaded and added to the PDF 
     name: "FEED Experience List.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 evidence"),
   });
   await expect(panel.getByText("FEED Experience List.pdf")).toBeVisible();
-  await panel.getByRole("button", { name: "Add evidence to the PDF" }).click();
+  await panel.getByRole("button", { name: "Add PREVIOUS EXPERIENCE" }).click();
   await expect(panel.getByText("Rewritten as proposal version 4.", { exact: false })).toBeVisible({ timeout: 30000 });
   const rebuild = state.mutations.find((item) => item.action === "regenerate");
   expect(rebuild.path).toContain("/workspace/sections/experience/regenerate/");

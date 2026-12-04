@@ -85,8 +85,10 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     try {
       await action();
       if (success) setNotice(success);
+      return true;
     } catch (failure) {
       setError(failure?.userMessage || errorText(failure, 'The action could not be completed. Refresh and try again.'));
+      return false;
     } finally {
       setBusy('');
     }
@@ -106,7 +108,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     setJob(result.job);
   });
   // Uploaded company evidence (project references, CVs, org charts) is enclosed when the section is rebuilt.
-  const includeEvidence = () => act('rewrite', async () => {
+  const includeEvidence = () => act('rewrite', async () => { // resolves true when added
     await addEvidence(proposalId, dealId, section.key, setNotice);
     setNotice('');
     const result = await salesService.regenerateTechnicalProposalSection(proposalId, section.key, {

@@ -654,7 +654,7 @@ test("evidence sections take company evidence inline and add it to the PDF", asy
   await expect(experience.getByText("Project references.pdf")).toBeVisible();
   await expect(experience.getByText("Not yet in the PDF")).toBeVisible();
   await experience
-    .getByRole("button", { name: "Add evidence to the PDF" })
+    .getByRole("button", { name: "Add PREVIOUS EXPERIENCE" })
     .click();
   await expect
     .poll(() =>
