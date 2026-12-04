@@ -19,6 +19,7 @@ import salesService from "../../services/sales.service";
 import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
 import SalesProposalFolderSource from "./SalesProposalFolderSource";
+import { scanProgress, scanStage } from "./backgroundProgressPresentation";
 import {
   folderLabel,
   pageLabel,
@@ -32,6 +33,41 @@ import {
 import "./SalesStandardProposal.css";
 
 const POLL_MS = 4000;
+// Document scan progress with time left; `ref` keeps the first reading of the current stage.
+// Reading the files blocks the document list; analysing their text does not (generation can
+// start once the text is extracted).
+function trackScan(analysis, ref) {
+  const stage = scanStage(analysis);
+  if (!stage) {
+    ref.current = null;
+    return null;
+  }
+  if (ref.current?.key !== stage.key || stage.done < ref.current.done)
+    ref.current = { key: stage.key, done: stage.done, at: Date.now() };
+  return { ...scanProgress(analysis, Date.now(), ref.current), blocking: stage.key === "files" };
+}
+
+function ScanMeter({ scan }) {
+  return (
+    <div className="ssp-alert" role="status">
+      <p>Scanning tender documents. {scan.label}</p>
+      <div
+        className="ssp-meter"
+        role="progressbar"
+        aria-label="Document scan progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={scan.indeterminate ? undefined : scan.value}
+      >
+        <span style={{ width: `${scan.indeterminate ? 0 : scan.value}%` }} />
+      </div>
+    </div>
+  );
+}
+ScanMeter.propTypes = {
+  scan: PropTypes.shape({ label: PropTypes.string, value: PropTypes.number, indeterminate: PropTypes.bool }).isRequired,
+};
+const UNUSABLE = { failed: "Can't be read", partial: "Partly read" };
 // Mirrors the server limit on one saved document selection (save_source_selection).
 const MAX_SELECTED_SOURCES = 2000;
 
@@ -228,7 +264,8 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
   const [documentsError, setDocumentsError] = useState("");
   // Tender text must be scanned (document analysis) before the proposal can use it.
   const [needsScan, setNeedsScan] = useState(false);
-  const [scan, setScan] = useState(null); // { done, total } while scanning
+  const [scan, setScan] = useState(null); // scan progress while scanning
+  const scanBaseline = useRef(null); // first reading of the current scan stage
   const [selected, setSelected] = useState([]);
   const [savedSelection, setSavedSelection] = useState([]);
   const [check, setCheck] = useState(null);
@@ -344,12 +381,16 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
         key: row.key,
         name: row.name,
         folder: row.folder || "",
+        // Generation needs fully read files; scanned PDFs and unsupported formats cannot be used.
+        unusable: UNUSABLE[row.status] || "",
       }));
-      const chosen = selection.source_keys?.length
+      const usable = new Set(rows.filter((row) => !row.unusable).map((row) => row.key));
+      const chosen = (selection.source_keys?.length
         ? selection.source_keys
         : rows
             .filter((row) => ["tender", "correspondence"].includes(row.folder))
-            .map((row) => row.key);
+            .map((row) => row.key)
+      ).filter((key) => usable.has(key));
       setDocuments(rows);
       setSelected(chosen);
       setSavedSelection(selection.source_keys || []);
@@ -357,9 +398,8 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
       salesService
         .getOpportunityAnalysis(dealId)
         .then((analysis) => {
-          const counts = analysis?.counts || {};
-          if (counts.queued > 0)
-            setScan({ done: counts.total - counts.queued, total: counts.total });
+          const next = trackScan(analysis, scanBaseline);
+          if (next) setScan(next);
         })
         .catch(() => {});
     } catch (failure) {
@@ -383,7 +423,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
     if (started) {
       setNeedsScan(false);
       setDocumentsError("");
-      setScan({ done: 0, total: started.counts?.total || 0 });
+      setScan(trackScan(started, scanBaseline) || { label: "Preparing the document scan…", value: 0, indeterminate: true, blocking: true });
     }
   };
 
@@ -393,18 +433,17 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
     const timer = setTimeout(async () => {
       try {
         const analysis = await salesService.getOpportunityAnalysis(dealId);
-        const counts = analysis?.counts || {};
-        const total = counts.total || 0;
-        const pending = analysis?.stale ? total : counts.queued || 0;
-        if (["failed", "blocked"].includes(analysis?.status) && !pending) {
+        const next = trackScan(analysis, scanBaseline);
+        if (next) {
+          if (scan.blocking && !next.blocking) setDocuments(null); // files read: list them
+          setScan(next);
+        } else if (["failed", "blocked"].includes(analysis?.status)) {
           setScan(null);
           setDocumentsError("Some documents could not be scanned. Scan again or check the files.");
           setNeedsScan(true);
-        } else if (total && !pending) {
-          setScan(null);
-          setDocuments(null); // reload the now-readable documents
         } else {
-          setScan({ done: Math.max(0, total - pending), total });
+          setScan(null);
+          if (scan.blocking) setDocuments(null); // reload the now-readable documents
         }
       } catch {
         setScan((previous) => (previous ? { ...previous } : previous)); // keep polling
@@ -822,28 +861,8 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                     <p className="ssp-muted" role="status">
                       Loading documents…
                     </p>
-                  ) : scan ? (
-                    <div className="ssp-alert" role="status">
-                      <p>
-                        Scanning tender documents… {scan.done} of{" "}
-                        {scan.total || "?"} read. You can leave this page; the
-                        scan continues in the background.
-                      </p>
-                      <div
-                        className="ssp-meter"
-                        role="progressbar"
-                        aria-label="Document scan progress"
-                        aria-valuemin={0}
-                        aria-valuemax={scan.total || 1}
-                        aria-valuenow={scan.done}
-                      >
-                        <span
-                          style={{
-                            width: `${scan.total ? Math.round((100 * scan.done) / scan.total) : 0}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
+                  ) : scan?.blocking ? (
+                    <ScanMeter scan={scan} />
                   ) : documentsError ? (
                     <div className="ssp-alert ssp-alert-warn">
                       <p>{documentsError}</p>
@@ -864,10 +883,12 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                       opportunity first.
                     </p>
                   ) : (
+                    <>
+                    {scan && <ScanMeter scan={scan} />}
                     <div className="ssp-folders">
                       {documentsByFolder.map(([folder, rows]) => {
-                        const keys = rows.map((row) => row.key);
-                        const all = keys.every((key) => selected.includes(key));
+                        const keys = rows.filter((row) => !row.unusable).map((row) => row.key);
+                        const all = keys.length > 0 && keys.every((key) => selected.includes(key));
                         return (
                           <fieldset
                             key={folder || "other"}
@@ -896,10 +917,11 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                             <ul>
                               {rows.map((row) => (
                                 <li key={row.key}>
-                                  <label className="ssp-check">
+                                  <label className="ssp-check" title={row.unusable || undefined}>
                                     <input
                                       type="checkbox"
-                                      checked={selected.includes(row.key)}
+                                      disabled={Boolean(row.unusable)}
+                                      checked={!row.unusable && selected.includes(row.key)}
                                       onChange={(event) =>
                                         setSelected((values) =>
                                           event.target.checked
@@ -912,6 +934,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                                     />
                                     <FileText size={14} aria-hidden="true" />
                                     {row.name}
+                                    {row.unusable && <small className="ssp-muted"> · {row.unusable}</small>}
                                   </label>
                                 </li>
                               ))}
@@ -920,6 +943,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                         );
                       })}
                     </div>
+                    </>
                   )}
                   <div className="ssp-actions">
                     <span className="ssp-muted">

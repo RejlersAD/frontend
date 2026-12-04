@@ -64,6 +64,8 @@ const reviewDocument = () => ({ id: proposalRegisterDocumentId, revision: 3,
   size: 18432, page_count: 8, created_at: proposalRegisterTime, created_by: owners[0],
   is_current: true, feedback_version: 2 });
 const proposalFiles = () => [
+  { id: 'radai-folder-00000000-0000-4000-8000-000000000190', name: '2. Technical Proposal', is_folder: true, size: null,
+    mime_type: null, version: null, storage_provider: 'radai', item_count: 4, modified_at: proposalRegisterTime, created_at: proposalRegisterTime, web_url: null },
   { id: 'radai-00000000-0000-4000-8000-000000000093', name: 'Technical_Proposal.pdf', size: 18432,
     mime_type: 'application/pdf', version: '1', storage_provider: 'radai', is_folder: false,
     modified_at: proposalRegisterTime, created_at: proposalRegisterTime, modified_by: owners[0], web_url: null },

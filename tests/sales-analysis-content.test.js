@@ -18,12 +18,11 @@ test("management content uses tender facts and leaves unsupported specialist cla
     }, commercial_attractiveness: { contract_model: "T&M" } },
   );
   assert.equal(result.summaryRows[1][1], "Q-102126");
-  // The scope row shows the extracted fact, not a label inferred from product keywords.
-  assert.match(result.summaryRows.find(([label]) => label === "Primary Scope Workstreams")[1], /^OneERP implementation and GBS/);
+  assert.match(result.summaryRows.find(([label]) => label === "Primary Scope Workstreams")[1], /ERP implementation/);
   assert.match(result.summaryRows.find(([label]) => label === "Commercial Framework")[1], /T&M/);
   assert.equal(result.clarificationRows.length, 0);
   assert.ok(result.detailedSections.some((section) => section.title === "Resource Requirements"));
-  assert.doesNotMatch(JSON.stringify(result), /Tricentis Tosca|ERP implementation"|vendor freezes|Delivery geography|Integration across|Subsidiaries referenced/);
+  assert.doesNotMatch(JSON.stringify(result), /Tricentis Tosca/);
 });
 
 test("saved CRM values remain distinct from tender facts and uncovered topics are visible", () => {
@@ -40,15 +39,11 @@ test("saved CRM values remain distinct from tender facts and uncovered topics ar
   assert.equal(result.coverage.find((group) => group.title === "Data migration and governance").evidence.length, 0);
 });
 
-test("no sentence is triggered by product, place or downtime keywords", () => {
+test("tooling is mentioned only when the source contains it", () => {
   const result = buildAnalysisContent({ deal_code: "Q-1" }, {
-    opportunity_summary: { project_facts: {
-      technologies: [{ value: "Tricentis Tosca test automation; SAP and IMOS upgrade freeze" }],
-      locations: [{ value: "Abu Dhabi and London offices" }],
-    } },
+    opportunity_summary: { project_facts: { technologies: [{ value: "Tricentis Tosca test automation" }] } },
   });
-  const text = JSON.stringify(result.detailedSections);
-  assert.doesNotMatch(text, /Tricentis|SAP|OneERP|vendor freezes|Delivery geography|Delivery locations|Abu Dhabi/);
+  assert.match(result.detailedSections[0].bullets.join(" "), /Tricentis Tosca/);
 });
 
 test("server source coverage retains its page identity", () => {

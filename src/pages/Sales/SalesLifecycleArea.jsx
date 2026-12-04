@@ -1062,7 +1062,7 @@ export default function SalesLifecycleArea() {
         const next = new URLSearchParams(previous);
         next.set('record', id);
         if (workspaceView?.open) { next.set('workspace', '1'); if (workspaceView.folder) next.set('folder', workspaceView.folder); else next.delete('folder'); }
-        else if (workspaceView || previous.get('record') !== id) { next.delete('workspace'); next.delete('folder'); }
+        else if (workspaceView || previous.get('record') !== id) { next.delete('workspace'); next.delete('folder'); next.delete('subfolder'); }
         return next;
       }, { replace: true });
       try {
@@ -1093,9 +1093,9 @@ export default function SalesLifecycleArea() {
   const openOpportunityWorkspace = useCallback((row, folder = '') => {
     if (!row) return;
     if (record?.id !== row.id) openRecord(row, false, { open: true, folder });
-    else { setFullRecordOpen(false); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('record', row.id); next.set('workspace', '1'); if (folder) next.set('folder', folder); else next.delete('folder'); return next; }); }
+    else { setFullRecordOpen(false); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('record', row.id); next.set('workspace', '1'); next.delete('subfolder'); if (folder) next.set('folder', folder); else next.delete('folder'); return next; }); }
   }, [openRecord, record?.id, setSearchParams]);
-  const closeOpportunityWorkspace = () => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('workspace'); next.delete('folder'); return next; });
+  const closeOpportunityWorkspace = () => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('workspace'); next.delete('folder'); next.delete('subfolder'); return next; });
 
   const refreshOpportunities = async () => {
     const selectedId = record?.id;
@@ -1798,7 +1798,7 @@ export default function SalesLifecycleArea() {
           setFullRecordOpen(false); setEditing(false);
           setSearchParams(previous => {
             const next = new URLSearchParams(previous);
-            next.delete('record'); next.delete('workspace'); next.delete('folder');
+            next.delete('record'); next.delete('workspace'); next.delete('folder'); next.delete('subfolder');
             return next;
           }, { replace: true });
         }
@@ -1871,7 +1871,7 @@ export default function SalesLifecycleArea() {
           record={record} recordLoading={recordLoading} recordError={recordError}
           onRefresh={refreshOpportunities} onSelect={selectOpportunity}
           onOpenRecord={openOpportunityRecord}
-          explorer={searchParams.get('workspace') === '1'} explorerFolder={searchParams.get('folder') || ''}
+          explorer={searchParams.get('workspace') === '1'} explorerFolder={searchParams.get('folder') || ''} explorerSubfolder={searchParams.get("subfolder") || ""}
           onOpenWorkspace={openOpportunityWorkspace} onCloseWorkspace={closeOpportunityWorkspace}
           onRetryRecord={() => record && openRecord(record, false)}
           onOpenFullRecord={(row) => row && openRecord(row, true)}

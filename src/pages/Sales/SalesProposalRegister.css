@@ -147,6 +147,7 @@
 .spg-file-pdf { background: #ce273d; color: #fff; font-size: 9px; }
 .spg-file-word { background: #0964ce; color: #fff; }
 .spg-file-excel { background: #007d4f; color: #fff; }
+.spg-file-folder { background: transparent; color: #324d76; }
 .spg-icon-button { display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--spg-purple); }
 .spg-icon-button:disabled { color: #8e9bb0; }
 .spg-supporting { margin-top: 10px; }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import salesService from "../../services/sales.service";
-import { ACTIVE, importProgress, scanProgress } from "./backgroundProgressPresentation";
+import { ACTIVE, importProgress, scanProgress, scanStage } from "./backgroundProgressPresentation";
 import "./SalesBackgroundProgress.css";
 
 const ACTIVE_MS = 3000;
@@ -34,6 +34,7 @@ export default function SalesBackgroundProgress({ dealId, nudge, onRefresh }) {
   const [scan, setScan] = useState(null);
   const [dismissed, setDismissed] = useState(() => new Set());
   const seen = useRef(new Map()); // import id -> "status:processed" last reported
+  const baseline = useRef(null); // { key, done, at } of the scan stage first seen
   const refresh = useRef(onRefresh);
   refresh.current = onRefresh;
 
@@ -73,7 +74,12 @@ export default function SalesBackgroundProgress({ dealId, nudge, onRefresh }) {
           controller.signal,
         );
         if (cancelled) return;
-        const next = scanProgress(analysis);
+        // First reading of the current stage: the time-left estimate uses the rate since then.
+        const stage = scanStage(analysis);
+        if (!stage) baseline.current = null;
+        else if (baseline.current?.key !== stage.key || stage.done < baseline.current.done)
+          baseline.current = { key: stage.key, done: stage.done, at: Date.now() };
+        const next = scanProgress(analysis, Date.now(), baseline.current);
         setScan(next);
         busy = busy || Boolean(next);
       } catch {

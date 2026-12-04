@@ -15,8 +15,6 @@ import { buildAnalysisContent } from "./salesAnalysisContent";
 import { analysisDueDateTime } from "./salesAnalysisDeadline";
 import { assessmentCitations } from "./salesAnalysisCitations";
 import { noGoBrief } from "./salesDecisionBrief";
-import { buildEngineView, hasEngineFindings } from "./salesAnalysisEngine";
-import { EngineAssessment, EngineClarifications, EngineFields } from "./SalesAnalysisEngineView";
 import SalesOpportunityFilePreview from "./SalesOpportunityFilePreview";
 import "./SalesOpportunityAnalysis.css";
 
@@ -104,10 +102,6 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const facts = summary.project_facts || {};
   const sourceDocuments = evaluation.source_documents || {};
   const content = buildAnalysisContent(record, evaluation);
-  // Reports from the analysis engine render its sourced findings; older reports use the fallback below.
-  const engineView = hasEngineFindings(data?.result)
-    ? buildEngineView(record, data.result.engine, sourceDocuments)
-    : null;
   const officialDecision =
     { bid: "GO", conditional_bid: "CONDITIONAL GO", no_bid: "NO-GO" }[
       record.bid_decision
@@ -245,15 +239,6 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
         : record.stage === "lead"
           ? "Continue qualification"
           : "Record decision";
-  const actionButton = (
-    <button
-      type="button"
-      onClick={officialDecision ? openLetter : openDecision}
-      disabled={!officialDecision && !["lead", "qualified"].includes(record.stage)}
-    >
-      {actionLabel}
-    </button>
-  );
   const matchingRationale =
     hasEvaluation &&
     decisionLabel(evaluation.decision?.recommendation) === officialDecision
@@ -411,10 +396,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
           </button>
         </section>
       )}
-      {tab === "Assessment" && engineView && (
-        <EngineAssessment view={engineView} onOpen={setPreviewSource} action={actionButton} />
-      )}
-      {tab === "Assessment" && !engineView && (
+      {tab === "Assessment" && (
         <div className="soa-ref-assessment">
           <section
             className={
@@ -461,7 +443,16 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
                 </li>
               ))}
             </ol>
-            {actionButton}
+            <button
+              type="button"
+              onClick={officialDecision ? openLetter : openDecision}
+              disabled={
+                !officialDecision &&
+                !["lead", "qualified"].includes(record.stage)
+              }
+            >
+              {actionLabel}
+            </button>
           </section>
           <section className="soa-ref-content soa-ref-detail">
             <h3>Comprehensive Assessment</h3>
@@ -480,10 +471,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
         </div>
       )}
 
-      {tab === "Opportunity Summary" && engineView && (
-        <EngineFields view={engineView} onOpen={setPreviewSource} />
-      )}
-      {tab === "Opportunity Summary" && !engineView && (
+      {tab === "Opportunity Summary" && (
         <section className="soa-ref-content">
           <p className="soa-ref-kicker">Project information</p>
           <h3>Opportunity Summary</h3>
@@ -507,10 +495,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
           </div>
         </section>
       )}
-      {tab === "Clarifications" && engineView && (
-        <EngineClarifications view={engineView} onOpen={setPreviewSource} />
-      )}
-      {tab === "Clarifications" && !engineView && (
+      {tab === "Clarifications" && (
         <section className="soa-ref-content">
           <p className="soa-ref-kicker">Before bid submission</p>
           <h3>Critical Clarifications</h3>

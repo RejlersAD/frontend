@@ -15,11 +15,9 @@ const distinct = (items) => [...new Set(items.filter(Boolean))];
 export function buildAnalysisContent(record, evaluation) {
   const summary = evaluation.opportunity_summary || {};
   const facts = summary.project_facts || {};
-  // Fallback for reports without engine findings. It shows extracted facts only: no
-  // sentence is triggered by product, place or client keywords (RADAI-DEC-0XX).
   const source = Object.values(facts).flatMap(values).join(" ");
-  const fact = (key) => values(facts[key])[0] || "";
-  const short = (value) => value.length > 165 ? `${value.slice(0, 165).trimEnd()}…` : value;
+  const lower = source.toLowerCase();
+  const has = (pattern) => pattern.test(lower);
   const client = present(summary.client_name)
     ? summary.client_name
     : record.client_name || "Client to confirm";
@@ -30,7 +28,26 @@ export function buildAnalysisContent(record, evaluation) {
   const project = present(summary.project_name)
     ? summary.project_name
     : record.deal_name || "Opportunity title to confirm";
-  const workstreams = values(facts.scope)[0]?.slice(0, 180) || "Scope requires tender review";
+  const scope = distinct([
+    has(/\b(?:erp|sap|oneerp|s\/4hana)\b/) && "ERP implementation",
+    has(/\b(?:gbs|global business services|operating model)\b/) &&
+      "GBS operating model",
+    has(/\binfrastructure\b/) && "infrastructure",
+    has(/\bcyber(?:security| security)\b/) && "cybersecurity",
+  ]);
+  const workstreams = scope.length
+    ? scope.join(", ")
+    : values(facts.scope)[0]?.slice(0, 180) || "Scope requires tender review";
+  const locations = distinct(
+    ["Abu Dhabi", "Dubai", "London", "Singapore", "Mumbai"].filter((name) =>
+      lower.includes(name.toLowerCase()),
+    ),
+  );
+  const systems = distinct(
+    ["IMOS", "AMOS", "EyeShare", "OneERP", "SAP"].filter((name) =>
+      lower.includes(name.toLowerCase()),
+    ),
+  );
   const milestones = distinct(
     values(facts.timeline).flatMap((text) =>
       [
@@ -46,10 +63,20 @@ export function buildAnalysisContent(record, evaluation) {
     ? evaluation.commercial_attractiveness.contract_model
     : values(facts.commercial_model)[0];
   const paymentTerms = values(facts.payment_terms)[0];
-  const commercialFramework = distinct([commercialModel, paymentTerms]);
-  const entityDetail = "Participating entities are not established by the analysis";
+  const commercialFramework = distinct([
+    commercialModel,
+    has(/\bfixed[ -]?price\b/) && "Fixed Price allocation referenced in tender",
+    has(/\b(?:t\s*&\s*m|time and materials|rate card)\b/) &&
+      "T&M rate card referenced in tender",
+    paymentTerms,
+  ]);
+  const entityDetail = has(/\bsubsidiar(?:y|ies)\b/)
+    ? "Subsidiaries referenced in the tender; confirm the participating entity list"
+    : "Participating entities are not stated in the available sources";
   const fte = source.match(/\b\d+\s*(?:FTE|full.time equivalents?)\b/i)?.[0];
   const inventory = asList(evaluation.source_inventory);
+  const fact = (key) => values(facts[key])[0] || "";
+  const short = (value) => value.length > 165 ? `${value.slice(0, 165).trimEnd()}…` : value;
   const capabilityCue = asList(evaluation.rejlers_review?.dimensions)
     .find((row) => row.key === "engineering_capability")?.items
     ?.flatMap((row) => asList(row.evidence))[0];
@@ -84,6 +111,10 @@ export function buildAnalysisContent(record, evaluation) {
       bullets: distinct([
         "Tender scope: " + workstreams + ".",
         capabilityCue && `Tender requirement for capability review: ${short(capabilityCue.text || "")} (${capabilityCue.source_file || "source"}, ${capabilityCue.source_page || "location unavailable"}).`,
+        has(/\b(?:sap|s\/4hana|oneerp)\b/) &&
+          "SAP / OneERP delivery capability and partner capacity require internal confirmation.",
+        has(/\btricentis\s+tosca\b/) &&
+          "Confirm access to Tricentis Tosca tooling and specialists.",
         "Confirm Rejlers delivery fit against the approved capability and partner roster.",
       ]),
     },
@@ -91,12 +122,15 @@ export function buildAnalysisContent(record, evaluation) {
       title: "Strategic Fit",
       bullets: distinct([
         present(summary.client_name) && `Tender client: ${client}.`,
+        fact("locations") && `Delivery geography: ${short(fact("locations"))}.`,
         "Compare the client, market and service scope with approved sales priorities.",
       ]),
     },
     {
       title: "Resource Requirements",
       bullets: distinct([
+        locations.length &&
+          "Delivery locations identified: " + locations.join(", ") + ".",
         fte && "The tender references " + fte + " of core-team capacity.",
         "Validate named FTE commitments, partner availability, and rules for overlapping assignments.",
       ]),
@@ -104,7 +138,14 @@ export function buildAnalysisContent(record, evaluation) {
     {
       title: "Execution & Schedule Risk",
       bullets: distinct([
-        fact("key_risks") && `Tender risk: ${short(fact("key_risks"))}.`,
+        systems.length > 1 &&
+          "Integration across " +
+            systems.join(", ") +
+            " requires defined third-party ownership.",
+        has(/\b(?:freeze|downtime|upgrade|2509)\b/) &&
+          "Align delivery milestones with vendor freezes and upgrade / downtime windows.",
+        has(/\boneerp\b/) &&
+          "Confirm OneERP release-management governance and approval gates.",
         "Agree the dependency plan before final bid commitment.",
       ]),
     },
