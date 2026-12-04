@@ -70,6 +70,7 @@ async function setup(
     noMatch = false,
     realShell = false,
     copilot = false,
+    engine = null,
   } = {},
 ) {
   const state = await prepareRegister(page, {
@@ -88,6 +89,7 @@ async function setup(
         json: { detail: "Analysis export access denied." },
       });
     const payload = ready(noMatch ? "other-opportunity" : id);
+    if (engine) payload.result = { ...payload.result, engine };
     if (url.pathname.endsWith("/sources/"))
       return route.fulfill({
         json: {
@@ -312,6 +314,48 @@ test("keyboard tab navigation and responsive Analysis remain accessible", async 
   await pane(page).screenshot({
     path: "artifacts/opportunity-analysis/analysis-desktop.png",
   });
+});
+
+const engineRef = { source_id: 1, name: "Instructions.pdf", location: "Page 4", excerpt: "due by 29.11.2026" };
+const engineFindings = {
+  fields: {
+    submission_deadline: {
+      status: "agreed", rule_id: "field.all_candidates_agree",
+      selected: { date: "2026-11-29", time: "22:00", zone: "Asia/Dubai" },
+      values: [{ date: "2026-11-29", time: "22:00" }], candidates: [{ source: engineRef }], candidates_total: 1,
+    },
+  },
+  scorecard: {
+    recommendation: "insufficient_evidence", recommendation_rule: "recommendation.inputs_missing",
+    weighted_total: null, missing_inputs: ["Approved Go / No-Go thresholds"],
+    dimensions: [{
+      key: "engineering_capability", title: "Engineering capability match", weight: 30, score: null,
+      status: "inputs_unknown", rule_id: "score.share_of_required_disciplines",
+      workings: [{ name: "Piping", value: "unknown", sources: [engineRef], sources_total: 1 }],
+      missing_inputs: ["Confirm capability: Piping"],
+    }],
+  },
+  next_steps: [
+    { kind: "review", rule_id: "next.review_clause_category", text: "Commercial and legal review of the liability and indemnity clauses (1 found).", sources: [engineRef], sources_total: 1 },
+    { kind: "clarification", rule_id: "next.date_order_assumed", text: "Confirm the submission date with the client.", sources: [engineRef], sources_total: 1 },
+  ],
+};
+
+test("engine reports render only sourced findings and compare the recorded decision", async ({
+  page,
+}) => {
+  await setup(page, { copilot: true, engine: engineFindings });
+  await expect(pane(page).getByRole("heading", { name: "INSUFFICIENT EVIDENCE" })).toBeVisible();
+  await expect(pane(page)).toContainText("Engine recommendation");
+  await expect(pane(page)).toContainText("Recorded bid decision");
+  await expect(pane(page)).toContainText("Commercial and legal review of the liability");
+  await expect(pane(page)).toContainText("Piping: unknown");
+  await expect(pane(page).getByText("Instructions.pdf · Page 4").first()).toBeVisible();
+  expect((await new AxeBuilder({ page }).include(".soa").analyze()).violations).toEqual([]);
+  await pane(page).getByRole("button", { name: "Opportunity Summary", exact: true }).click();
+  await expect(pane(page)).toContainText("2026-11-29 22:00 Asia/Dubai");
+  await pane(page).getByRole("button", { name: "Clarifications", exact: true }).click();
+  await expect(pane(page)).toContainText("Confirm the submission date with the client.");
 });
 
 test("Radai keeps advisory scores separate from source-backed brief navigation", async ({
