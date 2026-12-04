@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { listProjects } from '../services/projectControl.service'
 import {
-  addAIMember, archiveAIKnowledge, downloadAIKnowledge, getAIActivity, getAIInstructions, getAIKnowledge, getEngineeringStandard,
+  addAIMember, addAIMemberToProjectTeam, archiveAIKnowledge, downloadAIKnowledge, getAIActivity, getAIInstructions, getAIKnowledge, getEngineeringStandard,
   listAIKnowledge, listAIMembers, removeAIMember, saveAIInstructions, searchAIEmployees, uploadAIKnowledge, updateAIProject,
 } from '../services/radaiIntelligence.service'
 import RadaiTeamShare from './RadaiTeamShare'
@@ -70,6 +70,24 @@ const ago = iso => {
   const days = Math.round(hours / 24)
   return days < 30 ? `${days} day${days === 1 ? '' : 's'} ago` : new Date(iso).toLocaleDateString()
 }
+// Shown on Files and Register to an AI project member who can't open them yet, with what is missing and who can fix it.
+function ProjectAccessNote({ access, tab, owner, card, muted }) {
+  const needsTeam = access.missing.includes('team')
+  const needsControl = tab === 'Register' && access.missing.includes('project_control')
+  const needsStorage = tab !== 'Register' && access.missing.includes('file_storage')
+  return <div className={`${card} mb-4 border-[var(--rd-warning)]/40 bg-[var(--rd-warning-soft)]`} role="status">
+    <div className="flex items-center gap-2 text-sm font-semibold"><Lock size={16} />{tab === 'Register' ? 'The register' : 'Project Files'} of {access.project_code} {access.project_name} {needsTeam || needsControl || needsStorage ? 'is not open for you yet' : 'is not available'}</div>
+    <p className={`mt-1 text-sm ${muted}`}>You are a member of this AI project, which gives chat and knowledge. {tab === 'Register' ? 'The register' : 'Project Files'} follow{tab === 'Register' ? 's' : ''} the RADAI project itself:</p>
+    <ul className={`mt-2 list-disc space-y-1 pl-5 text-sm ${muted}`}>
+      {needsTeam && <li>You are not on the {access.project_code} project team. Ask {owner ? personName(owner) : 'the project owner'} (or the project manager) to add you: in the AI project&apos;s Members tab, Add to project team.</li>}
+      {needsControl && <li>The register also needs Project Control read access. Ask an administrator to grant it in Roles &amp; Access.</li>}
+      {needsStorage && <li>Project Files also need File Storage read access. Ask an administrator to grant it in Roles &amp; Access.</li>}
+      {!needsTeam && !needsControl && !needsStorage && <li>No project folder is set up for {access.project_code} yet, or your folder access was removed. Ask an administrator.</li>}
+    </ul>
+  </div>
+}
+ProjectAccessNote.propTypes = { access: PropTypes.object.isRequired, tab: PropTypes.string.isRequired, owner: PropTypes.string, card: PropTypes.string, muted: PropTypes.string }
+
 const personName = email => (email || 'Someone').split('@')[0].split(/[._-]/).filter(Boolean).map(p => p[0].toUpperCase() + p.slice(1)).join(' ')
 
 // Turn an audit row into a sentence and an icon.
@@ -99,6 +117,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
   const [dragging, setDragging] = useState(false)
   const [preview, setPreview] = useState(null)
   const [members, setMembers] = useState([])
+  // Linked RADAI project: what this person can open there (Files, Register) and whether the owner may add people to its team.
+  const [access, setAccess] = useState({ mine: null, canAddToTeam: false })
   const [activity, setActivity] = useState([])
   const [employeeQuery, setEmployeeQuery] = useState('')
   const [employeeResults, setEmployeeResults] = useState([])
@@ -124,7 +144,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
     ])
     applyInstructions(rule)
     setDocuments(knowledge.results || []); setKnowledgeFolder(knowledge.project_folder || null)
-    setMembers(people.results || [])
+    setMembers(people.results || []); setAccess({ mine: people.project_access || null, canAddToTeam: Boolean(people.can_add_to_team) })
     setActivity(events || [])
   }
   useEffect(() => {
@@ -133,7 +153,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
     Promise.all([getAIInstructions(project.id), listAIKnowledge(project.id), listAIMembers(project.id), getAIActivity(project.id)])
       .then(([rule, knowledge, people, events]) => {
         if (!active) return
-        applyInstructions(rule); setDocuments(knowledge.results || []); setKnowledgeFolder(knowledge.project_folder || null); setMembers(people.results || []); setActivity(events || [])
+        applyInstructions(rule); setDocuments(knowledge.results || []); setKnowledgeFolder(knowledge.project_folder || null); setMembers(people.results || []); setAccess({ mine: people.project_access || null, canAddToTeam: Boolean(people.can_add_to_team) }); setActivity(events || [])
       })
       .catch(() => { if (active) setError('Project details could not be loaded. Check your access.') })
     return () => { active = false }
@@ -191,6 +211,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
         ? previous.map(member => String(member.user_id) === String(added.user_id) ? added : member)
         : [...previous, added])
       setEmployeeQuery(''); setSelectedEmployee(null); setEmployeeResults([])
+      listAIMembers(project.id).then(people => { setMembers(people.results || []); setAccess({ mine: people.project_access || null, canAddToTeam: Boolean(people.can_add_to_team) }) }).catch(() => {})
       // New people get an invitation in Approvals and join only after accepting.
       setNotice(added.status === 'invited'
         ? `Invitation sent to ${added.email}. They get a notification and join once they accept it in Approvals.${added.warning ? ` ${added.warning}` : ''}`
@@ -378,9 +399,17 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
             <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{personName(member.email)}</p><p className={`truncate text-xs ${muted}`}>{member.email || `User ${member.user_id}`}</p></div>
             {member.status === 'invited' && <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200" title={`Invited ${member.invited_at ? ago(member.invited_at) : ''}. Waiting for them to accept in Approvals.`}><Clock size={11} />Invited</span>}
             {member.role !== 'owner' && member.rbac_access === false && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950 dark:text-red-200" title="Their RBAC roles don't include RADAI Intelligence. An administrator can grant it in Roles & Access.">No RBAC access</span>}
+            {member.role !== 'owner' && member.project_access?.missing?.includes('team') && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200" title={`Not on the ${member.project_access.project_code} project team, so Project Files and the Register don't open for them.`}>No Files &amp; Register</span>}
+            {member.role !== 'owner' && member.project_access && !member.project_access.missing.includes('team') && !member.project_access.files && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200" title="Project Files need File Storage read access. An administrator grants it in Roles & Access.">No Files: File Storage access</span>}
+            {member.role !== 'owner' && member.project_access && !member.project_access.missing.includes('team') && !member.project_access.register && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200" title="The Register needs Project Control read access. An administrator grants it in Roles & Access.">No Register: Project Control access</span>}
+            {isOwner && access.canAddToTeam && member.role !== 'owner' && member.project_access?.missing?.includes('team') && <button type="button" className="rd-btn !px-2 !py-1 text-xs" disabled={busy} onClick={() => run(() => addAIMemberToProjectTeam(project.id, member.user_id), `${member.email} was added to the ${member.project_access.project_code} project team as ${member.role === 'editor' ? 'Engineer' : 'Viewer'}. Project Files open for them now.`)} title={`Add to the ${member.project_access.project_code} project team as ${member.role === 'editor' ? 'Engineer' : 'Viewer'}`}><UserPlus size={13} />Add to project team</button>}
             <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium capitalize ${member.role === 'owner' ? 'bg-[var(--rd-primary-soft)] text-[var(--rd-primary)]' : 'bg-[var(--rd-surface-subtle)]'}`}>{member.role}</span>
             {isOwner && member.role !== 'owner' && <button type="button" className="radai-ai-icon-btn hover:!text-[var(--rd-danger)]" onClick={() => run(() => removeAIMember(project.id, member.user_id), member.status === 'invited' ? 'Invitation cancelled.' : 'Member removed.')} aria-label={`${member.status === 'invited' ? 'Cancel invitation for' : 'Remove'} ${member.email || member.user_id}`} title={member.status === 'invited' ? 'Cancel invitation' : 'Remove member'} disabled={busy}><Trash2 size={15} /></button>}
           </li>)}</ul>
+          {isOwner && members.some(member => member.role !== 'owner' && member.project_access?.missing?.length) && <div className="mt-3 rounded-xl border border-[var(--rd-warning)]/40 bg-[var(--rd-warning-soft)] px-4 py-3 text-xs leading-5" role="note">
+            <p className="font-medium">Inviting someone here gives chat and knowledge only.</p>
+            <p className="mt-1">Files and Register follow the linked RADAI project {access.mine?.project_code}: the person must be on its project team{access.canAddToTeam ? ' (use Add to project team)' : ' (ask its project owner or project manager)'}. Their roles in Roles &amp; Access must also include File Storage (for Files) and Project Control (for the Register), read access; an administrator grants these.</p>
+          </div>}
         </div>
         <div className="space-y-4">
           {isOwner && <form onSubmit={addMember} className={`${card} space-y-3`}>
@@ -425,6 +454,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
 
       {tab === 'Engineering' && <RadaiProjectEngineering project={project} card={card} muted={muted}
         onOpenTab={name => setTab(name)} onStartChat={onStartChat} />}
+      {(tab === 'Register' || tab === FILES_TAB) && access.mine && !(tab === 'Register' ? access.mine.register : access.mine.files) && <ProjectAccessNote access={access.mine} tab={tab} owner={members.find(member => member.role === 'owner')?.email} card={card} muted={muted} />}
+
       {tab === 'Register' && <RadaiEngineeringRegister project={project} card={card} muted={muted} />}
 
       {PROJECT_FILES_ENABLED && tab === FILES_TAB && <ProjectFilesPanel enterpriseProjectId={project.enterprise_project_id || null} aiProject={project} onLinked={onProjectUpdated} initialPath={filesPath} />}

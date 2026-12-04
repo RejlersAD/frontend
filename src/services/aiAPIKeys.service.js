@@ -4,7 +4,12 @@ const ROOT = '/rbac/admin/ai-api-keys/'
 const options = { suppressErrorToast: true, sensitiveRequest: true, timeout: 45000 }
 const unwrap = request => request.then(response => response.data)
 
-export const AI_PROVIDERS = { openai: 'OpenAI', anthropic: 'Anthropic Claude', gemini: 'Google Gemini' }
+export const AI_PROVIDERS = { openai: 'OpenAI', anthropic: 'Anthropic Claude', gemini: 'Google Gemini', groq: 'Groq (free tier)', openrouter: 'OpenRouter (free models)' }
+// Free sources RAD Intelligence chat falls back to when the paid models are out of credit or busy.
+export const FREE_AI_PROVIDERS = {
+  groq: { keys: 'console.groq.com/keys', model: 'llama-3.3-70b-versatile' },
+  openrouter: { keys: 'openrouter.ai/settings/keys', model: 'meta-llama/llama-3.3-70b-instruct:free' },
+}
 export const listAIKeys = signal => unwrap(apiClient.get(ROOT, { ...options, signal }))
 export const createAIKey = body => unwrap(apiClient.post(ROOT, body, options))
 export const updateAIKey = (id, body) => unwrap(apiClient.patch(`${ROOT}${id}/`, body, options))

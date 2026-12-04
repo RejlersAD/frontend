@@ -49,6 +49,8 @@ export const restoreAIProject = id => unwrap(apiClient.post(`${aiProject(id)}res
 export const deleteAIProjectPermanently = (id, confirmName) => unwrap(apiClient.delete(`${aiProject(id)}permanent/`, { data: { confirm_name: confirmName } }))
 export const listAIMembers = id => unwrap(apiClient.get(`${aiProject(id)}members/`))
 export const addAIMember = (id, payload) => unwrap(apiClient.post(`${aiProject(id)}members/`, payload))
+// Owner: add an AI project member to the linked RADAI project's team (opens Project Files and the register for them).
+export const addAIMemberToProjectTeam = (id, userId) => unwrap(apiClient.post(`${aiProject(id)}members/${encodeURIComponent(userId)}/project-team/`))
 // RADAI engineering standard (rulebook as AI-project instructions) from R:\Projects\RADAI.
 export const getEngineeringStandard = () => unwrap(apiClient.get(`${aiBase}engineering-standard/`))
 // Engineering register of the linked project (R: Deliverables Register kept live in RADAI).
