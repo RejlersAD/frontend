@@ -8,14 +8,17 @@ import { patchDocument } from './salesDocumentControl';
 import { WORKSPACE_FOLDERS, WORKSPACE_STATUS, fileSize, queuedUploadFiles, retargetUploadQueue, sharePointUrl, uploadFileError, uploadTransferPercent, validateWorkspace, workspaceError } from './salesOpportunityWorkspace.js';
 import './SalesOpportunityWorkspace.css';
 
-export default function SalesOpportunityWorkspace({ record, active = true, explorer = false, initialFolder = '', onOpenExplorer }) {
+// A folder link (`&subfolder=radai-folder-<id>`) opens that folder; the server checks access.
+const SUBFOLDER_ID = /^radai-folder-[0-9a-f-]{1,64}$/i;
+
+export default function SalesOpportunityWorkspace({ record, active = true, explorer = false, initialFolder = '', initialSubfolder = '', onOpenExplorer }) {
   const [workspace, setWorkspace] = useState(null);
   const [selectedStorage, setSelectedStorage] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [folderKey, setFolderKey] = useState(WORKSPACE_FOLDERS.some(folder => folder.key === initialFolder) ? initialFolder : explorer ? 'correspondence' : '');
-  const [subfolderId, setSubfolderId] = useState('');
+  const [subfolderId, setSubfolderId] = useState(explorer && SUBFOLDER_ID.test(initialSubfolder) ? initialSubfolder : '');
   const [subfolderPath, setSubfolderPath] = useState([]);
   const [uploadSubfolder, setUploadSubfolder] = useState(null);
   const [listing, setListing] = useState({ files: [], next_cursor: null, item_count: null });
@@ -106,8 +109,8 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
     } finally { if (alive.current && request === filesRequest.current) setFilesLoading(false); }
   }, [record.id, sourceReady, storage, error]);
   useEffect(() => {
-    if (explorer) { setFolderKey(WORKSPACE_FOLDERS.some(folder => folder.key === initialFolder) ? initialFolder : 'correspondence'); setSubfolderId(''); setSubfolderPath([]); setQuery(''); }
-  }, [explorer, initialFolder]);
+    if (explorer) { setFolderKey(WORKSPACE_FOLDERS.some(folder => folder.key === initialFolder) ? initialFolder : 'correspondence'); setSubfolderId(SUBFOLDER_ID.test(initialSubfolder) ? initialSubfolder : ''); setSubfolderPath([]); setQuery(''); }
+  }, [explorer, initialFolder, initialSubfolder]);
   useEffect(() => {
     if (sourceReady && !error && folderKey) loadFiles(folderKey, null, subfolderId);
     else { filesRequest.current++; setListing({ files: [], next_cursor: null, item_count: null }); setFilesLoading(false); setFilesError(''); }
@@ -323,5 +326,5 @@ export default function SalesOpportunityWorkspace({ record, active = true, explo
   </section>;
 }
 
-SalesOpportunityWorkspace.propTypes = { record: PropTypes.object.isRequired, active: PropTypes.bool, explorer: PropTypes.bool, initialFolder: PropTypes.string, onOpenExplorer: PropTypes.func };
+SalesOpportunityWorkspace.propTypes = { record: PropTypes.object.isRequired, active: PropTypes.bool, explorer: PropTypes.bool, initialFolder: PropTypes.string, initialSubfolder: PropTypes.string, onOpenExplorer: PropTypes.func };
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Check, CheckCircle2, ChevronDown, Download, ExternalLink, FileText, FolderOpen, Loader2, Plus } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, ChevronDown, Download, ExternalLink, FileText, Folder, FolderOpen, Loader2, Plus } from 'lucide-react';
 import salesService from '../../services/sales.service';
 import { proposalReviewError, proposalReviewProjection } from './salesProposalReview';
 import { proposalApproved, proposalDate, proposalDeadline, proposalDeal, proposalOwner } from './salesProposalRegister';
@@ -73,6 +73,8 @@ export function ProposalFacts({ record, facts = [] }) {
 ProposalFacts.propTypes = { record: PropTypes.object.isRequired, facts: PropTypes.array };
 
 const pdfVersion = document => `PDF v${String(document.revision).padStart(2, '0')}`;
+// Folders open themselves in the proposal folder; files open the folder that holds them.
+const itemUrl = (folderUrl, file) => (file.is_folder && folderUrl ? `${folderUrl}&subfolder=${encodeURIComponent(file.id)}` : folderUrl);
 const fileKind = name => /\.pdf$/i.test(name) ? 'pdf' : /\.xlsx?$/i.test(name) ? 'excel' : /\.docx?$/i.test(name) ? 'word' : 'file';
 const validFiles = files => Array.isArray(files) && !files.some(file => !String(file.id).startsWith('radai-') || file.storage_provider !== 'radai' || typeof file.name !== 'string');
 
@@ -136,7 +138,8 @@ export function useProposalDocuments(record) {
   };
 
   const boundIds = new Set((review?.documents || []).map(document => document.file_id));
-  const supporting = documents.files.filter(file => !boundIds.has(file.id));
+  const supporting = documents.files.filter(file => !boundIds.has(file.id))
+    .sort((a, b) => Number(Boolean(b.is_folder)) - Number(Boolean(a.is_folder))); // folders first
   const reload = useCallback(() => setRefresh(value => value + 1), []);
   return { documents, review, reviewDocument, reviewError, reviewLoading, supporting, actionError, downloading, loadMore, downloadReview, reload };
 }
@@ -163,7 +166,7 @@ export function ProposalDocuments({ record, docs, mode = 'summary', onAddRevisio
       </span>
     </div> : !loading && !reviewError && <p className="spg-empty-note">No review PDF is selected for this proposal yet.</p>}
     {mode === 'full' && onAddRevision && <button type="button" className="spg-button spg-doc-add" onClick={onAddRevision} disabled={review?.capabilities.can_bind !== true}><Plus size={16} />{reviewDocument ? 'Add PDF revision' : 'Select PDF'}</button>}
-    {supporting.length > 0 && <details className="spg-supporting"><summary>Supporting documents ({supporting.length}{documents.next_cursor ? '+' : ''})<ChevronDown size={15} /></summary><ul>{supporting.map(file => <li key={file.id}><span className={`spg-file-icon spg-file-${fileKind(file.name)}`}>{fileKind(file.name) === 'word' ? 'W' : fileKind(file.name) === 'excel' ? 'X' : fileKind(file.name) === 'pdf' ? 'PDF' : <FileText size={16} />}</span><Link to={folderUrl} title={`${file.name} · opportunity attachment`}>{file.name}</Link>{file.version ? <small>v{file.version}</small> : null}{mode === 'full' && <Link className="spg-icon-button" to={folderUrl} aria-label={`Open ${file.name} in the proposal folder`}><ExternalLink size={15} /></Link>}</li>)}</ul>{documents.next_cursor && <button type="button" className="spg-text-button" disabled={documents.loading} onClick={loadMore}>Load more attachments</button>}</details>}
+    {supporting.length > 0 && <details className="spg-supporting"><summary>Supporting documents ({supporting.length}{documents.next_cursor ? '+' : ''})<ChevronDown size={15} /></summary><ul>{supporting.map(file => { const url = itemUrl(folderUrl, file); return <li key={file.id}><span className={`spg-file-icon spg-file-${file.is_folder ? 'folder' : fileKind(file.name)}`}>{file.is_folder ? <Folder size={16} aria-label="Folder" /> : fileKind(file.name) === 'word' ? 'W' : fileKind(file.name) === 'excel' ? 'X' : fileKind(file.name) === 'pdf' ? 'PDF' : <FileText size={16} />}</span><Link to={url} title={file.is_folder ? `${file.name} · folder` : `${file.name} · opportunity attachment`}>{file.name}</Link>{!file.is_folder && file.version ? <small>v{file.version}</small> : null}{mode === 'full' && <Link className="spg-icon-button" to={url} aria-label={file.is_folder ? `Open folder ${file.name}` : `Open ${file.name} in the proposal folder`}><ExternalLink size={15} /></Link>}</li>; })}</ul>{documents.next_cursor && <button type="button" className="spg-text-button" disabled={documents.loading} onClick={loadMore}>Load more attachments</button>}</details>}
     {mode === 'full' && review?.documents?.length > 1 && <details className="spg-history"><summary>Earlier PDF revisions ({review.documents.length - 1})</summary>{review.documents.map(document => <div key={document.id}><FileText size={16} /><span>{pdfVersion(document)} · {document.name}</span><span>{document.is_current ? 'Current' : 'Earlier'}</span></div>)}</details>}
   </section>;
 }

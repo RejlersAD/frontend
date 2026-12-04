@@ -194,7 +194,7 @@ async function standardApi(page, state) {
       return route.fulfill({ json: { moved: 0, files: state.evidence, analysis: { status: "ready" } } });
     }
     if (/\/deals\/[^/]+\/analysis\/$/.test(path)) {
-      return route.fulfill({ json: { status: "ready", stale: false, counts: { total: 1, queued: 0 } } });
+      return route.fulfill({ json: state.analysis || { status: "ready", stale: false, counts: { total: 1, queued: 0 } } });
     }
     if (/\/workspace\/evidence\/[a-z_]+\/$/.test(path)) {
       const required = ["Relevant project references", "FEED experience list"];
@@ -384,6 +384,7 @@ async function standardApi(page, state) {
               folder: "proposal",
               path: "x.pdf",
             },
+            ...(state.extraSources || []),
           ],
         },
       });
@@ -561,6 +562,35 @@ test("generate: tender documents preselected, check shows what each section is w
   expect(state.calls).toEqual(["select", "plan", "generate"]);
 });
 
+test("generate panel shows the scan progress and leaves unreadable files out", async ({
+  page,
+}) => {
+  const { root } = await open(page, {
+    version: 0,
+    jobs: [null],
+    analysis: {
+      status: "running", stale: false, counts: { total: 6, queued: 0 },
+      progress: { files_total: 6, files_done: 6, chunks_total: 400, chunks_done: 100 },
+    },
+    extraSources: [
+      { key: "upload:5", name: "Scanned drawing.pdf", folder: "tender", path: "s.pdf", status: "failed" },
+      { key: "upload:6", name: "Thermowell data.xls", folder: "tender", path: "t.xls", status: "partial" },
+    ],
+  });
+  const bar = root.getByRole("progressbar", { name: "Document scan progress" });
+  await expect(bar).toHaveAttribute("aria-valuenow", "25");
+  await expect(root).toContainText(
+    "Step 2 of 2 · Analysing text 100 of 400 · Estimating time left…",
+  );
+  // The text is still being analysed, but the documents can be chosen already.
+  await expect(root.getByRole("checkbox", { name: "Tender (4)" })).toBeChecked();
+  const scanned = root.getByRole("checkbox", { name: /Scanned drawing\.pdf/ });
+  await expect(scanned).toBeDisabled();
+  await expect(scanned).not.toBeChecked();
+  await expect(root.getByText("Scanned drawing.pdf · Can't be read")).toBeVisible();
+  await expect(root.getByRole("checkbox", { name: /Thermowell data\.xls/ })).toBeDisabled();
+});
+
 test("when the AI service is unavailable the first draft can be generated without AI", async ({
   page,
 }) => {
@@ -654,7 +684,7 @@ test("evidence sections take company evidence inline and add it to the PDF", asy
   await expect(experience.getByText("Project references.pdf")).toBeVisible();
   await expect(experience.getByText("Not yet in the PDF")).toBeVisible();
   await experience
-    .getByRole("button", { name: "Add evidence to the PDF" })
+    .getByRole("button", { name: "Add PREVIOUS EXPERIENCE" })
     .click();
   await expect
     .poll(() =>

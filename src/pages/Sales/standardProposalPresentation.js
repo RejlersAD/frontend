@@ -65,11 +65,16 @@ const FINDINGS = {
   }),
   SECTION_NOT_DRAFTED: (message) => ({
     title: `${message.split(":")[0]} could not be written`,
-    detail: `${message.split(":").slice(1).join(":").trim()}. Rewrite the section or generate again.`.replace(/^\. /, ""),
+    detail:
+      `${message.split(":").slice(1).join(":").trim()}. Rewrite the section or generate again.`.replace(
+        /^\. /,
+        "",
+      ),
   }),
   UNSUPPORTED_STATEMENT_REMOVED: (message) => ({
     title: message,
-    detail: "Statements without a tender source are never included in the proposal.",
+    detail:
+      "Statements without a tender source are never included in the proposal.",
   }),
   OPEN_POINT: (message) => ({
     title: message.split(": ").slice(1).join(": ") || message,
@@ -243,13 +248,20 @@ export const kindLabel = (kind) => KIND_LABELS[kind] || "Generated";
 // Coverage of one section from the document check (plan) or a saved proposal section.
 export function sectionCoverage(entry) {
   if (!Array.isArray(entry?.components)) {
-    const documents = (Array.isArray(entry?.documents) ? entry.documents : []).map((name) => ({
+    const documents = (
+      Array.isArray(entry?.documents) ? entry.documents : []
+    ).map((name) => ({
       name: fileName(name),
       pages: null,
     }));
-    const state = entry?.kind === "authored"
-      ? documents.length ? "complete" : "missing"
-      : entry?.kind === "evidence" ? "evidence" : "standard";
+    const state =
+      entry?.kind === "authored"
+        ? documents.length
+          ? "complete"
+          : "missing"
+        : entry?.kind === "evidence"
+          ? "evidence"
+          : "standard";
     return { documents, state, label: kindLabel(entry?.kind) };
   }
   const components = entry?.components || [];
@@ -278,16 +290,24 @@ export function reviewSections(content) {
   const registry = content?.evidence_registry || {};
   const sections = Array.isArray(content?.sections) ? content.sections : [];
   return sections.map((section) => {
-    const paragraphs = Array.isArray(section?.paragraphs) ? section.paragraphs : [];
-    const cited = [...new Set(paragraphs.flatMap((item) =>
-      Array.isArray(item?.evidence_ids) ? item.evidence_ids : []))];
+    const paragraphs = Array.isArray(section?.paragraphs)
+      ? section.paragraphs
+      : [];
+    const cited = [
+      ...new Set(
+        paragraphs.flatMap((item) =>
+          Array.isArray(item?.evidence_ids) ? item.evidence_ids : [],
+        ),
+      ),
+    ];
     const sourceCounts = {};
     for (const id of cited) {
       const entry = registry[id];
       if (!entry) continue;
-      const name = entry.kind === "standard"
-        ? "Rejlers standard methodology"
-        : fileName(entry.source);
+      const name =
+        entry.kind === "standard"
+          ? "Rejlers standard methodology"
+          : fileName(entry.source);
       if (name) sourceCounts[name] = (sourceCounts[name] || 0) + 1;
     }
     for (const paragraph of paragraphs) {
@@ -296,19 +316,25 @@ export function reviewSections(content) {
     }
     const authored = paragraphs.filter((item) => item?.kind !== "generated");
     const issues = presentFindings(section.findings);
-    const pages = Array.isArray(section?.pages) && section.pages.length ? section.pages : null;
+    const pages =
+      Array.isArray(section?.pages) && section.pages.length
+        ? section.pages
+        : null;
     return {
       key: section.key,
       title: section.title,
       kind: section.kind || "authored",
       kindLabel: kindLabel(section.kind || "authored"),
-      attachments: Array.isArray(section.attachments) ? section.attachments : [],
+      attachments: Array.isArray(section.attachments)
+        ? section.attachments
+        : [],
       approved: Boolean(section.approved),
       required: Boolean(section.required),
       sources: Object.entries(sourceCounts)
         .sort((a, b) => b[1] - a[1])
         .map(([name]) => name),
-      preview: authored.slice(0, 2)
+      preview: authored
+        .slice(0, 2)
         .map((item) => String(item?.text || "").slice(0, 420))
         .filter(Boolean),
       paragraphs: authored.length,
@@ -316,7 +342,10 @@ export function reviewSections(content) {
       checks: issues.checks,
       system: issues.system,
       pages,
-      firstPage: pages?.[0] || paragraphs.find((item) => item?.binder_pages)?.binder_pages?.[0] || null,
+      firstPage:
+        pages?.[0] ||
+        paragraphs.find((item) => item?.binder_pages)?.binder_pages?.[0] ||
+        null,
     };
   });
 }
@@ -362,10 +391,25 @@ export function presentJob(job) {
 // (Draft, In review, Approved, Submitted) so the two are never confused.
 export function proposalStatus(content, job) {
   const running = job && (job.status === "queued" || job.status === "running");
-  if (running) return { key: "generating", label: "Generating", approved: 0, total: 0, blockers: 0, system: 0 };
+  if (running)
+    return {
+      key: "generating",
+      label: "Generating",
+      approved: 0,
+      total: 0,
+      blockers: 0,
+      system: 0,
+    };
   if (!content) {
     const failed = job?.status === "failed" && !job.section_key;
-    return { key: failed ? "failed" : "empty", label: failed ? "Generation failed" : "Not generated", approved: 0, total: 0, blockers: 0, system: 0 };
+    return {
+      key: failed ? "failed" : "empty",
+      label: failed ? "Generation failed" : "Not generated",
+      approved: 0,
+      total: 0,
+      blockers: 0,
+      system: 0,
+    };
   }
   const sections = reviewSections(content);
   const approved = sections.filter((item) => item.approved).length;

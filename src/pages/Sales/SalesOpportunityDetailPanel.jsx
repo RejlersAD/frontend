@@ -178,6 +178,7 @@ export default function SalesOpportunityDetailPanel({
   locked = false,
   explorer = false,
   explorerFolder = "",
+  explorerSubfolder = "",
   onOpenWorkspace,
   onCloseWorkspace,
 }) {
@@ -547,6 +548,7 @@ export default function SalesOpportunityDetailPanel({
               record={record}
               explorer
               initialFolder={explorerFolder}
+              initialSubfolder={explorerSubfolder}
               onOpenExplorer={(folder) => onOpenWorkspace?.(folder)}
             />
           </div>
@@ -832,6 +834,7 @@ SalesOpportunityDetailPanel.propTypes = {
   error: PropTypes.string,
   explorer: PropTypes.bool,
   explorerFolder: PropTypes.string,
+  explorerSubfolder: PropTypes.string,
   onOpenWorkspace: PropTypes.func,
   onCloseWorkspace: PropTypes.func,
   onRetry: PropTypes.func,

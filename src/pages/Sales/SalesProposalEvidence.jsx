@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import { toast } from "react-toastify";
 import {
   FileText,
   Loader2,
@@ -126,6 +127,24 @@ export default function SalesProposalEvidence({
     setBusy("");
   };
 
+  // "2.1 PREVIOUS EXPERIENCE" → "PREVIOUS EXPERIENCE": names what the button adds.
+  const sectionName =
+    String(section.title || "").replace(/^\s*\d+(\.\d+)*\.?\s+/, "").trim() ||
+    "evidence to the PDF";
+  const include = async () => {
+    setBusy("include");
+    try {
+      // onInclude resolves true once the evidence is filed and the section rebuild has started.
+      const added = await onInclude(section);
+      if (added === true) toast.success(`${sectionName} added. The section is being rebuilt with it.`);
+      else if (added === false) toast.error(`${sectionName} could not be added. See the message above.`);
+    } catch (failure) {
+      toast.error(errorText(failure, `${sectionName} could not be added.`));
+    } finally {
+      setBusy("");
+    }
+  };
+
   const pending =
     state.files.some((file) => !enclosed.has(file.id)) ||
     (section.attachments || []).some(
@@ -217,10 +236,14 @@ export default function SalesProposalEvidence({
             type="button"
             className="spg-button spg-primary"
             disabled={disabled || Boolean(busy)}
-            onClick={() => onInclude(section)}
+            onClick={include}
           >
-            <RefreshCw size={15} aria-hidden="true" />
-            Add evidence to the PDF
+            {busy === "include" ? (
+              <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
+            ) : (
+              <RefreshCw size={15} aria-hidden="true" />
+            )}
+            {busy === "include" ? `Adding ${sectionName}…` : `Add ${sectionName}`}
           </button>
         )}
       </div>

@@ -1062,7 +1062,7 @@ export default function SalesLifecycleArea() {
         const next = new URLSearchParams(previous);
         next.set('record', id);
         if (workspaceView?.open) { next.set('workspace', '1'); if (workspaceView.folder) next.set('folder', workspaceView.folder); else next.delete('folder'); }
-        else if (workspaceView || previous.get('record') !== id) { next.delete('workspace'); next.delete('folder'); }
+        else if (workspaceView || previous.get('record') !== id) { next.delete('workspace'); next.delete('folder'); next.delete('subfolder'); }
         return next;
       }, { replace: true });
       try {
@@ -1093,9 +1093,9 @@ export default function SalesLifecycleArea() {
   const openOpportunityWorkspace = useCallback((row, folder = '') => {
     if (!row) return;
     if (record?.id !== row.id) openRecord(row, false, { open: true, folder });
-    else { setFullRecordOpen(false); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('record', row.id); next.set('workspace', '1'); if (folder) next.set('folder', folder); else next.delete('folder'); return next; }); }
+    else { setFullRecordOpen(false); setSearchParams(previous => { const next = new URLSearchParams(previous); next.set('record', row.id); next.set('workspace', '1'); next.delete('subfolder'); if (folder) next.set('folder', folder); else next.delete('folder'); return next; }); }
   }, [openRecord, record?.id, setSearchParams]);
-  const closeOpportunityWorkspace = () => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('workspace'); next.delete('folder'); return next; });
+  const closeOpportunityWorkspace = () => setSearchParams(previous => { const next = new URLSearchParams(previous); next.delete('workspace'); next.delete('folder'); next.delete('subfolder'); return next; });
 
   const refreshOpportunities = async () => {
     const selectedId = record?.id;
@@ -1798,7 +1798,7 @@ export default function SalesLifecycleArea() {
           setFullRecordOpen(false); setEditing(false);
           setSearchParams(previous => {
             const next = new URLSearchParams(previous);
-            next.delete('record'); next.delete('workspace'); next.delete('folder');
+            next.delete('record'); next.delete('workspace'); next.delete('folder'); next.delete('subfolder');
             return next;
           }, { replace: true });
         }
@@ -1857,9 +1857,11 @@ export default function SalesLifecycleArea() {
   ).length;
 
   return (
-    <div className={area === "opportunities" ? "sales-opportunities-route" : area === "proposals" ? "sales-proposals-route" : area === "clients" ? "sales-clients-route" : area === "forecasts" ? "sales-forecasts-route" : area === "frameworks" ? "sales-frameworks-route" : "min-h-full bg-slate-100 p-4 text-slate-950 sm:p-5"}>
+    // Register routes fill the viewport. As a flex column, a warning banner takes its own height
+    // and the register (height 100%, min-height 0) shrinks to the rest, so its bottom stays visible.
+    <div className={area === "opportunities" ? "sales-opportunities-route flex flex-col" : area === "proposals" ? "sales-proposals-route flex flex-col" : area === "clients" ? "sales-clients-route flex flex-col" : area === "forecasts" ? "sales-forecasts-route flex flex-col" : area === "frameworks" ? "sales-frameworks-route flex flex-col" : "min-h-full bg-slate-100 p-4 text-slate-950 sm:p-5"}>
       {actionWarnings.length > 0 && (
-        <div role="status" className="m-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div role="status" className="m-4 flex-none rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {actionWarnings.map(warning => <p key={warning}>{warning}</p>)}
         </div>
       )}
@@ -1869,7 +1871,7 @@ export default function SalesLifecycleArea() {
           record={record} recordLoading={recordLoading} recordError={recordError}
           onRefresh={refreshOpportunities} onSelect={selectOpportunity}
           onOpenRecord={openOpportunityRecord}
-          explorer={searchParams.get('workspace') === '1'} explorerFolder={searchParams.get('folder') || ''}
+          explorer={searchParams.get('workspace') === '1'} explorerFolder={searchParams.get('folder') || ''} explorerSubfolder={searchParams.get("subfolder") || ""}
           onOpenWorkspace={openOpportunityWorkspace} onCloseWorkspace={closeOpportunityWorkspace}
           onRetryRecord={() => record && openRecord(record, false)}
           onOpenFullRecord={(row) => row && openRecord(row, true)}
