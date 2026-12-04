@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import {
   Activity, ArrowRight, BookOpen, CheckCircle2, ClipboardList, Clock, Cpu, Download, Eye, FileText, Folder, Link2, Lock, MessageCircle,
-  Pencil, Plus, Save, Search, Settings2, Share2, Sparkles, Trash2, UploadCloud, UserMinus, UserPlus, Users, X,
+  Pencil, Plus, Save, Search, Settings2, Share2, Sparkles, Trash2, UploadCloud, UserMinus, UserPlus, Users, Wrench, X,
 } from 'lucide-react'
 import { listProjects } from '../services/projectControl.service'
 import {
@@ -15,6 +15,7 @@ import RadaiProjectPulse from './RadaiProjectPulse'
 import RadaiEngineeringRegister from './RadaiEngineeringRegister'
 import RadaiKeyUtilisation from './RadaiKeyUtilisation'
 import RadaiProjectAdvisor from './RadaiProjectAdvisor'
+import RadaiProjectEngineering from './RadaiProjectEngineering'
 import RadaiProjectKnowledge from './RadaiProjectKnowledge'
 import { ProjectFilesPanel } from './ProjectFiles/ProjectFiles'
 import { PROJECT_FILES_ENABLED, PROJECT_FILES_PLACEMENT } from '../config/projectFiles.config'
@@ -37,7 +38,7 @@ const FIELD_GROUPS = [
 ]
 const FIELDS = FIELD_GROUPS.flatMap(([, rows]) => rows)
 const BASE_TABS = [
-  ['Overview', Sparkles], ['Instructions', BookOpen], ['Knowledge', FileText], ['Register', ClipboardList], ['Models', Cpu],
+  ['Overview', Sparkles], ['Engineering', Wrench], ['Instructions', BookOpen], ['Knowledge', FileText], ['Register', ClipboardList], ['Models', Cpu],
   ['Members', Users], ['Activity', Activity], ['Connections', Link2],
 ]
 // Project files (S3 project folder) tab, placed by soft-coded config.
@@ -422,6 +423,8 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
         })}</ol> : <p className={`mt-3 text-sm ${muted}`}>No activity yet.</p>}
       </div>}
 
+      {tab === 'Engineering' && <RadaiProjectEngineering project={project} card={card} muted={muted}
+        onOpenTab={name => setTab(name)} onStartChat={onStartChat} />}
       {tab === 'Register' && <RadaiEngineeringRegister project={project} card={card} muted={muted} />}
 
       {PROJECT_FILES_ENABLED && tab === FILES_TAB && <ProjectFilesPanel enterpriseProjectId={project.enterprise_project_id || null} aiProject={project} onLinked={onProjectUpdated} initialPath={filesPath} />}

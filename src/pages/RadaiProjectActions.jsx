@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
-import { CheckCircle2, Download, FolderOpen, ListChecks, Loader2, Play, AlertTriangle } from 'lucide-react'
+import { CheckCircle2, Download, Eye, FolderOpen, ListChecks, Loader2, Play, AlertTriangle } from 'lucide-react'
 import * as Files from '../services/fileReplica.service'
 import { PROJECT_ACTIONS } from '../config/projectFiles.config'
 
@@ -23,7 +23,7 @@ export function splitActions(content) {
 // "Auto" and "Free" let RADAI pick; any other model chosen in the chat reads the drawings for this request.
 const chosenModel = model => (model && model.model_id && !['auto', 'free'].includes(model.provider) ? model : null)
 
-function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, onOpenFiles, model }) {
+function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, onOpenFiles, onPreview, model }) {
   const spec = PROJECT_ACTIONS[action.op]
   const [scope, setScope] = useState(null)
   const [job, setJob] = useState(null)
@@ -65,6 +65,14 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
     return () => clearTimeout(timer.current)
   }, [job?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A run that finishes while the person watches opens its main result in the preview panel (not on a reload).
+  const watched = useRef(false)
+  const preview = file => onPreview?.(file, job?.result?.revision ? `${spec.title} · Revision ${job.result.revision} · DRAFT` : spec.title)
+  useEffect(() => {
+    if (['queued', 'running'].includes(job?.status)) watched.current = true
+    else if (job?.status === 'completed' && watched.current && job.result?.files?.length) { watched.current = false; preview(job.result.files[0]) }
+  }, [job?.status]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const run = async () => {
     setBusy(true); setError('')
     try {
@@ -93,7 +101,7 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
       <div className="min-w-0">
         <p className="flex items-center gap-2 font-semibold"><ListChecks size={15} />{spec.title}</p>
         <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · saves to {spec.outputLabel} · DRAFT for engineering check</p>
-        {!job && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Drawings read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong> and the drawing text; lines found by both are marked “Confirmed twice”. Change the model in the chat box to use another.</> : 'Model: Auto (RADAI picks). Choose a model in the chat box to have it read every drawing.'}</p>}
+        {!job && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Drawings read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong> and the drawing text; lines found by both are marked “Confirmed twice”. Change the model in the chat box to use another.</> : model?.fallbackFrom ? `${model.fallbackFrom} could not answer just now (credit, key or busy), so the first AI model with a working key reads the drawings alongside the drawing text.` : 'Model: Auto. The first AI model with a working key reads every drawing alongside the drawing text; choose a model in the chat box to pick one.'}</p>}
       </div>
       {!job && <button type="button" className="rd-btn rd-btn-primary" disabled={!scope || busy} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}Run</button>}
     </div>
@@ -102,7 +110,9 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
     {status === 'completed' && job.result && <div className="mt-2 space-y-2" role="status">
       <p className="flex items-center gap-2 text-xs"><CheckCircle2 size={14} className="text-[var(--rd-success)]" />Revision {job.result.revision}: {job.result.lines} line{job.result.lines === 1 ? '' : 's'} from {job.result.pids?.length} P&ID{job.result.pids?.length === 1 ? '' : 's'}{job.result.archived?.length ? ` · previous revision moved to the archive` : ''}.</p>
       <ul className="space-y-1">{(job.result.pids || []).map(pid => <li key={pid.name} className="text-xs text-[var(--rd-text-muted)]">{pid.name}: {pid.lines} lines · read by {pid.method}{pid.error ? ` · ${pid.error}` : ''}</li>)}</ul>
-      <div className="flex flex-wrap gap-2">{(job.result.files || []).map(file => <button key={file.id} type="button" className="rd-btn" onClick={() => download(file)}><Download size={14} />{file.name}</button>)}
+      <div className="flex flex-wrap gap-2">{(job.result.files || []).map(file => <span key={file.id} className="inline-flex gap-1">
+        {onPreview && <button type="button" className="rd-btn rd-btn-primary" onClick={() => preview(file)} title={`Preview ${file.name}`}><Eye size={14} />{file.name}</button>}
+        <button type="button" className="rd-btn" onClick={() => download(file)} aria-label={`Download ${file.name}`} title="Download">{onPreview ? <Download size={14} /> : <><Download size={14} />{file.name}</>}</button></span>)}
         {onOpenFiles && <button type="button" className="rd-btn" onClick={() => onOpenFiles(job.result.scope)}><FolderOpen size={14} />Open in Project files</button>}</div>
     </div>}
     {status === 'failed' && <p className="mt-2 flex items-start gap-2 text-xs text-[var(--rd-danger)]" role="alert"><AlertTriangle size={14} className="mt-0.5 shrink-0" />{job.error || 'The action failed.'}</p>}
@@ -117,18 +127,19 @@ ActionCard.propTypes = {
   workspaceId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   onOpenFiles: PropTypes.func,
-  model: PropTypes.shape({ provider: PropTypes.string, model_id: PropTypes.string, label: PropTypes.string }),
+  onPreview: PropTypes.func,
+  model: PropTypes.shape({ provider: PropTypes.string, model_id: PropTypes.string, label: PropTypes.string, fallbackFrom: PropTypes.string }),
 }
 
 /** Proposed actions under an assistant answer. `model` is the model currently chosen in the chat box. */
-export default function RadaiProjectActions({ actions, project, conversationId, onOpenFiles, model }) {
+export default function RadaiProjectActions({ actions, project, conversationId, onOpenFiles, onPreview, model }) {
   if (!actions?.length || !project) return null
   return actions.map((action, index) => <ActionCard key={`${action.op}-${index}`} action={action}
-    enterpriseProjectId={project.enterprise_project_id} workspaceId={project.id} conversationId={conversationId} onOpenFiles={onOpenFiles} model={model} />)
+    enterpriseProjectId={project.enterprise_project_id} workspaceId={project.id} conversationId={conversationId} onOpenFiles={onOpenFiles} onPreview={onPreview} model={model} />)
 }
 
 RadaiProjectActions.propTypes = {
   actions: PropTypes.array, project: PropTypes.object, conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  onOpenFiles: PropTypes.func,
+  onOpenFiles: PropTypes.func, onPreview: PropTypes.func,
   model: PropTypes.shape({ provider: PropTypes.string, model_id: PropTypes.string, label: PropTypes.string }),
 }

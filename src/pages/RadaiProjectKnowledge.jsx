@@ -5,7 +5,7 @@ import * as Files from '../services/fileReplica.service'
 
 // Knowledge of an AI project that has a project folder: the project files pinned "Use in chat". One copy of each
 // document, in the project folder, with its version history; chat reads the pinned files with every question.
-// New uploads here go to the folder's Reference folder (soft-coded on the server) and are pinned at once.
+// New uploads here go to the project's 4. Client Input Data folder (company standard; soft-coded on the server) and are pinned at once.
 export default function RadaiProjectKnowledge({ folder, legacy, card, muted, onOpenFolder }) {
   const [pinned, setPinned] = useState(null)
   const [error, setError] = useState('')

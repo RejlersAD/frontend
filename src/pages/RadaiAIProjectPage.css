@@ -447,3 +447,25 @@
 .radai-ai-project-item:focus-within .radai-ai-project-settings,
 .radai-ai-project-row.is-active + .radai-ai-project-settings { opacity: 1; }
 @media (hover: none) { .radai-ai-project-settings { opacity: 1; } }
+
+/* Document preview panel (right of the chat): files the chat processed or produced. */
+.radai-preview { flex: none; display: flex; flex-direction: column; width: min(46%, 760px); min-width: 360px; min-height: 0; border-left: 1px solid var(--ai-line); background: var(--ai-surface); }
+.radai-preview.is-expanded { width: min(72%, 1200px); }
+.radai-preview-header { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px 10px; border-bottom: 1px solid var(--ai-line); }
+.radai-preview-tabs { display: flex; flex: 1; min-width: 0; gap: 4px; overflow-x: auto; }
+.radai-preview-tab { display: flex; flex: none; align-items: center; max-width: 230px; border: 1px solid var(--ai-line); border-radius: 8px; background: var(--ai-surface-subtle); }
+.radai-preview-tab.is-active { border-color: var(--ai-purple); background: var(--ai-soft); color: var(--ai-purple); }
+.radai-preview-tab > button:first-child { display: flex; min-width: 0; align-items: center; gap: 6px; padding: 5px 9px; font-size: 12.5px; font-weight: 600; }
+.radai-preview-tab > button:first-child span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radai-preview-tab-close { display: grid; place-items: center; width: 22px; height: 22px; margin-right: 3px; border-radius: 6px; color: var(--ai-muted); }
+.radai-preview-tab-close:hover { background: var(--ai-line); }
+.radai-preview-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--ai-line); font-size: 12.5px; }
+.radai-preview-subtitle { color: var(--ai-muted); }
+.radai-preview-checks { display: inline-flex; gap: 6px; }
+.radai-preview-checks > span { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.radai-preview-checks .is-ok { background: var(--rd-success-soft); color: var(--rd-success); }
+.radai-preview-checks .is-verify { background: var(--rd-warning-soft); color: var(--rd-warning); }
+.radai-preview-body { flex: 1; min-height: 0; overflow: auto; }
+.radai-preview-body.sop-content { padding: 0; }
+.radai-preview-body .sop-state { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+@media (max-width: 1050px) { .radai-preview, .radai-preview.is-expanded { position: absolute; z-index: 16; inset: 0 0 0 auto; width: min(100%, 720px); min-width: 0; box-shadow: -6px 0 24px var(--ai-shadow-panel); } }
