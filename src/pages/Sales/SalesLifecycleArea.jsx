@@ -1857,9 +1857,11 @@ export default function SalesLifecycleArea() {
   ).length;
 
   return (
-    <div className={area === "opportunities" ? "sales-opportunities-route" : area === "proposals" ? "sales-proposals-route" : area === "clients" ? "sales-clients-route" : area === "forecasts" ? "sales-forecasts-route" : area === "frameworks" ? "sales-frameworks-route" : "min-h-full bg-slate-100 p-4 text-slate-950 sm:p-5"}>
+    // Register routes fill the viewport. As a flex column, a warning banner takes its own height
+    // and the register (height 100%, min-height 0) shrinks to the rest, so its bottom stays visible.
+    <div className={area === "opportunities" ? "sales-opportunities-route flex flex-col" : area === "proposals" ? "sales-proposals-route flex flex-col" : area === "clients" ? "sales-clients-route flex flex-col" : area === "forecasts" ? "sales-forecasts-route flex flex-col" : area === "frameworks" ? "sales-frameworks-route flex flex-col" : "min-h-full bg-slate-100 p-4 text-slate-950 sm:p-5"}>
       {actionWarnings.length > 0 && (
-        <div role="status" className="m-4 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div role="status" className="m-4 flex-none rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {actionWarnings.map(warning => <p key={warning}>{warning}</p>)}
         </div>
       )}
