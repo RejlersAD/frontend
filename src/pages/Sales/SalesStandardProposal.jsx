@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import { toast } from "react-toastify";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -31,6 +32,8 @@ import {
 import "./SalesStandardProposal.css";
 
 const POLL_MS = 4000;
+// Mirrors the server limit on one saved document selection (save_source_selection).
+const MAX_SELECTED_SOURCES = 2000;
 
 const errorText = (error, fallback) => {
   const data = error?.response?.data;
@@ -38,6 +41,7 @@ const errorText = (error, fallback) => {
   return (
     first(data?.detail) ||
     first(data?.sources) ||
+    first(data?.source_keys) ||
     first(data?.analysis) ||
     first(data?.expected_version) ||
     first(data?.builder) ||
@@ -462,16 +466,44 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
   const selectionChanged =
     selected.length !== savedSelection.length ||
     selected.some((key) => !savedSelection.includes(key));
-  const saveSelection = () =>
-    run(
+  // The server accepts at most this many documents in one selection.
+  const selectionTooLarge = selected.length > MAX_SELECTED_SOURCES;
+  const selectionLimitText = `Select at most ${MAX_SELECTED_SOURCES} documents (${selected.length} selected). Clear folders that are not needed for the proposal.`;
+  // The status banner sits at the top of the panel, out of view beside the long document
+  // list, so the outcome is also toasted.
+  const saveSelection = async () => {
+    if (busy) return;
+    if (selectionTooLarge) {
+      toast.error(selectionLimitText);
+      return;
+    }
+    let failure = null;
+    await run(
       "selection",
       async () => {
-        await salesService.saveProposalSourceSelection(dealId, selected);
+        try {
+          await salesService.saveProposalSourceSelection(dealId, selected);
+        } catch (caught) {
+          failure = caught;
+          throw caught;
+        }
         setSavedSelection(selected);
         setCheck(null);
       },
       "Document selection saved.",
     );
+    if (failure)
+      toast.error(
+        errorText(failure, "The document selection could not be saved."),
+      );
+    else toast.success("Document selection saved.");
+  };
+  // Why the generate buttons are unavailable, shown beside them.
+  const generateBlocked = !savedSelection.length
+    ? "Select the tender documents and press Save selection first."
+    : selectionChanged
+      ? "The document selection has unsaved changes. Press Save selection to continue."
+      : "";
   const runCheck = () =>
     run("check", async () =>
       setCheck(await salesService.getStandardProposalPlan(quoteId)),
@@ -911,6 +943,11 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                           : "Selection saved"}
                     </button>
                   </div>
+                  {selectionTooLarge && (
+                    <p className="ssp-alert ssp-alert-error" role="alert">
+                      {selectionLimitText}
+                    </p>
+                  )}
                 </section>
                 <section className="ssp-card">
                   <h4>
@@ -1026,6 +1063,11 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   >
                     {busy === "generate-no-ai" ? "Starting…" : "Generate without AI"}
                   </button>
+                  {generateBlocked && !generating && (
+                    <p className="ssp-muted" role="note">
+                      {generateBlocked}
+                    </p>
+                  )}
                 </section>
               </div>
             </section>
