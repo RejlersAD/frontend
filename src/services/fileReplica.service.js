@@ -72,7 +72,9 @@ export const canManageReplica = user => {
 }
 
 // ---- RADAI-managed project files (S3 is the master; administrators have full control)
-export const managedOverview = () => unwrap(apiClient.get(`${ROOT}/managed/overview/`, requestOptions))
+// Project Files lists projects created in RADAI; includeHidden adds synced, placeholder and admin-hidden ones (with why).
+export const managedOverview = (includeHidden = false) => unwrap(apiClient.get(`${ROOT}/managed/overview/`, { ...requestOptions, params: includeHidden ? { include_hidden: '1' } : {} }))
+export const setProjectHidden = (projectId, hidden) => unwrap(apiClient.post(`${ROOT}/managed/projects/${projectId}/visibility/`, { hidden }, requestOptions))
 export const importStandardZip = file => { const body = new FormData(); body.append('file', file); return unwrap(apiClient.post(`${ROOT}/managed/standard/import/`, body, { ...requestOptions, timeout: 300000 })) }
 export const importBuiltInStandard = () => unwrap(apiClient.post(`${ROOT}/managed/standard/import/`, { source: 'default' }, { ...requestOptions, timeout: 300000 }))
 export const setupAllProjects = () => unwrap(apiClient.post(`${ROOT}/managed/setup-all/`, {}, requestOptions))

@@ -3,7 +3,7 @@ import PropTypes from 'prop-types'
 import { useSelector } from 'react-redux'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, FileText, Folder, FolderOpen, FolderPlus, History,
+  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, FileText, Folder, FolderOpen, FolderPlus, History,
   Loader2, MessageSquare, Pencil, RefreshCw, RotateCcw, Search, Settings2, Trash2, Upload, Users, X,
 } from 'lucide-react'
 import * as Files from '../../services/fileReplica.service'
@@ -458,15 +458,16 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
   const [busyProject, setBusyProject] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [showHidden, setShowHidden] = useState(false)
   const opened = useRef(false)
 
   const refresh = useCallback(async () => {
     setError('')
     try {
-      if (isAdmin) setOverview(await Files.managedOverview())
+      if (isAdmin) setOverview(await Files.managedOverview(showHidden))
       setScopes(await Files.listManagedScopes('projects'))
     } catch (err) { setError(Files.replicaError(err, 'Project files could not be loaded.')) } finally { setLoading(false) }
-  }, [isAdmin])
+  }, [isAdmin, showHidden])
   useEffect(() => { refresh() }, [refresh])
 
   const openScope = useCallback(async id => {
@@ -497,7 +498,9 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
   }
   const importZip = file => file && adminRun('zip', () => Files.importStandardZip(file),
     result => `Standard imported: ${result.folders} folders, ${result.files} files.`)
-  const pendingSetup = (overview?.projects || []).filter(row => row.setup_status !== 'completed').length
+  const pendingSetup = (overview?.projects || []).filter(row => !row.hidden && row.setup_status !== 'completed').length
+  const toggleHidden = row => adminRun(`hide-${row.project}`, () => Files.setProjectHidden(row.project, !row.hidden),
+    row.hidden ? `${row.code} is shown in Project Files again.` : `${row.code} is hidden from Project Files. Nothing was deleted.`)
 
   const setUp = async row => {
     setBusyProject(row.project); setError('')
@@ -536,13 +539,19 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
           <input ref={zipInput} type="file" accept=".zip" hidden onChange={event => { importZip(event.target.files?.[0]); event.target.value = '' }} />
         </div>}
         <div className="pf-filter"><Search size={15} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder="Search projects" aria-label="Search projects" /></div>
+        {isAdmin && overview && (overview.hidden_count > 0 || showHidden) && <label className="pf-check pf-muted pf-small" title="Projects synced from other systems (e.g. QHSE), automatic placeholders and projects an administrator hid">
+          <input type="checkbox" checked={showHidden} onChange={event => { setShowHidden(event.target.checked); setLoading(true) }} />
+          Show hidden ({overview.hidden_count})</label>}
         {loading ? <p className="pf-muted"><Loader2 size={15} className="pf-spin" /> Loading…</p> : !rows.length ? <p className="pf-muted">{isAdmin ? 'No projects match.' : 'No project folders are shared with you yet.'}</p> :
-          <ul>{rows.map(row => <li key={row.project || row.scope} className={selected && selected.id === row.scope ? 'pf-selected' : ''}>
+          <ul>{rows.map(row => <li key={row.project || row.scope} className={`${selected && selected.id === row.scope ? 'pf-selected' : ''}${row.hidden ? ' pf-hidden-project' : ''}`}>
             <button type="button" className="pf-project" disabled={!row.scope} onClick={() => openScope(row.scope)}>
               <span className="pf-code">{row.code}</span><span className="pf-pname">{row.name}</span>
             </button>
-            <div className="pf-project-meta"><SetupPill row={row} />
-              {isAdmin && row.setup_status !== 'completed' && <button type="button" className="pf-link" disabled={busyProject !== null} onClick={() => setUp(row)}>{busyProject === row.project ? 'Setting up…' : row.scope ? 'Complete setup' : 'Set up folders'}</button>}
+            <div className="pf-project-meta">{row.hidden ? <span className="pf-pill" title="Not listed for engineers">Hidden · {row.hidden_reason}</span> : <SetupPill row={row} />}
+              {isAdmin && <button type="button" className="pf-link" disabled={Boolean(adminBusy)} onClick={() => toggleHidden(row)}
+                title={row.hidden ? 'List this project in Project Files' : 'Hide this project from Project Files (nothing is deleted)'}>
+                {row.hidden ? <><Eye size={13} />Show</> : <><EyeOff size={13} />Hide</>}</button>}
+              {isAdmin && !row.hidden && row.setup_status !== 'completed' && <button type="button" className="pf-link" disabled={busyProject !== null} onClick={() => setUp(row)}>{busyProject === row.project ? 'Setting up…' : row.scope ? 'Complete setup' : 'Set up folders'}</button>}
             </div>
             {row.setup_status === 'failed' && row.setup_detail?.error && <p className="pf-error pf-small">{row.setup_detail.error}</p>}
           </li>)}</ul>}

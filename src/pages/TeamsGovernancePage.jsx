@@ -63,14 +63,12 @@ const RANK = { individual: 0, team: 1, enterprise: 2 };
 const EDITION_LABEL = { individual: "Individual", team: "Team", enterprise: "Enterprise" };
 const FLAG_ON = import.meta.env.VITE_ENABLE_ENTERPRISE_TEAMS !== "false";
 
-const card = "rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900";
-const input =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-sky-600 focus:outline-none focus:ring-1 focus:ring-sky-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100";
-const btn =
-  "inline-flex items-center gap-1.5 rounded-lg bg-[#0b2e59] px-3 py-2 text-sm font-medium text-white hover:bg-[#123d73] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-sky-600 dark:hover:bg-sky-500";
-const btnGhost =
-  "inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800";
-const label = "mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400";
+// Same theme as the rest of RADAI Intelligence: design tokens and the shared rd-btn / rd-input controls.
+const card = "rounded-xl border border-[var(--rd-border-soft)] bg-[var(--rd-surface)] p-5 shadow-sm";
+const input = "rd-input w-full";
+const btn = "rd-btn rd-btn-primary";
+const btnGhost = "rd-btn";
+const label = "mb-1 block text-xs font-medium uppercase tracking-wide text-[var(--rd-text-muted)]";
 
 const fmt = value => (value ? new Date(value).toLocaleString() : "—");
 // yyyy-mm-dd in the browser's time zone, for <input type="date"> (the API stores local midnight).
@@ -91,14 +89,49 @@ function Notice({ tone = "info", children }) {
   return <div className={`rounded-lg border px-4 py-3 text-sm ${tones[tone]}`} role={tone === "error" ? "alert" : "status"}>{children}</div>;
 }
 
-function UpgradeHint({ needed }) {
+function UpgradeHint({ needed, edition }) {
+  // The organization bought this edition but it has run out: say so, and how to renew, instead of "upgrade".
+  const expired = edition && RANK[edition.edition] >= RANK[needed] && RANK[edition.effective_edition] < RANK[needed];
   return (
     <Notice>
       <span className="inline-flex items-start gap-2 sm:items-center">
         <Lock className="mt-0.5 h-4 w-4 shrink-0 sm:mt-0" />
-        <span>This needs the <strong>{EDITION_LABEL[needed]}</strong> edition. Ask your platform administrator to upgrade your organization.</span>
+        {expired
+          ? <span>Your <strong>{EDITION_LABEL[edition.edition]}</strong> edition expired{edition.valid_until ? ` on ${dateOnly(edition.valid_until)}` : ""}, so this is paused. Nothing has been deleted. A platform administrator can renew it in <strong>Organization &amp; security</strong> (valid until).</span>
+          : <span>This needs the <strong>{EDITION_LABEL[needed]}</strong> edition. Ask your platform administrator to upgrade your organization.</span>}
       </span>
     </Notice>
+  );
+}
+UpgradeHint.propTypes = { needed: PropTypes.string.isRequired, edition: PropTypes.object };
+
+// ------------------------------------------------------------------ in-app confirmation (instead of window.confirm)
+let openConfirm = null;
+const askConfirm = (message, action = "Confirm") => new Promise(resolve => {
+  if (openConfirm) openConfirm({ message, action, resolve });
+  else resolve(false);
+});
+function ConfirmHost() {
+  const [request, setRequest] = useState(null);
+  useEffect(() => { openConfirm = setRequest; return () => { openConfirm = null; }; }, []);
+  useEffect(() => {
+    if (!request) return undefined;
+    const onKey = event => { if (event.key === "Escape") { request.resolve(false); setRequest(null); } };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [request]);
+  if (!request) return null;
+  const answer = value => { request.resolve(value); setRequest(null); };
+  return (
+    <div className="fixed inset-0 z-[100] grid place-items-center bg-black/40 p-4" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) answer(false); }}>
+      <div role="alertdialog" aria-modal="true" aria-label="Please confirm" className={`${card} w-full max-w-md`}>
+        <p className="text-sm">{request.message}</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <button type="button" className={btnGhost} onClick={() => answer(false)}>Cancel</button>
+          <button type="button" className="rd-btn bg-[var(--rd-danger)] text-white" autoFocus onClick={() => answer(true)}>{request.action}</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -110,6 +143,15 @@ const ROLE_HELP = [
   ["reviewer", "Reads and comments. Always read-only in shared AI projects."],
   ["guest", "External client or contractor. Read-only, and access ends on a set date."],
 ];
+// How a team role becomes access elsewhere in RADAI Intelligence (mirrors the server rules).
+const ROLE_EFFECT = {
+  admin: "AI project: the role it was shared with (Editor or Viewer)",
+  lead: "AI project: the role it was shared with (Editor or Viewer)",
+  engineer: "AI project: the role it was shared with (Editor or Viewer)",
+  reviewer: "AI project: always Viewer",
+  guest: "AI project: always Viewer, until the end date",
+};
+const FILES_NOTE = "Project Files (the S3 project folder) do not follow team roles: they follow the linked RADAI project's members and the folder access an administrator grants (Viewer, Contributor or Editor).";
 const DAY_MS = 86400000;
 const memberStatus = m => {
   if (m.is_expired) return "expired";
@@ -121,7 +163,7 @@ const employeeName = e => `${e.first_name || ""} ${e.last_name || ""}`.trim() ||
 const looksLikeEmail = v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
 
 const BADGE_TONES = {
-  slate: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+  slate: "bg-[var(--rd-surface-subtle)] text-[var(--rd-text)]",
   sky: "bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-200",
   amber: "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-200",
   red: "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200",
@@ -134,9 +176,9 @@ Badge.propTypes = { tone: PropTypes.string, children: PropTypes.node };
 
 function Stat({ icon: Icon, value, label: text, tone = "slate" }) {
   return (
-    <div className="rounded-lg border border-slate-200 px-3 py-2.5 dark:border-slate-700">
-      <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400"><Icon className="h-3.5 w-3.5" />{text}</div>
-      <div className={`mt-1 text-xl font-semibold ${tone === "amber" && value ? "text-amber-600 dark:text-amber-300" : "text-slate-900 dark:text-slate-50"}`}>{value}</div>
+    <div className="rounded-lg border border-[var(--rd-border-soft)] px-3 py-2.5">
+      <div className="flex items-center gap-2 text-xs text-[var(--rd-text-muted)]"><Icon className="h-3.5 w-3.5" />{text}</div>
+      <div className={`mt-1 text-xl font-semibold ${tone === "amber" && value ? "text-amber-600 dark:text-amber-300" : "text-[var(--rd-text)]"}`}>{value}</div>
     </div>
   );
 }
@@ -285,17 +327,17 @@ function TeamsTab({ ctx, reload, setFlash }) {
       <aside className="space-y-4">
         <div className={card}>
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">Teams</h3>
-            <span className="text-xs text-slate-500">{ctx.teams.length}</span>
+            <h3 className="text-sm font-semibold text-[var(--rd-text)]">Teams</h3>
+            <span className="text-xs text-[var(--rd-text-muted)]">{ctx.teams.length}</span>
           </div>
           {ctx.teams.length > 0 && (
             <div className="relative mb-3">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rd-text-muted)]" />
               <input className={`${input} pl-9`} placeholder="Search teams" value={query} onChange={e => setQuery(e.target.value)} aria-label="Search teams" />
             </div>
           )}
-          {ctx.teams.length === 0 && <p className="text-sm text-slate-500">No teams yet. Create one to share AI projects with a group.</p>}
-          {ctx.teams.length > 0 && visibleTeams.length === 0 && <p className="text-sm text-slate-500">No teams match &quot;{query}&quot;.</p>}
+          {ctx.teams.length === 0 && <p className="text-sm text-[var(--rd-text-muted)]">No teams yet. Create one to share AI projects with a group.</p>}
+          {ctx.teams.length > 0 && visibleTeams.length === 0 && <p className="text-sm text-[var(--rd-text-muted)]">No teams match &quot;{query}&quot;.</p>}
           <ul className="space-y-1">
             {visibleTeams.map(t => (
               <li key={t.id}>
@@ -303,29 +345,29 @@ function TeamsTab({ ctx, reload, setFlash }) {
                   type="button"
                   onClick={() => setSelectedId(t.id)}
                   aria-current={selectedId === t.id ? "true" : undefined}
-                  className={`w-full rounded-lg px-3 py-2 text-left ${selectedId === t.id ? "bg-sky-50 dark:bg-slate-800" : "hover:bg-slate-50 dark:hover:bg-slate-800/60"}`}
+                  className={`w-full rounded-lg px-3 py-2 text-left ${selectedId === t.id ? "bg-sky-50" : "hover:bg-[var(--rd-surface-subtle)]"}`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`truncate text-sm ${selectedId === t.id ? "font-semibold text-[#0b2e59] dark:text-sky-200" : "font-medium text-slate-800 dark:text-slate-100"}`}>{t.name}</span>
+                    <span className={`truncate text-sm ${selectedId === t.id ? "font-semibold text-[#0b2e59] dark:text-sky-200" : "font-medium text-[var(--rd-text)]"}`}>{t.name}</span>
                     {t.my_role && <Badge tone={t.my_role === "admin" ? "violet" : "slate"}>{roleName(t.my_role).split(" (")[0]}</Badge>}
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-500">{t.member_count} {t.member_count === 1 ? "member" : "members"} · {t.project_count ?? 0} {t.project_count === 1 ? "project" : "projects"}</div>
+                  <div className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{t.member_count} {t.member_count === 1 ? "member" : "members"} · {t.project_count ?? 0} {t.project_count === 1 ? "project" : "projects"}</div>
                 </button>
               </li>
             ))}
           </ul>
         </div>
         {RANK[ctx.edition.effective_edition] < RANK.team ? (
-          <UpgradeHint needed="team" />
+          <UpgradeHint needed="team" edition={ctx.edition} />
         ) : canCreate ? (
           <form onSubmit={onCreate} className={`${card} space-y-3`}>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">New team</h3>
+            <h3 className="text-sm font-semibold text-[var(--rd-text)]">New team</h3>
             <input className={input} placeholder="Process – Unit 100" value={newTeam.name} maxLength={120}
               onChange={e => setNewTeam({ ...newTeam, name: e.target.value })} required aria-label="Team name" />
             <textarea className={input} rows={2} placeholder="Purpose (optional)" value={newTeam.description} maxLength={2000}
               onChange={e => setNewTeam({ ...newTeam, description: e.target.value })} aria-label="Team description" />
             <button className={btn} disabled={busy || !newTeam.name.trim()}><Plus className="h-4 w-4" />Create team</button>
-            <p className="text-xs text-slate-500">You become the team admin and can add people straight away.</p>
+            <p className="text-xs text-[var(--rd-text-muted)]">You become the team admin and can add people straight away.</p>
           </form>
         ) : null}
       </aside>
@@ -334,25 +376,25 @@ function TeamsTab({ ctx, reload, setFlash }) {
         {!team ? (
           ctx.teams.length ? (
             <div className={`${card} grid min-h-[320px] place-items-center text-center`}>
-              <div><Users className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" /><p className="mt-3 text-sm text-slate-500">Select a team on the left to see its people and shared AI projects.</p></div>
+              <div><Users className="mx-auto h-10 w-10 text-[var(--rd-text-faint)]" /><p className="mt-3 text-sm text-[var(--rd-text-muted)]">Select a team on the left to see its people and shared AI projects.</p></div>
             </div>
           ) : (
             <div className={`${card} overflow-hidden !p-0`}>
               <div className="bg-gradient-to-br from-indigo-50 via-white to-sky-50 px-6 py-8 sm:px-10 sm:py-10 dark:from-indigo-950/60 dark:via-slate-900 dark:to-sky-950/40">
                 <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-800 text-white shadow-lg shadow-indigo-500/25"><Users className="h-6 w-6" /></span>
-                <h2 className="mt-4 text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-50">Bring your team into RADAI Intelligence</h2>
-                <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300">Teams let a group work from the same AI projects: shared knowledge, instructions and sources, with access that follows team membership automatically.</p>
+                <h2 className="mt-4 text-2xl font-semibold tracking-tight text-[var(--rd-text)]">Bring your team into RADAI Intelligence</h2>
+                <p className="mt-2 max-w-2xl text-sm text-[var(--rd-text-muted)]">Teams let a group work from the same AI projects: shared knowledge, instructions and sources, with access that follows team membership automatically.</p>
               </div>
-              <ol className="grid gap-px bg-slate-200 sm:grid-cols-3 dark:bg-slate-800">
+              <ol className="grid gap-px bg-[var(--rd-border)] sm:grid-cols-3">
                 {[
                   [Plus, "Create a team", canCreate ? "Name it after a discipline, unit or project. You become its admin." : "An organization admin creates teams."],
                   [UserPlus, "Add people", "Search colleagues by name or employee ID and give each one a role."],
                   [FolderOpen, "Share AI projects", "Share a RADAI Intelligence project once; every member gets access."],
                 ].map(([Icon, title, text], i) => (
-                  <li key={title} className="bg-white p-6 dark:bg-slate-900">
+                  <li key={title} className="bg-[var(--rd-surface)] p-6">
                     <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-300"><span className="grid h-6 w-6 place-items-center rounded-full bg-indigo-50 dark:bg-indigo-950">{i + 1}</span>Step {i + 1}</div>
-                    <div className="mt-3 flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100"><Icon className="h-4 w-4 text-slate-500" />{title}</div>
-                    <p className="mt-1 text-sm text-slate-500">{text}</p>
+                    <div className="mt-3 flex items-center gap-2 font-medium text-[var(--rd-text)]"><Icon className="h-4 w-4 text-[var(--rd-text-muted)]" />{title}</div>
+                    <p className="mt-1 text-sm text-[var(--rd-text-muted)]">{text}</p>
                   </li>
                 ))}
               </ol>
@@ -375,9 +417,9 @@ function TeamsTab({ ctx, reload, setFlash }) {
               ) : (
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-50">{team.name}</h2>
-                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{team.description || <span className="text-slate-400">No purpose added yet.</span>}</p>
-                    <p className="mt-2 text-xs text-slate-500">Your role: {team.my_role ? roleName(team.my_role) : "organization oversight"}</p>
+                    <h2 className="text-lg font-semibold text-[var(--rd-text)]">{team.name}</h2>
+                    <p className="mt-1 text-sm text-[var(--rd-text-muted)]">{team.description || <span className="text-[var(--rd-text-muted)]">No purpose added yet.</span>}</p>
+                    <p className="mt-2 text-xs text-[var(--rd-text-muted)]">Your role: {team.my_role ? roleName(team.my_role) : "organization oversight"}</p>
                   </div>
                   {team.can_manage && (
                     <div className="flex gap-2">
@@ -386,7 +428,7 @@ function TeamsTab({ ctx, reload, setFlash }) {
                       </button>
                       <button type="button" className={btnGhost} disabled={busy}
                         onClick={async () => {
-                          if (!window.confirm(`Archive "${team.name}"? Members lose the AI project access this team gave them.`)) return;
+                          if (!(await askConfirm(`Archive "${team.name}"? Members lose the AI project access this team gave them.`, "Archive team"))) return;
                           if (await run(() => archiveTeam(team.id), "Team archived.") !== undefined) {
                             setSelectedId(null);
                             reload();
@@ -408,29 +450,31 @@ function TeamsTab({ ctx, reload, setFlash }) {
 
             <div className={card}>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><Users className="h-4 w-4" />Members</h3>
-                <details className="text-xs text-slate-600 dark:text-slate-300">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--rd-text)]"><Users className="h-4 w-4" />Members</h3>
+                <details className="text-xs text-[var(--rd-text-muted)]">
                   <summary className="cursor-pointer select-none text-sky-700 dark:text-sky-300">What can each role do?</summary>
-                  <dl className="mt-2 max-w-md space-y-1.5 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-                    {ROLE_HELP.map(([code, help]) => <div key={code}><dt className="font-medium text-slate-800 dark:text-slate-100">{roleName(code)}</dt><dd>{help}</dd></div>)}
+                  <dl className="mt-2 max-w-md space-y-1.5 rounded-lg border border-[var(--rd-border-soft)] p-3">
+                    {ROLE_HELP.map(([code, help]) => <div key={code}><dt className="font-medium text-[var(--rd-text)]">{roleName(code)}</dt><dd>{help}</dd>
+                      {ROLE_EFFECT[code] && <dd className="text-[var(--rd-text-faint)]">{ROLE_EFFECT[code]}</dd>}</div>)}
+                    <p className="border-t border-[var(--rd-border-soft)] pt-2">{FILES_NOTE}</p>
                   </dl>
                 </details>
               </div>
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <ul className="divide-y divide-[var(--rd-border-soft)]">
                 {team.members.map(m => {
                   const status = memberStatus(m);
                   return (
                     <li key={m.user.id} className={`flex flex-wrap items-center gap-3 py-3 ${m.is_expired ? "opacity-60" : ""}`}>
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200" aria-hidden="true">{initials(m.user.name, m.user.email)}</span>
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--rd-surface-subtle)] text-xs font-semibold text-[var(--rd-text)]" aria-hidden="true">{initials(m.user.name, m.user.email)}</span>
                       <div className="min-w-[220px] flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">{m.user.name || m.user.email}</span>
+                          <span className="truncate text-sm font-medium text-[var(--rd-text)]">{m.user.name || m.user.email}</span>
                           {m.user.id === ctx.me && <Badge tone="sky">You</Badge>}
                           {m.role === "guest" && <Badge tone="violet">Guest</Badge>}
                           {status === "expiring" && <Badge tone="amber"><Clock className="h-3 w-3" />Ends soon</Badge>}
                           {status === "expired" && <Badge tone="red">Expired</Badge>}
                         </div>
-                        <div className="truncate text-xs text-slate-500">{m.user.email}</div>
+                        <div className="truncate text-xs text-[var(--rd-text-muted)]">{m.user.email}</div>
                       </div>
                       <div className="ml-12 flex flex-wrap items-center gap-2 sm:ml-0">
                         {team.can_manage ? (
@@ -440,7 +484,7 @@ function TeamsTab({ ctx, reload, setFlash }) {
                             }}>
                             {teamRoles.filter(([code]) => code !== "guest" || m.role === "guest").map(([code, name]) => <option key={code} value={code}>{name}</option>)}
                           </select>
-                        ) : <span className="text-sm text-slate-600 dark:text-slate-300">{roleName(m.role)}</span>}
+                        ) : <span className="text-sm text-[var(--rd-text-muted)]">{roleName(m.role)}</span>}
                         {team.can_manage ? (
                           <input type="date" className={`${input} !w-auto`} value={m.expires_at ? m.expires_at.slice(0, 10) : ""} disabled={busy}
                             aria-label={`Access until for ${m.user.email}`} title="Access until (empty = no end date)"
@@ -448,11 +492,11 @@ function TeamsTab({ ctx, reload, setFlash }) {
                               const value = e.target.value || null;
                               if (await run(() => updateTeamMember(team.id, m.user.id, { expires_at: value }), value ? "End date updated." : "End date removed.")) loadTeam(team.id);
                             }} />
-                        ) : <span className="text-xs text-slate-500">{m.expires_at ? `Until ${dateOnly(m.expires_at)}` : "No end date"}</span>}
+                        ) : <span className="text-xs text-[var(--rd-text-muted)]">{m.expires_at ? `Until ${dateOnly(m.expires_at)}` : "No end date"}</span>}
                         {team.can_manage && (
-                          <button type="button" className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" disabled={busy} aria-label={`Remove ${m.user.email}`}
+                          <button type="button" className="rounded-md p-1.5 text-[var(--rd-text-muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" disabled={busy} aria-label={`Remove ${m.user.email}`}
                             onClick={async () => {
-                              if (!window.confirm(`Remove ${m.user.email} from ${team.name}?`)) return;
+                              if (!(await askConfirm(`Remove ${m.user.email} from ${team.name}?`, "Remove member"))) return;
                               if (await run(() => removeTeamMember(team.id, m.user.id), "Member removed.") !== undefined) { loadTeam(team.id); reload(); }
                             }}>
                             <Trash2 className="h-4 w-4" />
@@ -465,41 +509,41 @@ function TeamsTab({ ctx, reload, setFlash }) {
               </ul>
 
               {team.can_manage && (
-                <form onSubmit={onAddMembers} className="mt-4 space-y-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                <form onSubmit={onAddMembers} className="mt-4 space-y-3 border-t border-[var(--rd-border-soft)] pt-4">
                   <div className="relative">
                     <label className={label} htmlFor="member-search">Add people</label>
-                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2 py-1.5 focus-within:border-sky-600 focus-within:ring-1 focus-within:ring-sky-600 dark:border-slate-600 dark:bg-slate-800">
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[var(--rd-border)] bg-[var(--rd-surface)] px-2 py-1.5 focus-within:border-sky-600 focus-within:ring-1 focus-within:ring-sky-600">
                       {picked.map(p => (
                         <span key={p.email} className="inline-flex items-center gap-1 rounded-full bg-sky-50 py-0.5 pl-2.5 pr-1 text-xs text-sky-900 dark:bg-sky-950 dark:text-sky-100">
                           {p.name}
                           <button type="button" aria-label={`Remove ${p.name}`} className="rounded-full p-0.5 hover:bg-sky-100 dark:hover:bg-sky-900" onClick={() => setPicked(prev => prev.filter(x => x.email !== p.email))}><X className="h-3 w-3" /></button>
                         </span>
                       ))}
-                      <input id="member-search" className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm text-slate-900 outline-none dark:text-slate-100" autoComplete="off"
+                      <input id="member-search" className="min-w-[180px] flex-1 bg-transparent px-1 py-1 text-sm text-[var(--rd-text)] outline-none" autoComplete="off"
                         placeholder={picked.length ? "Add another…" : "Search by name, employee ID or email"} value={empQuery}
                         onChange={e => setEmpQuery(e.target.value)}
                         onKeyDown={e => { if (e.key === "Enter" && looksLikeEmail(empQuery) && !empResults.length) { e.preventDefault(); pick({ email: empQuery, name: empQuery.trim() }); } }} />
                     </div>
                     {empQuery.trim().length >= 2 && (
-                      <div className="absolute left-0 right-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900">
-                        {empBusy && <p className="px-3 py-2 text-xs text-slate-500">Searching…</p>}
+                      <div className="absolute left-0 right-0 z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-[var(--rd-border-soft)] bg-[var(--rd-surface)] shadow-lg">
+                        {empBusy && <p className="px-3 py-2 text-xs text-[var(--rd-text-muted)]">Searching…</p>}
                         {!empBusy && empResults.map(emp => {
                           const already = memberEmails.has(emp.email.toLowerCase());
                           return (
                             <button key={emp.user_id || emp.email} type="button" disabled={already}
                               onClick={() => pick({ email: emp.email, name: employeeName(emp) })}
-                              className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-slate-50 disabled:cursor-default disabled:opacity-50 dark:hover:bg-slate-800">
-                              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-slate-100 text-[11px] font-semibold dark:bg-slate-800">{initials(employeeName(emp), emp.email)}</span>
+                              className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-[var(--rd-surface-subtle)] disabled:cursor-default disabled:opacity-50">
+                              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--rd-surface-subtle)] text-[11px] font-semibold">{initials(employeeName(emp), emp.email)}</span>
                               <span className="min-w-0"><span className="block truncate text-sm font-medium">{employeeName(emp)}</span>
-                                <span className="block truncate text-xs text-slate-500">{[emp.email, emp.employee_number, emp.department].filter(Boolean).join(" · ")}</span></span>
-                              {already && <span className="ml-auto text-xs text-slate-500">Already a member</span>}
+                                <span className="block truncate text-xs text-[var(--rd-text-muted)]">{[emp.email, emp.employee_number, emp.department].filter(Boolean).join(" · ")}</span></span>
+                              {already && <span className="ml-auto text-xs text-[var(--rd-text-muted)]">Already a member</span>}
                             </button>
                           );
                         })}
                         {!empBusy && !empResults.length && (
                           looksLikeEmail(empQuery)
-                            ? <button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800" onClick={() => pick({ email: empQuery, name: empQuery.trim() })}>Add <strong>{empQuery.trim()}</strong> by email</button>
-                            : <p className="px-3 py-2 text-xs text-slate-500">No matching employees. You can type an exact email instead.</p>
+                            ? <button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-[var(--rd-surface-subtle)]" onClick={() => pick({ email: empQuery, name: empQuery.trim() })}>Add <strong>{empQuery.trim()}</strong> by email</button>
+                            : <p className="px-3 py-2 text-xs text-[var(--rd-text-muted)]">No matching employees. You can type an exact email instead.</p>
                         )}
                       </div>
                     )}
@@ -513,21 +557,21 @@ function TeamsTab({ ctx, reload, setFlash }) {
                       <input id="member-expiry" type="date" className={input} value={addUntil} required={addRole === "guest"} onChange={e => setAddUntil(e.target.value)} /></div>
                     <div className="flex items-end"><button className={btn} disabled={busy || !pendingCount}><UserPlus className="h-4 w-4" />{pendingCount > 1 ? `Add ${pendingCount} people` : "Add"}</button></div>
                   </div>
-                  <p className="text-xs text-slate-500">{ROLE_HELP.find(([c]) => c === addRole)?.[1]}{addRole === "guest" ? ` Guests can be added for up to ${ctx.policy.guest_max_days} days.` : ""}</p>
+                  <p className="text-xs text-[var(--rd-text-muted)]">{ROLE_HELP.find(([c]) => c === addRole)?.[1]}{addRole === "guest" ? ` Guests can be added for up to ${ctx.policy.guest_max_days} days.` : ""}</p>
                 </form>
               )}
             </div>
 
             <div className={card}>
-              <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><FolderOpen className="h-4 w-4" />Shared AI projects</h3>
-              <p className="mb-3 text-xs text-slate-500">Members get access in RADAI Intelligence automatically. Reviewers and guests are always read-only.</p>
-              {team.workspaces.length === 0 && <p className="text-sm text-slate-500">No AI projects shared with this team yet.</p>}
-              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+              <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold text-[var(--rd-text)]"><FolderOpen className="h-4 w-4" />Shared AI projects</h3>
+              <p className="mb-3 text-xs text-[var(--rd-text-muted)]">Members get access in RADAI Intelligence automatically. Reviewers and guests are always read-only.</p>
+              {team.workspaces.length === 0 && <p className="text-sm text-[var(--rd-text-muted)]">No AI projects shared with this team yet.</p>}
+              <ul className="divide-y divide-[var(--rd-border-soft)]">
                 {team.workspaces.map(w => (
                   <li key={w.workspace_id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                     <div className="flex min-w-0 items-center gap-3">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-200"><FolderOpen className="h-4 w-4" /></span>
-                      <div className="min-w-0"><div className="truncate font-medium">{w.workspace_name}</div><div className="text-xs text-slate-500">Owner {w.owner?.name || w.owner?.email} · {w.synced_members} member(s) given access</div></div>
+                      <div className="min-w-0"><div className="truncate font-medium">{w.workspace_name}</div><div className="text-xs text-[var(--rd-text-muted)]">Owner {w.owner?.name || w.owner?.email} · {w.synced_members} member(s) given access</div></div>
                     </div>
                     <div className="flex items-center gap-2">
                       <Link to={`/radai-intelligence?project=${w.workspace_id}`} className={btnGhost}><ExternalLink className="h-4 w-4" />Open</Link>
@@ -540,9 +584,9 @@ function TeamsTab({ ctx, reload, setFlash }) {
                         </select>
                       ) : <Badge>{w.role === "editor" ? "Editor" : "Viewer"}</Badge>}
                       {team.can_link && (
-                        <button type="button" className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" disabled={busy} aria-label={`Stop sharing ${w.workspace_name}`}
+                        <button type="button" className="rounded-md p-1.5 text-[var(--rd-text-muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" disabled={busy} aria-label={`Stop sharing ${w.workspace_name}`}
                           onClick={async () => {
-                            if (!window.confirm(`Stop sharing "${w.workspace_name}" with ${team.name}?`)) return;
+                            if (!(await askConfirm(`Stop sharing "${w.workspace_name}" with ${team.name}?`, "Stop sharing"))) return;
                             if (await run(() => unshareWorkspace(team.id, w.workspace_id), "AI project unshared.") !== undefined) { loadTeam(team.id); reload(); }
                           }}>
                           <Trash2 className="h-4 w-4" />
@@ -554,7 +598,7 @@ function TeamsTab({ ctx, reload, setFlash }) {
               </ul>
               {team.can_link && (
                 shareable.length ? (
-                  <form onSubmit={onShare} className="mt-4 grid gap-3 border-t border-slate-100 pt-4 md:grid-cols-[1fr_160px_auto] dark:border-slate-800">
+                  <form onSubmit={onShare} className="mt-4 grid gap-3 border-t border-[var(--rd-border-soft)] pt-4 md:grid-cols-[1fr_160px_auto]">
                     <div><label className={label} htmlFor="share-ws">One of your AI projects</label>
                       <select id="share-ws" className={input} value={share.workspace_id} onChange={e => setShare({ ...share, workspace_id: e.target.value })} required>
                         <option value="">Choose…</option>
@@ -566,7 +610,7 @@ function TeamsTab({ ctx, reload, setFlash }) {
                       </select></div>
                     <div className="flex items-end"><button className={btn} disabled={busy || !share.workspace_id}><Plus className="h-4 w-4" />Share</button></div>
                   </form>
-                ) : <p className="mt-3 text-xs text-slate-500">Only the owner of an AI project can share it. Create one in RADAI Intelligence first.</p>
+                ) : <p className="mt-3 text-xs text-[var(--rd-text-muted)]">Only the owner of an AI project can share it. Create one in RADAI Intelligence first.</p>
               )}
             </div>
           </>
@@ -591,19 +635,19 @@ const AUDIT_TONES = { ...BADGE_TONES, emerald: "bg-emerald-50 text-emerald-800 d
 const isEmpty = v => v == null || (typeof v === "object" && !Object.keys(v).length) || v === "";
 
 function AuditDetail({ row }) {
-  const block = "max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-50 p-3 font-mono text-[11px] text-slate-700 dark:bg-slate-950 dark:text-slate-300";
+  const block = "max-h-60 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[var(--rd-surface-subtle)] p-3 font-mono text-[11px] text-[var(--rd-text)]";
   const { organization_id: _org, ...meta } = row.metadata || {};
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <div className="space-y-3 text-xs">
         <div><div className={label}>Event</div><div>{prettyAction(row.action)} · {row.resource_type || "—"}{row.resource_repr ? ` · ${row.resource_repr}` : ""}</div></div>
         <div><div className={label}>When</div><div>{fmt(row.timestamp)}</div></div>
-        <div><div className={label}>From</div><div>{row.ip_address || "Unknown address"}</div><div className="mt-0.5 text-slate-500">{row.user_agent || "No browser details recorded"}</div></div>
+        <div><div className={label}>From</div><div>{row.ip_address || "Unknown address"}</div><div className="mt-0.5 text-[var(--rd-text-muted)]">{row.user_agent || "No browser details recorded"}</div></div>
         {!row.success && <div><div className={label}>Error</div><div className="text-red-700 dark:text-red-300">{row.error_message || "Failed without an error message."}</div></div>}
       </div>
       <div className="space-y-3">
         {!isEmpty(row.changes) && <div><div className={label}>Changes</div><pre className={block}>{JSON.stringify(row.changes, null, 2)}</pre></div>}
-        <div><div className={label}>Details</div>{isEmpty(meta) ? <p className="text-xs text-slate-500">No extra details recorded.</p> : <pre className={block}>{JSON.stringify(meta, null, 2)}</pre>}</div>
+        <div><div className={label}>Details</div>{isEmpty(meta) ? <p className="text-xs text-[var(--rd-text-muted)]">No extra details recorded.</p> : <pre className={block}>{JSON.stringify(meta, null, 2)}</pre>}</div>
       </div>
     </div>
   );
@@ -657,7 +701,7 @@ function AuditTab({ ctx, setFlash }) {
 
   useEffect(() => { if (allowed) load(1); }, [allowed, load]);
 
-  if (RANK[ctx.edition.effective_edition] < RANK.enterprise) return <UpgradeHint needed="enterprise" />;
+  if (RANK[ctx.edition.effective_edition] < RANK.enterprise) return <UpgradeHint needed="enterprise" edition={ctx.edition} />;
   if (!ctx.capabilities.view_audit) return <Notice>Audit access is limited to owners, admins, security officers and auditors.</Notice>;
   const pages = Math.max(1, Math.ceil(data.count / data.page_size));
   // One bar per calendar day in the period (days with no events show as empty), capped at 120 days.
@@ -675,7 +719,7 @@ function AuditTab({ ctx, setFlash }) {
   })();
   const maxDay = Math.max(1, ...days.map(d => d.count));
   const toggle = (key, text) => (
-    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-700">
+    <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--rd-border-soft)] px-3 py-2 text-sm">
       <input type="checkbox" className="h-4 w-4" checked={filters[key]} onChange={e => setFilters({ ...filters, [key]: e.target.checked })} />{text}
     </label>
   );
@@ -698,20 +742,20 @@ function AuditTab({ ctx, setFlash }) {
                   {days.map(d => (
                     <div key={d.date} className="group relative flex-1">
                       <div className="w-full rounded-t bg-sky-500/70 transition-colors group-hover:bg-sky-600 dark:bg-sky-400/60" style={{ height: `${d.count ? Math.max(4, (d.count / maxDay) * 96) : 2}px` }} />
-                      <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-slate-900 px-2 py-1 text-[11px] text-white group-hover:block">{dateOnly(d.date)}: {d.count.toLocaleString()}</span>
+                      <span className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[var(--rd-bg)] px-2 py-1 text-[11px] text-white group-hover:block">{dateOnly(d.date)}: {d.count.toLocaleString()}</span>
                     </div>
                   ))}
                 </div>
-              ) : <p className="text-sm text-slate-500">No activity in this period.</p>}
+              ) : <p className="text-sm text-[var(--rd-text-muted)]">No activity in this period.</p>}
             </div>
             <div className="grid grid-cols-2 gap-4 text-xs lg:grid-cols-1">
               <div><div className={label}>Top actions</div>
                 <ul className="space-y-1">{summary.top_actions.map(a => (
-                  <li key={a.value}><button type="button" className="flex w-full justify-between gap-2 hover:text-sky-700 dark:hover:text-sky-300" onClick={() => setFilters({ ...filters, action: a.value })}><span className="truncate">{prettyAction(a.value)}</span><span className="text-slate-500">{a.count.toLocaleString()}</span></button></li>
+                  <li key={a.value}><button type="button" className="flex w-full justify-between gap-2 hover:text-sky-700 dark:hover:text-sky-300" onClick={() => setFilters({ ...filters, action: a.value })}><span className="truncate">{prettyAction(a.value)}</span><span className="text-[var(--rd-text-muted)]">{a.count.toLocaleString()}</span></button></li>
                 ))}</ul></div>
               <div><div className={label}>Most active</div>
                 <ul className="space-y-1">{summary.top_users.map(u => (
-                  <li key={u.value}><button type="button" className="flex w-full justify-between gap-2 hover:text-sky-700 dark:hover:text-sky-300" onClick={() => setSearch(u.value)}><span className="truncate">{u.value || "System"}</span><span className="text-slate-500">{u.count.toLocaleString()}</span></button></li>
+                  <li key={u.value}><button type="button" className="flex w-full justify-between gap-2 hover:text-sky-700 dark:hover:text-sky-300" onClick={() => setSearch(u.value)}><span className="truncate">{u.value || "System"}</span><span className="text-[var(--rd-text-muted)]">{u.count.toLocaleString()}</span></button></li>
                 ))}</ul></div>
             </div>
           </div>
@@ -722,7 +766,7 @@ function AuditTab({ ctx, setFlash }) {
         <div className="mb-4 space-y-3">
           <div className="grid gap-3 md:grid-cols-[1fr_170px_170px_170px]">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--rd-text-muted)]" />
               <input className={`${input} pl-9`} placeholder="Search people, actions or records" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search audit log" />
             </div>
             <select className={input} value={range} onChange={e => setRange(e.target.value)} aria-label="Period">
@@ -761,34 +805,34 @@ function AuditTab({ ctx, setFlash }) {
 
         <div className="overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="text-left text-xs uppercase text-slate-500">
+            <thead className="text-left text-xs uppercase text-[var(--rd-text-muted)]">
               <tr><th className="w-6" /><th className="py-2 pr-4">When</th><th className="py-2 pr-4">Who</th><th className="py-2 pr-4">Action</th><th className="py-2 pr-4">Record</th><th className="py-2 pr-4">IP</th><th className="py-2">Result</th></tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-[var(--rd-border-soft)]">
               {data.results.map(r => {
                 const open = expanded === r.id;
                 return (
                   <Fragment key={r.id}>
-                    <tr className={`cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/60 ${open ? "bg-slate-50 dark:bg-slate-800/60" : ""}`} onClick={() => setExpanded(open ? null : r.id)}
+                    <tr className={`cursor-pointer hover:bg-[var(--rd-surface-subtle)] ${open ? "bg-[var(--rd-surface-subtle)]" : ""}`} onClick={() => setExpanded(open ? null : r.id)}
                       aria-expanded={open} tabIndex={0} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded(open ? null : r.id); } }}>
-                      <td className="py-2 pl-1 text-slate-400">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
+                      <td className="py-2 pl-1 text-[var(--rd-text-muted)]">{open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}</td>
                       <td className="whitespace-nowrap py-2 pr-4">{fmt(r.timestamp)}</td>
                       <td className="max-w-[220px] truncate py-2 pr-4">{r.user_email || "System"}</td>
                       <td className="py-2 pr-4"><span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${AUDIT_TONES[actionTone(r)]}`}>{prettyAction(r.action)}</span></td>
-                      <td className="max-w-[280px] py-2 pr-4"><div className="truncate">{r.resource_repr || "—"}</div><div className="truncate text-xs text-slate-500">{r.resource_type}</div></td>
+                      <td className="max-w-[280px] py-2 pr-4"><div className="truncate">{r.resource_repr || "—"}</div><div className="truncate text-xs text-[var(--rd-text-muted)]">{r.resource_type}</div></td>
                       <td className="py-2 pr-4 text-xs">{r.ip_address || "—"}</td>
                       <td className="py-2">{r.success ? <span className="text-emerald-700 dark:text-emerald-300">OK</span> : <span className="inline-flex items-center gap-1 text-red-700 dark:text-red-300"><XCircle className="h-3.5 w-3.5" />Failed</span>}</td>
                     </tr>
-                    {open && <tr><td colSpan={7} className="bg-slate-50/60 px-4 py-4 dark:bg-slate-900/60"><AuditDetail row={r} /></td></tr>}
+                    {open && <tr><td colSpan={7} className="bg-[var(--rd-surface-subtle)] px-4 py-4"><AuditDetail row={r} /></td></tr>}
                   </Fragment>
                 );
               })}
-              {!loading && data.results.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-slate-500">No audit events match these filters.</td></tr>}
-              {loading && data.results.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-slate-500">Loading…</td></tr>}
+              {!loading && data.results.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-[var(--rd-text-muted)]">No audit events match these filters.</td></tr>}
+              {loading && data.results.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-[var(--rd-text-muted)]">Loading…</td></tr>}
             </tbody>
           </table>
         </div>
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600 dark:text-slate-300">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--rd-text-muted)]">
           <span>{data.count.toLocaleString()} events{filters.hide_routine ? " (routine reads hidden)" : ""}</span>
           <div className="flex gap-2">
             <button type="button" className={btnGhost} disabled={loading || page <= 1} onClick={() => load(page - 1)}>Previous</button>
@@ -819,16 +863,16 @@ function PostureRow({ icon: Icon, title, detail, on, note, disabled, onToggle })
   const [noteTone, noteText] = (on && note && POSTURE_NOTES[note]) || [];
   return (
     <li className="flex items-center gap-3 py-2.5">
-      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"}`}><Icon className="h-4 w-4" /></span>
+      <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-[var(--rd-surface-subtle)] text-[var(--rd-text-muted)]"}`}><Icon className="h-4 w-4" /></span>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-900 dark:text-slate-100">{title}
+        <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--rd-text)]">{title}
           {noteText && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${AUDIT_TONES[noteTone]}`}>{noteText}</span>}</div>
-        <div className="truncate text-xs text-slate-500" title={detail}>{detail}</div>
+        <div className="truncate text-xs text-[var(--rd-text-muted)]" title={detail}>{detail}</div>
       </div>
-      <span className={`w-7 shrink-0 text-right text-[11px] font-medium ${on ? "text-emerald-700 dark:text-emerald-300" : "text-slate-500"}`}>{on ? "On" : "Off"}</span>
+      <span className={`w-7 shrink-0 text-right text-[11px] font-medium ${on ? "text-emerald-700 dark:text-emerald-300" : "text-[var(--rd-text-muted)]"}`}>{on ? "On" : "Off"}</span>
       <button type="button" role="switch" aria-checked={on} aria-label={`${title}: ${on ? "on" : "off"}`} disabled={disabled} onClick={onToggle}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-600"}`}>
-        <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${on ? "translate-x-4" : "translate-x-0.5"}`} />
+        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50 ${on ? "bg-emerald-600" : "bg-[var(--rd-border)]"}`}>
+        <span className={`inline-block h-4 w-4 rounded-full bg-[var(--rd-surface)] shadow transition-transform ${on ? "translate-x-4" : "translate-x-0.5"}`} />
       </button>
     </li>
   );
@@ -843,8 +887,8 @@ function PolicyToggle({ checked, disabled, onChange, title, hint, recordedOnly }
     <label className="flex items-start gap-3 py-2">
       <input type="checkbox" className="mt-1 h-4 w-4" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
       <span>
-        <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-800 dark:text-slate-100">{title}{recordedOnly && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${AUDIT_TONES.amber}`}>Recorded only</span>}</span>
-        <span className="text-xs text-slate-500">{hint}</span>
+        <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-[var(--rd-text)]">{title}{recordedOnly && <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${AUDIT_TONES.amber}`}>Recorded only</span>}</span>
+        <span className="text-xs text-[var(--rd-text-muted)]">{hint}</span>
       </span>
     </label>
   );
@@ -938,19 +982,19 @@ function OrganizationTab({ ctx, reload, setFlash }) {
   };
   const savedRanges = saved.allowed_ip_ranges || [];
   const savedModels = saved.allowed_chat_models || [];
-  const section = "space-y-1 rounded-xl border border-slate-200 p-4 dark:border-slate-700";
-  const sectionTitle = "mb-2 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100";
+  const section = "space-y-1 rounded-xl border border-[var(--rd-border-soft)] p-4";
+  const sectionTitle = "mb-2 flex items-center gap-2 text-sm font-semibold text-[var(--rd-text)]";
 
   return (
     <div className="space-y-5">
       {isEnterprise && canSeePolicy && (
         <div className={card}>
           <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Security posture</h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--rd-text-muted)]">
             What your organization&apos;s saved policy does right now. Everything is off until switched on.
             {canEditPolicy && (dirty ? " Save or discard your policy changes below to use these switches." : " Switches save straight away.")}
           </p>
-          <ul className="mt-2 grid divide-y divide-slate-100 md:grid-cols-2 md:gap-x-8 md:divide-y-0 dark:divide-slate-800">
+          <ul className="mt-2 grid divide-y divide-[var(--rd-border-soft)] md:grid-cols-2 md:gap-x-8 md:divide-y-0">
             <PostureRow icon={Clock} title="Session timeout" on={!!saved.session_timeout_minutes} disabled={postureLocked}
               onToggle={() => (saved.session_timeout_minutes ? setPosture({ session_timeout_minutes: null }, "Session timeout turned off.") : goToField("sto", "Enter the session timeout in minutes, then save the policy."))}
               detail={saved.session_timeout_minutes ? `Signed out after ${saved.session_timeout_minutes} minutes of inactivity` : "Standard 24-hour sign-in"} />
@@ -978,6 +1022,14 @@ function OrganizationTab({ ctx, reload, setFlash }) {
             <PostureRow icon={MapPin} title="Data residency" on={!!saved.data_residency_region} note="recorded" disabled={postureLocked}
               onToggle={() => (saved.data_residency_region ? setPosture({ data_residency_region: "" }, "Data residency region cleared.") : goToField("drr", "Enter the data residency region (for example uae), then save the policy."))}
               detail={saved.data_residency_region ? `Region: ${saved.data_residency_region.toUpperCase()} (hosting decision)` : "No region set"} />
+            <li className="flex items-center gap-3 py-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-[var(--rd-surface-subtle)] text-[var(--rd-text-muted)]"><KeyRound className="h-4 w-4" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-[var(--rd-text)]">AI spend &amp; keys</div>
+                <div className="text-xs text-[var(--rd-text-muted)]">Project AI budgets (warnings, monthly and total caps), project-dedicated keys and live key status are governed in AI Keys &amp; Budgets.</div>
+              </div>
+              <Link to="/admin/ai-api-keys" className="rd-btn shrink-0 !py-1 text-xs"><ExternalLink className="h-3.5 w-3.5" />Open</Link>
+            </li>
           </ul>
         </div>
       )}
@@ -986,20 +1038,20 @@ function OrganizationTab({ ctx, reload, setFlash }) {
         <div className={card}>
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Building2 className="h-4 w-4" />Edition and seats</h3>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-2xl font-semibold text-slate-900 dark:text-slate-50">{EDITION_LABEL[ctx.edition.effective_edition]}</span>
-            <span className="text-sm text-slate-500">
+            <span className="text-2xl font-semibold text-[var(--rd-text)]">{EDITION_LABEL[ctx.edition.effective_edition]}</span>
+            <span className="text-sm text-[var(--rd-text-muted)]">
               {ctx.edition.valid_until ? (daysLeft > 0 ? `Valid until ${dateOnly(ctx.edition.valid_until)} · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left` : `Expired ${dateOnly(ctx.edition.valid_until)}`) : "No end date"}
             </span>
           </div>
           <div className="mt-4">
-            <div className="flex justify-between text-xs text-slate-500"><span>Team seats</span><span>{seatsUsed}{seatLimit ? ` of ${seatLimit}` : " (unlimited)"}</span></div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <div className="flex justify-between text-xs text-[var(--rd-text-muted)]"><span>Team seats</span><span>{seatsUsed}{seatLimit ? ` of ${seatLimit}` : " (unlimited)"}</span></div>
+            <div className="mt-1 h-2 overflow-hidden rounded-full bg-[var(--rd-surface-subtle)]">
               <div className={`h-full rounded-full ${seatLimit && seatsUsed / seatLimit >= 0.9 ? "bg-amber-500" : "bg-sky-600"}`} style={{ width: `${seatLimit ? Math.min(100, (seatsUsed / seatLimit) * 100) : seatsUsed ? 8 : 0}%` }} />
             </div>
-            <div className="mt-3 flex justify-between text-xs text-slate-500"><span>Teams</span><span>{ctx.edition.team_count}{ctx.edition.max_teams ? ` of ${ctx.edition.max_teams}` : " (unlimited)"}</span></div>
+            <div className="mt-3 flex justify-between text-xs text-[var(--rd-text-muted)]"><span>Teams</span><span>{ctx.edition.team_count}{ctx.edition.max_teams ? ` of ${ctx.edition.max_teams}` : " (unlimited)"}</span></div>
           </div>
           {caps.platform_admin && (
-            <form className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 dark:border-slate-800"
+            <form className="mt-4 grid gap-3 border-t border-[var(--rd-border-soft)] pt-4 sm:grid-cols-2"
               onSubmit={e => { e.preventDefault(); save(() => updateEdition({ ...edition, valid_until: edition.valid_until || null }), "Edition updated."); }}>
               <div><label className={label} htmlFor="ed">Edition</label>
                 <select id="ed" className={input} value={edition.edition} onChange={e => setEdition({ ...edition, edition: e.target.value })}>
@@ -1012,25 +1064,25 @@ function OrganizationTab({ ctx, reload, setFlash }) {
               <div><label className={label} htmlFor="mt">Max teams</label>
                 <input id="mt" type="number" min="1" className={input} placeholder="Unlimited" value={edition.max_teams} onChange={e => setEdition({ ...edition, max_teams: e.target.value })} /></div>
               <div className="sm:col-span-2"><button className={btn} disabled={busy}>Save edition</button>
-                <span className="ml-3 text-xs text-slate-500">Only platform administrators can change this.</span></div>
+                <span className="ml-3 text-xs text-[var(--rd-text-muted)]">Only platform administrators can change this.</span></div>
             </form>
           )}
         </div>
 
         <div className={card}>
           <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4" />Organization admins</h3>
-          {!(caps.manage_org || caps.view_audit) ? <p className="text-sm text-slate-500">Visible to organization admins only.</p> : (
+          {!(caps.manage_org || caps.view_audit) ? <p className="text-sm text-[var(--rd-text-muted)]">Visible to organization admins only.</p> : (
             <>
-              <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
-                {admins.length === 0 && <li className="py-2 text-slate-500">No named admins yet. RBAC super admins, admins and ICT admins act as organization admins.</li>}
+              <ul className="divide-y divide-[var(--rd-border-soft)] text-sm">
+                {admins.length === 0 && <li className="py-2 text-[var(--rd-text-muted)]">No named admins yet. RBAC super admins, admins and ICT admins act as organization admins.</li>}
                 {admins.map(a => (
                   <li key={a.id} className="flex items-center gap-3 py-2.5">
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-100 text-[11px] font-semibold dark:bg-slate-800" aria-hidden="true">{initials(a.user.name, a.user.email)}</span>
-                    <div className="min-w-0 flex-1"><div className="truncate font-medium">{a.user.name || a.user.email}</div><div className="truncate text-xs text-slate-500">{a.user.email}</div></div>
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--rd-surface-subtle)] text-[11px] font-semibold" aria-hidden="true">{initials(a.user.name, a.user.email)}</span>
+                    <div className="min-w-0 flex-1"><div className="truncate font-medium">{a.user.name || a.user.email}</div><div className="truncate text-xs text-[var(--rd-text-muted)]">{a.user.email}</div></div>
                     <Badge tone={a.role === "owner" ? "violet" : a.role === "auditor" ? "slate" : "sky"}>{ctx.choices.org_roles.find(([c]) => c === a.role)?.[1] || a.role}</Badge>
                     {caps.manage_org && (
-                      <button type="button" className="rounded-md p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" aria-label={`Remove ${a.user.email} as ${a.role}`} disabled={busy}
-                        onClick={() => window.confirm(`Remove ${a.user.email} as ${a.role}?`) && save(() => removeOrgAdmin(a.id), "Admin role removed.").then(loadAdmins)}>
+                      <button type="button" className="rounded-md p-1.5 text-[var(--rd-text-muted)] hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950" aria-label={`Remove ${a.user.email} as ${a.role}`} disabled={busy}
+                        onClick={async () => (await askConfirm(`Remove ${a.user.email} as ${a.role}?`, "Remove role")) && save(() => removeOrgAdmin(a.id), "Admin role removed.").then(loadAdmins)}>
                         <Trash2 className="h-4 w-4" />
                       </button>
                     )}
@@ -1038,7 +1090,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
                 ))}
               </ul>
               {caps.manage_org && (
-                <form className="mt-4 space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800"
+                <form className="mt-4 space-y-2 border-t border-[var(--rd-border-soft)] pt-4"
                   onSubmit={e => { e.preventDefault(); save(() => addOrgAdmin(newAdmin), "Admin role granted.").then(ok => { if (ok) { setNewAdmin({ email: "", role: "admin" }); loadAdmins(); } }); }}>
                   <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
                     <input type="email" className={`${input} sm:col-span-2`} placeholder="name@rejlers.ae" value={newAdmin.email} required aria-label="Admin email"
@@ -1048,7 +1100,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
                     </select>
                     <button className={btn} disabled={busy || !newAdmin.email.trim()}>Grant</button>
                   </div>
-                  <p className="text-xs text-slate-500">{ORG_ROLE_HELP[newAdmin.role]}</p>
+                  <p className="text-xs text-[var(--rd-text-muted)]">{ORG_ROLE_HELP[newAdmin.role]}</p>
                 </form>
               )}
             </>
@@ -1058,9 +1110,9 @@ function OrganizationTab({ ctx, reload, setFlash }) {
 
       <form className={card} onSubmit={e => { e.preventDefault(); savePolicy(); }}>
         <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold"><Lock className="h-4 w-4" />Security and governance policy</h3>
-        {!isEnterprise && <div className="my-3"><UpgradeHint needed="enterprise" /></div>}
-        {isEnterprise && !caps.manage_policy && <p className="mb-2 text-xs text-slate-500">Read-only: only owners, admins and security officers can change policy.</p>}
-        {isEnterprise && caps.manage_policy && <p className="mb-3 text-xs text-slate-500">Changes apply within a minute of saving. Every change is recorded in the audit log.</p>}
+        {!isEnterprise && <div className="my-3"><UpgradeHint needed="enterprise" edition={ctx.edition} /></div>}
+        {isEnterprise && !caps.manage_policy && <p className="mb-2 text-xs text-[var(--rd-text-muted)]">Read-only: only owners, admins and security officers can change policy.</p>}
+        {isEnterprise && caps.manage_policy && <p className="mb-3 text-xs text-[var(--rd-text-muted)]">Changes apply within a minute of saving. Every change is recorded in the audit log.</p>}
 
         {canSeePolicy ? (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -1070,24 +1122,24 @@ function OrganizationTab({ ctx, reload, setFlash }) {
                 title="Require multi-factor sign-in" hint="Recorded for now: RADAI's sign-in doesn't support MFA yet." />
               <div className="pt-1"><label className={label} htmlFor="sto">Session timeout (minutes)</label>
                 <input id="sto" type="number" min="5" max="1440" className={input} disabled={!canEditPolicy} placeholder="Off (24-hour sign-in)" value={policy.session_timeout_minutes} onChange={e => set({ session_timeout_minutes: e.target.value })} />
-                <p className="mt-1 text-xs text-slate-500">People are signed out after this long without activity. 5 to 1440.</p></div>
+                <p className="mt-1 text-xs text-[var(--rd-text-muted)]">People are signed out after this long without activity. 5 to 1440.</p></div>
               <div className="pt-3"><div className="flex items-end justify-between"><label className={label} htmlFor="ipr">Allowed IP ranges (CIDR, one per line)</label>
                 {canEditPolicy && ctx.your_ip && <button type="button" className="mb-1 text-xs text-sky-700 hover:underline dark:text-sky-300" onClick={addMyIp}>Add my address</button>}</div>
                 <textarea id="ipr" rows={3} className={`${input} font-mono`} disabled={!canEditPolicy} placeholder="Empty = any network" value={policy.allowed_ip_ranges} onChange={e => set({ allowed_ip_ranges: e.target.value })} />
-                {ctx.your_ip && <p className="mt-1 text-xs text-slate-500">Your current address is {ctx.your_ip}. The list must include it, or saving is refused so you can&apos;t lock yourself out. Platform administrators are always allowed in.</p>}</div>
+                {ctx.your_ip && <p className="mt-1 text-xs text-[var(--rd-text-muted)]">Your current address is {ctx.your_ip}. The list must include it, or saving is refused so you can&apos;t lock yourself out. Platform administrators are always allowed in.</p>}</div>
             </section>
 
             <section className={section}>
               <h4 className={sectionTitle}><Bot className="h-4 w-4" />AI governance</h4>
               <div className={label} id="policy-models" tabIndex={-1}>Approved AI models</div>
-              <p className="mb-2 text-xs text-slate-500">{policy.allowed_chat_models.length ? "Only the selected models can be used in RADAI Intelligence." : "None selected: every configured model is allowed."}</p>
+              <p className="mb-2 text-xs text-[var(--rd-text-muted)]">{policy.allowed_chat_models.length ? "Only the selected models can be used in RADAI Intelligence." : "None selected: every configured model is allowed."}</p>
               <div className="flex flex-wrap gap-2">
                 {models.map(m => {
                   const on = policy.allowed_chat_models.includes(m.model_id);
                   return (
                     <button key={`${m.provider}:${m.model_id}`} type="button" disabled={!canEditPolicy} onClick={() => toggleModel(m.model_id)} aria-pressed={on}
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${on ? "border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-400 dark:bg-sky-950 dark:text-sky-100" : "border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800"}`}>
-                      {on && <Check className="h-3 w-3" />}{m.label}<span className="text-slate-400">{m.provider}</span>
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${on ? "border-sky-600 bg-sky-50 text-sky-900 dark:border-sky-400 dark:bg-sky-950 dark:text-sky-100" : "border-[var(--rd-border)] text-[var(--rd-text)] hover:bg-[var(--rd-surface-subtle)]"}`}>
+                      {on && <Check className="h-3 w-3" />}{m.label}<span className="text-[var(--rd-text-muted)]">{m.provider}</span>
                     </button>
                   );
                 })}
@@ -1096,7 +1148,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
                     {id}{canEditPolicy && <button type="button" aria-label={`Remove ${id}`} className="rounded-full p-0.5 hover:bg-sky-100 dark:hover:bg-sky-900" onClick={() => toggleModel(id)}><X className="h-3 w-3" /></button>}
                   </span>
                 ))}
-                {isEnterprise && !models.length && !extraModels.length && <p className="text-xs text-slate-500">No chat models are configured on this server yet.</p>}
+                {isEnterprise && !models.length && !extraModels.length && <p className="text-xs text-[var(--rd-text-muted)]">No chat models are configured on this server yet.</p>}
               </div>
               {canEditPolicy && (
                 <div className="flex gap-2 pt-2">
@@ -1117,11 +1169,11 @@ function OrganizationTab({ ctx, reload, setFlash }) {
               <div><label className={label} htmlFor="ret">Retention for RADAI Intelligence chats (days)</label>
                 <input id="ret" type="number" min="30" className={input} disabled={!canEditPolicy} placeholder="Keep chats" value={policy.data_retention_days} onChange={e => set({ data_retention_days: e.target.value })} />
                 {retention?.enabled
-                  ? <p className="mt-1 text-xs text-slate-500">Preview: {retention.conversations} chats ({retention.messages} messages, {retention.files} files) have had no activity for {retention.retention_days}+ days. Nothing is deleted until an administrator runs the clean-up.</p>
-                  : <p className="mt-1 text-xs text-slate-500">At least 30 days. Old chats are only deleted when an administrator runs the clean-up.</p>}</div>
+                  ? <p className="mt-1 text-xs text-[var(--rd-text-muted)]">Preview: {retention.conversations} chats ({retention.messages} messages, {retention.files} files) have had no activity for {retention.retention_days}+ days. Nothing is deleted until an administrator runs the clean-up.</p>
+                  : <p className="mt-1 text-xs text-[var(--rd-text-muted)]">At least 30 days. Old chats are only deleted when an administrator runs the clean-up.</p>}</div>
               <div className="pt-3"><label className={label} htmlFor="drr">Data residency region</label>
                 <input id="drr" className={input} disabled={!canEditPolicy} placeholder="uae" value={policy.data_residency_region} onChange={e => set({ data_residency_region: e.target.value })} />
-                <p className="mt-1 text-xs text-slate-500">For your records: where the data must be hosted is a hosting decision.</p></div>
+                <p className="mt-1 text-xs text-[var(--rd-text-muted)]">For your records: where the data must be hosted is a hosting decision.</p></div>
             </section>
 
             <section className={section}>
@@ -1132,11 +1184,11 @@ function OrganizationTab({ ctx, reload, setFlash }) {
                 <input id="gmd" type="number" min="1" max="365" className={input} disabled={!canEditPolicy || !policy.allow_external_guests} value={policy.guest_max_days} onChange={e => set({ guest_max_days: e.target.value })} /></div>
             </section>
           </div>
-        ) : <p className="text-sm text-slate-500">Policy details are visible to owners, admins, security officers and auditors.</p>}
+        ) : <p className="text-sm text-[var(--rd-text-muted)]">Policy details are visible to owners, admins, security officers and auditors.</p>}
 
-        {p.updated_at && <p className="mt-3 text-xs text-slate-500">Last changed {fmt(p.updated_at)}{p.updated_by ? ` by ${p.updated_by.email}` : ""}</p>}
+        {p.updated_at && <p className="mt-3 text-xs text-[var(--rd-text-muted)]">Last changed {fmt(p.updated_at)}{p.updated_by ? ` by ${p.updated_by.email}` : ""}</p>}
         {canEditPolicy && (
-          <div className={`sticky bottom-0 -mx-5 -mb-5 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-b-xl border-t px-5 py-3 ${dirty ? "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950" : "border-slate-100 bg-white dark:border-slate-800 dark:bg-slate-900"}`}>
+          <div className={`sticky bottom-0 -mx-5 -mb-5 mt-4 flex flex-wrap items-center justify-end gap-3 rounded-b-xl border-t px-5 py-3 ${dirty ? "border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-950" : "border-[var(--rd-border-soft)] bg-[var(--rd-surface)]"}`}>
             {dirty && <span className="mr-auto text-sm text-amber-900 dark:text-amber-100">You have unsaved changes.</span>}
             {dirty && <button type="button" className={btnGhost} disabled={busy} onClick={() => setPolicy(initial)}>Discard</button>}
             <button className={btn} disabled={busy || !dirty}>Save policy</button>
@@ -1192,13 +1244,14 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
   const status = !FLAG_ON || ctx?.enabled === false
     ? <Notice>Team & Enterprise features are not enabled on this environment.</Notice>
     : error ? <Notice tone="error">{error}</Notice>
-      : !ctx ? <div className="text-sm text-slate-500">Loading…</div> : null;
+      : !ctx ? <div className="text-sm text-[var(--rd-text-muted)]">Loading…</div> : null;
 
   const content = ctx && !status && (
     <>
       {tab === "teams" && <TeamsTab ctx={ctx} reload={reload} setFlash={setFlash} />}
       {tab === "org" && <OrganizationTab key={`${ctx.policy.updated_at || "p"}|${ctx.edition.edition}|${ctx.edition.effective_edition}|${ctx.edition.valid_until || ""}|${ctx.edition.seat_limit ?? ""}|${ctx.edition.max_teams ?? ""}`} ctx={ctx} reload={reload} setFlash={setFlash} />}
       {tab === "audit" && <AuditTab ctx={ctx} setFlash={setFlash} />}
+      <ConfirmHost />
     </>
   );
 
@@ -1206,25 +1259,25 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
     const current = SECTIONS.find(s => s.id === tab);
     const counts = ctx && !status ? { teams: ctx.teams.length } : {};
     return (
-      <div className="fixed inset-0 z-[90] flex flex-col bg-slate-50 text-slate-900 lg:flex-row dark:bg-slate-950 dark:text-slate-100"
+      <div className="fixed inset-0 z-[90] flex flex-col bg-[var(--rd-bg)] text-[var(--rd-text)] lg:flex-row"
         role="dialog" aria-modal="true" aria-label="Teams and Governance">
         {/* Section rail: a column on large screens, a compact bar on small ones. */}
-        <aside className="flex shrink-0 flex-col border-b border-slate-200 bg-white lg:w-72 lg:border-b-0 lg:border-r dark:border-slate-800 dark:bg-slate-900">
+        <aside className="flex shrink-0 flex-col border-b border-[var(--rd-border-soft)] bg-[var(--rd-surface)] lg:w-72 lg:border-b-0 lg:border-r">
           <div className="flex items-center gap-2 px-4 py-3 lg:px-5 lg:pt-5">
-            <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+            <button type="button" onClick={onClose} className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm text-[var(--rd-text-muted)] hover:bg-[var(--rd-surface-subtle)] hover:text-[var(--rd-text)]">
               <ArrowLeft className="h-4 w-4" />RADAI Intelligence
             </button>
-            <button type="button" onClick={onClose} aria-label="Close Teams and Governance" className="ml-auto rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+            <button type="button" onClick={onClose} aria-label="Close Teams and Governance" className="ml-auto rounded-lg p-2 text-[var(--rd-text-muted)] hover:bg-[var(--rd-surface-subtle)] lg:hidden"><X className="h-5 w-5" /></button>
           </div>
           <div className="hidden px-5 pb-4 lg:block">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-800 text-white shadow-md shadow-indigo-500/20"><ShieldCheck className="h-5 w-5" /></span>
-              <div><div className="text-base font-semibold leading-tight">Teams & Governance</div><div className="text-xs text-slate-500">RADAI Intelligence</div></div>
+              <div><div className="text-base font-semibold leading-tight">Teams & Governance</div><div className="text-xs text-[var(--rd-text-muted)]">RADAI Intelligence</div></div>
             </div>
             {ctx && !status && (
-              <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+              <div className="mt-4 rounded-xl border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-3">
                 <div className="truncate text-sm font-medium">{ctx.organization.name}</div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[var(--rd-text-muted)]">
                   <span className="rounded-full bg-violet-100 px-2 py-0.5 font-medium text-violet-800 dark:bg-violet-950 dark:text-violet-200">{EDITION_LABEL[ctx.edition.effective_edition]}</span>
                   <span>{ctx.edition.seats_in_use}{ctx.edition.seat_limit ? `/${ctx.edition.seat_limit}` : ""} seats</span>
                   <span>·</span>
@@ -1238,28 +1291,28 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
               const on = tab === id;
               return (
                 <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setTab(id)}
-                  className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left lg:py-2.5 ${on ? "bg-sky-50 text-[#0b2e59] ring-1 ring-sky-200 dark:bg-slate-800 dark:text-sky-200 dark:ring-slate-700" : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70"}`}>
-                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-white text-[#0b2e59] shadow-sm dark:bg-slate-900 dark:text-sky-200" : "bg-slate-100 text-slate-500 dark:bg-slate-800"}`}><Icon className="h-4 w-4" /></span>
+                  className={`flex shrink-0 items-center gap-3 rounded-xl px-3 py-2 text-left lg:py-2.5 ${on ? "bg-sky-50 text-[#0b2e59] ring-1 ring-sky-200 dark:text-sky-200" : "text-[var(--rd-text)] hover:bg-[var(--rd-surface-subtle)]"}`}>
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? "bg-[var(--rd-surface)] text-[#0b2e59] shadow-sm dark:text-sky-200" : "bg-[var(--rd-surface-subtle)] text-[var(--rd-text-muted)]"}`}><Icon className="h-4 w-4" /></span>
                   <span className="min-w-0">
-                    <span className="flex items-center gap-2 whitespace-nowrap text-sm font-medium">{name}{counts[id] != null && <span className="rounded-full bg-slate-200 px-1.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">{counts[id]}</span>}</span>
-                    <span className="hidden truncate text-xs text-slate-500 lg:block">{blurb}</span>
+                    <span className="flex items-center gap-2 whitespace-nowrap text-sm font-medium">{name}{counts[id] != null && <span className="rounded-full bg-[var(--rd-border)] px-1.5 text-[11px] font-semibold text-[var(--rd-text)]">{counts[id]}</span>}</span>
+                    <span className="hidden truncate text-xs text-[var(--rd-text-muted)] lg:block">{blurb}</span>
                   </span>
                 </button>
               );
             })}
           </nav>
-          <div className="hidden border-t border-slate-200 px-5 py-3 text-xs text-slate-500 lg:block dark:border-slate-800">Press <kbd className="rounded border border-slate-300 px-1 font-sans dark:border-slate-600">Esc</kbd> to return to RADAI Intelligence</div>
+          <div className="hidden border-t border-[var(--rd-border-soft)] px-5 py-3 text-xs text-[var(--rd-text-muted)] lg:block">Press <kbd className="rounded border border-[var(--rd-border)] px-1 font-sans">Esc</kbd> to return to RADAI Intelligence</div>
         </aside>
 
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-slate-200 bg-slate-50/90 px-4 py-3 backdrop-blur sm:px-6 lg:px-8 lg:py-4 dark:border-slate-800 dark:bg-slate-950/90">
+          <header className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] px-4 py-3 backdrop-blur sm:px-6 lg:px-8 lg:py-4">
             <div className="min-w-0">
               <h1 className="truncate text-lg font-semibold sm:text-xl">{current.name}</h1>
-              <p className="hidden truncate text-sm text-slate-500 sm:block">{current.blurb}{ctx && !status ? ` · ${ctx.organization.name}` : ""}</p>
+              <p className="hidden truncate text-sm text-[var(--rd-text-muted)] sm:block">{current.blurb}{ctx && !status ? ` · ${ctx.organization.name}` : ""}</p>
             </div>
             <div className="ml-auto flex items-center gap-2">
               <button type="button" className={btnGhost} onClick={refresh} disabled={refreshing}><RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} /><span className="hidden sm:inline">Refresh</span></button>
-              <button type="button" onClick={onClose} aria-label="Close Teams and Governance" className="hidden rounded-lg p-2 text-slate-500 hover:bg-slate-200 lg:block dark:hover:bg-slate-800"><X className="h-5 w-5" /></button>
+              <button type="button" onClick={onClose} aria-label="Close Teams and Governance" className="hidden rounded-lg p-2 text-[var(--rd-text-muted)] hover:bg-[var(--rd-border)] lg:block"><X className="h-5 w-5" /></button>
             </div>
             {flash && <div className="basis-full"><Notice tone={flash.tone}>{flash.text}</Notice></div>}
           </header>
@@ -1276,8 +1329,8 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
     <div className={`mx-auto max-w-7xl space-y-5 ${embedded ? "" : "p-4 md:p-6"}`}>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-900 dark:text-slate-50">Teams & Governance</h1>
-          <p className="text-sm text-slate-600 dark:text-slate-300">
+          <h1 className="text-2xl font-semibold text-[var(--rd-text)]">Teams & Governance</h1>
+          <p className="text-sm text-[var(--rd-text-muted)]">
             {ctx.organization.name} · <span className="font-medium">{EDITION_LABEL[ctx.edition.effective_edition]} edition</span>
             {" · "}{ctx.edition.seats_in_use}{ctx.edition.seat_limit ? `/${ctx.edition.seat_limit}` : ""} seats
           </p>
@@ -1285,11 +1338,11 @@ export default function TeamsGovernancePage({ embedded = false, fullscreen = fal
         <button type="button" className={btnGhost} onClick={refresh} disabled={refreshing}><RefreshCw className="h-4 w-4" />Refresh</button>
       </header>
       {flash && <Notice tone={flash.tone}>{flash.text}</Notice>}
-      <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-700" role="tablist">
+      <nav className="flex gap-1 overflow-x-auto border-b border-[var(--rd-border-soft)]" role="tablist">
         {SECTIONS.map(({ id, name, icon: Icon }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={`-mb-px inline-flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 text-sm sm:px-4 ${
-              tab === id ? "border-[#0b2e59] font-medium text-[#0b2e59] dark:border-sky-300 dark:text-sky-200" : "border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300"
+              tab === id ? "border-[var(--rd-primary)] font-medium text-[var(--rd-primary)]" : "border-transparent text-[var(--rd-text-muted)] hover:text-[var(--rd-text)]"
             }`}>
             <Icon className="h-4 w-4" />{name}
           </button>

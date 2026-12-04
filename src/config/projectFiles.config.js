@@ -71,6 +71,8 @@ export const CHANGE_LABELS = {
   setup: 'Set up from standard', setup_failed: 'Setup failed', create_folder: 'Created folder', upload: 'Uploaded',
   new_version: 'New version', restore_version: 'Restored version', rename: 'Renamed', move: 'Moved', delete: 'Deleted',
   restore: 'Restored from trash', grant: 'Granted access', revoke: 'Removed access', job: 'Started an action',
+  chat_pin: 'Used in chat', chat_unpin: 'No longer used in chat', knowledge_move: 'Moved from Knowledge',
+  hide: 'Hidden from Project Files', show: 'Shown in Project Files',
 }
 
 /**
