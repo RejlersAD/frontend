@@ -15,13 +15,29 @@ export async function includeEvidence(proposalId, dealId, sectionKey, onStatus) 
   if (!dealId) return true;
   onStatus?.("Reading the documents…");
   const deadline = Date.now() + TIMEOUT_MS;
+  let retried = false;
   for (;;) {
     const analysis = await salesService.getOpportunityAnalysis(dealId);
     const counts = analysis?.counts || {};
     const pending = analysis?.stale ? counts.total || 1 : counts.queued || 0;
     if (!pending && !["queued", "running"].includes(analysis?.status)) {
-      if (["failed", "blocked"].includes(analysis?.status)) {
-        throw userError("Some documents could not be read. Scan them again from the Write tab.");
+      if (analysis?.status === "blocked") {
+        throw userError("Access to the documents changed. Refresh the page and try again.");
+      }
+      if (analysis?.status === "failed") {
+        // A failed scan (often an interrupted run, not unreadable evidence) is retried once.
+        if (!retried) {
+          retried = true;
+          onStatus?.("Scanning the documents again…");
+          await salesService.startOpportunityAnalysis(dealId, true);
+          await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+          continue;
+        }
+        throw userError(
+          analysis?.error_code === "no_readable_sources"
+            ? "None of the documents could be read. Check the uploaded files."
+            : "The document scan could not finish. Try again in a few minutes.",
+        );
       }
       break;
     }
