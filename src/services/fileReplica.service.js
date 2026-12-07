@@ -112,5 +112,11 @@ export const searchEmployees = (search, signal) => unwrap(apiClient.get('/users/
 }))
 export const findProjectScope = (projectId, signal) => readAll('scopes', { purpose: 'projects', project: projectId }, signal)
 export const listJobs = (scope, signal) => readAll('jobs', { scope }, signal)
+export const planDeliverable = (scope, action) => {
+  const params = new URLSearchParams({ scope, doc_id: action.doc_id || '' })
+  ;(action.sources || []).forEach(name => params.append('source', name))
+  ;(action.attachments || []).forEach(name => params.append('attachment', name))
+  return unwrap(apiClient.get(`${ROOT}/jobs/plan/?${params}`, requestOptions))
+}
 export const getJob = id => unwrap(apiClient.get(`${ROOT}/jobs/${id}/`, requestOptions))
 export const startJob = (scope, kind, params = {}, origin = {}) => unwrap(apiClient.post(`${ROOT}/jobs/`, { scope, kind, params, origin }, requestOptions))

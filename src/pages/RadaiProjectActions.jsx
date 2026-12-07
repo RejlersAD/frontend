@@ -13,12 +13,16 @@ export function splitActions(content) {
   const text = String(content || '').replace(ACTION_BLOCK, (_, body) => {
     try {
       const action = JSON.parse(body.trim())
-      if (action && PROJECT_ACTIONS[action.op]) actions.push(action)
+      if (action?.op === 'deliverable' && String(action.doc_id).toUpperCase() === 'PRO-010') actions.push({ ...action, op: 'line_list', pids: action.sources })
+      else if (action && PROJECT_ACTIONS[action.op]) actions.push(action)
     } catch { /* not valid JSON: drop the block */ }
     return ''
   }).trim()
   return { text, actions }
 }
+
+const textList = (value, limit) => (Array.isArray(value) ? value.filter(item => typeof item === 'string' && item.trim()).slice(0, limit) : [])
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 // "Auto" and "Free" let RADAI pick; any other model chosen in the chat reads the drawings for this request.
 const chosenModel = model => (model && model.model_id && !['auto', 'free'].includes(model.provider) ? model : null)
@@ -30,9 +34,13 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const timer = useRef(null)
-  const pids = Array.isArray(action.pids) ? action.pids.filter(name => typeof name === 'string').slice(0, 40) : []
-  // P&IDs attached to this chat: saved into the P&ID folder when the action runs.
-  const attached = Array.isArray(action.attachments) ? action.attachments.filter(name => typeof name === 'string').slice(0, 20) : []
+  const draft = action.op === 'deliverable' // any deliverable of the project; otherwise the line list
+  const docId = draft ? String(action.doc_id || '').toUpperCase() : ''
+  const [plan, setPlan] = useState(null)
+  const pids = textList(draft ? action.sources : action.pids, 40)
+  // Files attached to this chat: saved into the project folder when the action runs.
+  const attached = textList(action.attachments, 20)
+  const title = plan ? `Draft ${plan.title} (${plan.doc_id})` : draft ? `${spec.title} ${docId}` : spec.title
 
   // Find the project folder, and a job this conversation already started for the same request.
   useEffect(() => {
@@ -44,8 +52,14 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
       setScope(match)
       const jobs = await Files.listJobs(match.id)
       const same = jobs.find(row => row.kind === spec.kind && String(row.origin?.conversation) === String(conversationId)
-        && JSON.stringify(row.params?.pids || []) === JSON.stringify(pids))
+        && (draft ? row.params?.doc_id === docId && (row.params.focus || '') === String(action.focus || '') && pids.every(name => row.params?.sources?.includes(name.trim())) && attached.every(name => row.params?.sources?.some(path => path.endsWith(`/${name}`)))
+          && (pids.length || attached.length || !row.params?.sources)
+          : JSON.stringify(row.params?.pids || []) === JSON.stringify(pids)))
       if (live && same) setJob(same)
+      if (draft) {
+        const next = await Files.planDeliverable(match.id, { doc_id: docId, sources: pids, attachments: attached })
+        if (live) setPlan(next)
+      }
     }).catch(err => { if (live) setError(Files.replicaError(err)) })
     return () => { live = false }
   }, [enterpriseProjectId, conversationId, spec.kind]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -67,7 +81,7 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
 
   // A run that finishes while the person watches opens its main result in the preview panel (not on a reload).
   const watched = useRef(false)
-  const preview = file => onPreview?.(file, job?.result?.revision ? `${spec.title} · Revision ${job.result.revision} · DRAFT` : spec.title)
+  const preview = file => onPreview?.(file, job?.result?.revision ? `${title} · Revision ${job.result.revision} · DRAFT` : title)
   useEffect(() => {
     if (['queued', 'running'].includes(job?.status)) watched.current = true
     else if (job?.status === 'completed' && watched.current && job.result?.files?.length) { watched.current = false; preview(job.result.files[0]) }
@@ -77,7 +91,8 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
     setBusy(true); setError('')
     try {
       const reader = chosenModel(model)
-      const params = { ...(pids.length ? { pids } : {}), ...(attached.length ? { attachments: attached } : {}),
+      const params = { ...(draft ? { doc_id: docId, legend: textList(action.legend, 3), columns: textList(action.columns, 25), ...(action.focus ? { focus: String(action.focus) } : {}) } : {}),
+        ...(pids.length ? { [draft ? 'sources' : 'pids']: pids } : {}), ...(attached.length ? { attachments: attached } : {}),
         ...(reader ? { model: { provider: reader.provider, model_id: reader.model_id } } : {}) }
       const started = await Files.startJob(scope.id, spec.kind, params, { ai_workspace: workspaceId, conversation: conversationId })
       setJob(started)
@@ -99,17 +114,25 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
   return <div className="mt-3 rounded-xl border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-3 text-sm">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="min-w-0">
-        <p className="flex items-center gap-2 font-semibold"><ListChecks size={15} />{spec.title}</p>
-        <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · saves to {spec.outputLabel} · DRAFT for engineering check</p>
-        {!job && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Drawings read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong> and the drawing text; lines found by both are marked “Confirmed twice”. Change the model in the chat box to use another.</> : model?.fallbackFrom ? `${model.fallbackFrom} could not answer just now (credit, key or busy), so the first AI model with a working key reads the drawings alongside the drawing text.` : 'Model: Auto. The first AI model with a working key reads every drawing alongside the drawing text; choose a model in the chat box to pick one.'}</p>}
+        <p className="flex items-center gap-2 font-semibold"><ListChecks size={15} />{title}</p>
+        {draft && plan && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{[
+          plan.sources.length && `Reads ${plural(plan.sources.length, 'file')}: ${plan.sources.join(', ')}`,
+          attached.length && `Attached: ${attached.join(', ')} (saved to ${plan.attachment_folder} first)`,
+          textList(action.legend, 3).length && `Legend: ${textList(action.legend, 3).join(', ')}`,
+          action.focus && `Only: ${action.focus}`,
+          `saves ${plan.mode === 'table' ? 'an Excel list' : 'a Word document'} to ${plan.folder}`, 'DRAFT for engineering check',
+        ].filter(Boolean).join(' · ')}</p>}
+        {!draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · saves to {spec.outputLabel} · DRAFT for engineering check</p>}
+        {!job && draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Every page is read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong>. Change the model in the chat box to use another.</> : 'Model: Auto. The first AI model with a working key reads every page; choose a model in the chat box to pick one.'}</p>}
+        {!job && !draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Drawings read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong> and the drawing text; lines found by both are marked “Confirmed twice”. Change the model in the chat box to use another.</> : model?.fallbackFrom ? `${model.fallbackFrom} could not answer just now (credit, key or busy), so the first AI model with a working key reads the drawings alongside the drawing text.` : 'Model: Auto. The first AI model with a working key reads every drawing alongside the drawing text; choose a model in the chat box to pick one.'}</p>}
       </div>
-      {!job && <button type="button" className="rd-btn rd-btn-primary" disabled={!scope || busy} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}Run</button>}
+      {!job && <button type="button" className="rd-btn rd-btn-primary" disabled={!scope || busy || (draft && !plan)} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}Run</button>}
     </div>
     {status && ['queued', 'running'].includes(status) && <p className="mt-2 flex items-center gap-2 text-xs" role="status"><Loader2 size={14} className="animate-spin" />
-      {progress.total ? `Reading P&ID ${Math.min((progress.done || 0) + 1, progress.total)} of ${progress.total}${progress.current ? `: ${progress.current}` : ''}…` : 'Starting…'} Drawings without readable text take several minutes.</p>}
+      {progress.total ? `Reading ${draft ? 'file' : 'P&ID'} ${Math.min((progress.done || 0) + 1, progress.total)} of ${progress.total}${progress.current ? `: ${progress.current}` : ''}…` : 'Starting…'} Drawings without readable text take several minutes.</p>}
     {status === 'completed' && job.result && <div className="mt-2 space-y-2" role="status">
-      <p className="flex items-center gap-2 text-xs"><CheckCircle2 size={14} className="text-[var(--rd-success)]" />Revision {job.result.revision}: {job.result.lines} line{job.result.lines === 1 ? '' : 's'} from {job.result.pids?.length} P&ID{job.result.pids?.length === 1 ? '' : 's'}{job.result.archived?.length ? ` · previous revision moved to the archive` : ''}.</p>
-      <ul className="space-y-1">{(job.result.pids || []).map(pid => <li key={pid.name} className="text-xs text-[var(--rd-text-muted)]">{pid.name}: {pid.lines} lines · read by {pid.method}{pid.error ? ` · ${pid.error}` : ''}</li>)}</ul>
+      <p className="flex items-center gap-2 text-xs"><CheckCircle2 size={14} className="text-[var(--rd-success)]" />Revision {job.result.revision}: {plural(job.result.lines, job.result.unit || 'line')} from {plural(job.result.pids?.length || 0, draft ? 'file' : 'P&ID')}{job.result.archived?.length ? ` · previous revision moved to the archive` : ''}.</p>
+      <ul className="space-y-1">{(job.result.pids || []).map(pid => <li key={pid.name} className="text-xs text-[var(--rd-text-muted)]">{pid.name}: {job.result.unit === 'section' ? '' : `${plural(pid.lines, job.result.unit || 'line')} · `}read by {pid.method}{pid.error ? ` · ${pid.error}` : ''}</li>)}</ul>
       <div className="flex flex-wrap gap-2">{(job.result.files || []).map(file => <span key={file.id} className="inline-flex gap-1">
         {onPreview && <button type="button" className="rd-btn rd-btn-primary" onClick={() => preview(file)} title={`Preview ${file.name}`}><Eye size={14} />{file.name}</button>}
         <button type="button" className="rd-btn" onClick={() => download(file)} aria-label={`Download ${file.name}`} title="Download">{onPreview ? <Download size={14} /> : <><Download size={14} />{file.name}</>}</button></span>)}
@@ -122,7 +145,8 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
 }
 
 ActionCard.propTypes = {
-  action: PropTypes.shape({ op: PropTypes.string.isRequired, pids: PropTypes.array, attachments: PropTypes.array }).isRequired,
+  action: PropTypes.shape({ op: PropTypes.string.isRequired, pids: PropTypes.array, attachments: PropTypes.array,
+    doc_id: PropTypes.string, sources: PropTypes.array, legend: PropTypes.array, columns: PropTypes.array, focus: PropTypes.string }).isRequired,
   enterpriseProjectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   workspaceId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),

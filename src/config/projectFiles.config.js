@@ -89,6 +89,8 @@ export const PROJECT_ACTIONS = {
     pidFolderLabel: '5.1 Process › PRO-006 P&IDs',
     pollMs: 4000,
   },
+  // Any other deliverable folder of the project. Title, files to read and output folder come from the server (jobs/plan/).
+  deliverable: { kind: 'deliverable', title: 'Draft deliverable', pollMs: 4000 },
 }
 
 // RAD Intelligence chat: stop waiting for an answer after this long (the server already limits each AI model).
