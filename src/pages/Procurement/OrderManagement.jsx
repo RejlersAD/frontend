@@ -1,4 +1,4 @@
-import { radaiConfirm, radaiAlert } from '../../services/radaiDialog'
+import { radaiConfirm, radaiAlert, radaiPrompt } from '../../services/radaiDialog'
 import React, { useState, useEffect, useCallback } from 'react';
 import { useRef } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -581,21 +581,24 @@ const OrderManagement = () => {
     try {
       // Soft-coded confirmation dialog
       const confirmed = (await radaiConfirm(
-        `Send Purchase Order ${order.po_number || order.id} to ${order.vendor_name || 'vendor'}?`
+        `Transmit Purchase Order ${order.po_number || order.id} to ${order.seller_email || order.vendor_email || order.vendor_name || 'the recorded vendor email'}?`
       ));
       
       if (!confirmed) return;
 
       // Soft-coded API endpoint
-      await apiClient.post(`/procurement/orders/${order.id}/send_to_vendor/`);
+      const response = await apiClient.post(`/procurement/orders/${order.id}/send_to_vendor/`, {
+        request_id: crypto.randomUUID(),
+        expected_updated_at: order.updated_at,
+      });
 
       // Update local state - soft-coded state management
       setOrders(prevOrders => 
-        prevOrders.map(o => o.id === order.id ? { ...o, status: 'sent' } : o)
+        prevOrders.map(o => o.id === order.id ? response.data : o)
       );
 
       // Soft-coded success notification
-      toast.success('Purchase order issued.');
+      toast.success('Email transport accepted the purchase order. Vendor receipt is not yet confirmed.');
       
       // Refresh orders to get latest data
       await fetchOrders();
@@ -736,6 +739,32 @@ const OrderManagement = () => {
                        error.response?.data?.error || 
                        'Failed to delete purchase requisition. Please try again.';
       toast.error(errorMsg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelRequisition = async (requisition) => {
+    if (!requisition?.id || requisition.can_cancel === false) return;
+    const reason = await radaiPrompt(
+      `Cancel ${requisition.pr_number || 'this recommendation'}?\n\nEnter the mandatory cancellation reason:`
+    );
+    if (reason === null) return;
+    if (!reason.trim() || reason.trim().length < 10) {
+      toast.error('Enter a cancellation reason of at least 10 characters.');
+      return;
+    }
+    if (!await radaiConfirm('Confirm cancellation? Pending approval assignments will become obsolete.')) return;
+    try {
+      setLoading(true);
+      await apiClient.post(`/procurement/requisitions/${requisition.id}/cancel/`, {
+        reason: reason.trim(),
+        expected_updated_at: requisition.updated_at,
+      }, { suppressErrorToast: true });
+      await refreshAfterMutation();
+      toast.success(`Purchase Recommendation ${requisition.pr_number || requisition.id} cancelled.`);
+    } catch (problem) {
+      toast.error(problem.response?.data?.error || problem.response?.data?.reason || problem.response?.data?.detail || problem.message || 'The recommendation could not be cancelled.');
     } finally {
       setLoading(false);
     }
@@ -889,7 +918,7 @@ const OrderManagement = () => {
           onImportPdf={() => { setPdfAttachmentPrNumber(''); setPdfAttachmentPrId(null); setShowPRPdfImport(true); }} onImportExcel={() => setShowPRExcelImport(true)}
           onAttachPdf={requisition => { setPdfAttachmentPrNumber(requisition.pr_number); setPdfAttachmentPrId(requisition.id || requisition.requisition_id || null); setShowPRPdfImport(true); }}
           onExport={exportRequisitionRowsToExcel} onOpen={id => handleOpenApproval({ id })}
-          onEdit={handleEditRequisition} onDelete={handleDeleteRequisition}
+          onEdit={handleEditRequisition} onCancel={handleCancelRequisition} onDelete={handleDeleteRequisition}
           onConvert={handleConvertToPO} onPdf={handlePrintPreviewPR}
           onWord={canExportRequisitionWord ? handleRequisitionWord : undefined} wordBusyId={prWordLoadingId}
           canLinkPurchaseOrder={moduleAction('procurement_orders', 'update')}

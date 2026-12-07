@@ -158,6 +158,24 @@ test('menus preserve keyboard focus and delegate create import edit delete and P
   clean(state)
 })
 
+test('OrderManagement requires a cancellation reason and sends the guarded command', async ({ page }) => {
+  const state = await recommendationHarness(page, { integration: true }); await loaded(page)
+  await page.getByRole('button', { name: `Actions for ${number(1)}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Cancel recommendation', exact: true }).click()
+  const prompt = page.getByRole('dialog', { name: 'Enter details', exact: true })
+  await prompt.getByRole('textbox').fill('The project no longer requires this procurement request.')
+  await prompt.getByRole('button', { name: 'Confirm', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: 'Confirm action', exact: true })
+  await confirm.getByRole('button', { name: 'Confirm', exact: true }).click()
+  const request = state.requests.find(item => item.path.endsWith('/cancel/'))
+  expect(request.body).toMatchObject({
+    reason: 'The project no longer requires this procurement request.',
+    expected_updated_at: expect.any(String),
+  })
+  await expect(row(page, 1)).toContainText('Cancelled')
+  clean(state, true)
+})
+
 test('shared portal menu arrow keys advance once wrap and restore trigger focus', async ({ page }) => {
   const state = await recommendationHarness(page); await loaded(page)
   const trigger = page.getByRole('button', { name: 'More recommendation actions', exact: true })
