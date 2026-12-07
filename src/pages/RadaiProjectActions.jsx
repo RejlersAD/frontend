@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { CheckCircle2, Download, Eye, FolderOpen, ListChecks, Loader2, Play, AlertTriangle } from 'lucide-react'
 import * as Files from '../services/fileReplica.service'
-import { PROJECT_ACTIONS } from '../config/projectFiles.config'
+import { CLOUD_CHOICES, PROJECT_ACTIONS } from '../config/projectFiles.config'
 
 // The assistant PROPOSES actions as fenced ```radai_action {json}``` blocks; the person runs them here.
 const ACTION_BLOCK = /```radai_action\s*([\s\S]*?)```/g
@@ -36,11 +36,15 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
   const timer = useRef(null)
   const draft = action.op === 'deliverable' // any deliverable of the project; otherwise the line list
   const docId = draft ? String(action.doc_id || '').toUpperCase() : ''
+  const check = action.check === true // compare an existing list with the drawings instead of drafting
+  const against = typeof action.against === 'string' ? action.against : ''
   const [plan, setPlan] = useState(null)
+  const [clouds, setClouds] = useState(CLOUD_CHOICES.some(row => row.value === action.clouds) ? action.clouds : 'all')
   const pids = textList(draft ? action.sources : action.pids, 40)
   // Files attached to this chat: saved into the project folder when the action runs.
   const attached = textList(action.attachments, 20)
-  const title = plan ? `Draft ${plan.title} (${plan.doc_id})` : draft ? `${spec.title} ${docId}` : spec.title
+  const title = plan ? `${check ? 'Check' : 'Draft'} ${plan.title} (${plan.doc_id})${check ? ' against the drawings' : ''}`
+    : check ? `Check ${docId || 'the line list'} against the drawings` : draft ? `${spec.title} ${docId}` : spec.title
 
   // Find the project folder, and a job this conversation already started for the same request.
   useEffect(() => {
@@ -51,13 +55,15 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
       if (!match) { setError('This project has no project folder you can open.'); return }
       setScope(match)
       const jobs = await Files.listJobs(match.id)
-      const same = jobs.find(row => row.kind === spec.kind && String(row.origin?.conversation) === String(conversationId)
+      // Outside a chat (Files page) only a run that is still going is picked up.
+      const same = jobs.find(row => row.kind === spec.kind && (conversationId ? String(row.origin?.conversation) === String(conversationId) : ['queued', 'running'].includes(row.status))
+        && Boolean(row.params?.check) === check && (row.params?.against || '') === against
         && (draft ? row.params?.doc_id === docId && (row.params.focus || '') === String(action.focus || '') && pids.every(name => row.params?.sources?.includes(name.trim())) && attached.every(name => row.params?.sources?.some(path => path.endsWith(`/${name}`)))
           && (pids.length || attached.length || !row.params?.sources)
           : JSON.stringify(row.params?.pids || []) === JSON.stringify(pids)))
       if (live && same) setJob(same)
-      if (draft) {
-        const next = await Files.planDeliverable(match.id, { doc_id: docId, sources: pids, attachments: attached })
+      if (draft || check) {
+        const next = await Files.planDeliverable(match.id, { doc_id: docId || 'PRO-010', sources: pids, attachments: attached, check, against })
         if (live) setPlan(next)
       }
     }).catch(err => { if (live) setError(Files.replicaError(err)) })
@@ -93,6 +99,7 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
       const reader = chosenModel(model)
       const params = { ...(draft ? { doc_id: docId, legend: textList(action.legend, 3), columns: textList(action.columns, 25), ...(action.focus ? { focus: String(action.focus) } : {}) } : {}),
         ...(pids.length ? { [draft ? 'sources' : 'pids']: pids } : {}), ...(attached.length ? { attachments: attached } : {}),
+        clouds, ...(check ? { check, ...(against ? { against } : {}) } : {}),
         ...(reader ? { model: { provider: reader.provider, model_id: reader.model_id } } : {}) }
       const started = await Files.startJob(scope.id, spec.kind, params, { ai_workspace: workspaceId, conversation: conversationId })
       setJob(started)
@@ -120,18 +127,23 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
           attached.length && `Attached: ${attached.join(', ')} (saved to ${plan.attachment_folder} first)`,
           textList(action.legend, 3).length && `Legend: ${textList(action.legend, 3).join(', ')}`,
           action.focus && `Only: ${action.focus}`,
-          `saves ${plan.mode === 'table' ? 'an Excel list' : 'a Word document'} to ${plan.folder}`, 'DRAFT for engineering check',
+          check ? `Checks ${plan.against}; saves a report to ${plan.folder}/Check. The list is not changed` : `saves ${plan.mode === 'table' ? 'an Excel list' : 'a Word document'} to ${plan.folder}`, 'DRAFT for engineering check',
         ].filter(Boolean).join(' · ')}</p>}
-        {!draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · saves to {spec.outputLabel} · DRAFT for engineering check</p>}
+        {!draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{attached.length ? `Attached: ${attached.join(', ')} (saved to ${spec.pidFolderLabel} first)` : pids.length ? `${pids.length} P&ID${pids.length === 1 ? '' : 's'}: ${pids.join(', ')}` : spec.allLabel} · {check ? `checks ${plan?.against || 'the newest list'}, saves a report to ${spec.outputLabel} › Check` : `saves to ${spec.outputLabel}`} · DRAFT for engineering check</p>}
         {!job && draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Every page is read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong>. Change the model in the chat box to use another.</> : 'Model: Auto. The first AI model with a working key reads every page; choose a model in the chat box to pick one.'}</p>}
         {!job && !draft && <p className="mt-0.5 text-xs text-[var(--rd-text-muted)]">{chosenModel(model) ? <>Drawings read by <strong>{chosenModel(model).label || chosenModel(model).model_id}</strong> and the drawing text; lines found by both are marked “Confirmed twice”. Change the model in the chat box to use another.</> : model?.fallbackFrom ? `${model.fallbackFrom} could not answer just now (credit, key or busy), so the first AI model with a working key reads the drawings alongside the drawing text.` : 'Model: Auto. The first AI model with a working key reads every drawing alongside the drawing text; choose a model in the chat box to pick one.'}</p>}
       </div>
-      {!job && <button type="button" className="rd-btn rd-btn-primary" disabled={!scope || busy || (draft && !plan)} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}Run</button>}
+      {(!job || status === 'completed') && <div className="flex flex-wrap items-end gap-2">
+        <label className="text-xs text-[var(--rd-text-muted)]">Clouds on drawings
+          <select className="rd-select mt-0.5 block" value={clouds} disabled={busy} title={CLOUD_CHOICES.find(row => row.value === clouds)?.hint} onChange={event => setClouds(event.target.value)}>
+            {CLOUD_CHOICES.map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+        <button type="button" className={`rd-btn${job ? '' : ' rd-btn-primary'}`} disabled={!scope || busy || ((draft || check) && !plan)} onClick={run}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />}{job ? 'Run again' : 'Run'}</button></div>}
     </div>
+    {(!job || status === 'completed') && clouds !== 'all' && <p className="mt-1 text-xs text-[var(--rd-text-muted)]">{CLOUD_CHOICES.find(row => row.value === clouds)?.hint}</p>}
     {status && ['queued', 'running'].includes(status) && <p className="mt-2 flex items-center gap-2 text-xs" role="status"><Loader2 size={14} className="animate-spin" />
       {progress.total ? `Reading ${draft ? 'file' : 'P&ID'} ${Math.min((progress.done || 0) + 1, progress.total)} of ${progress.total}${progress.current ? `: ${progress.current}` : ''}…` : 'Starting…'} Drawings without readable text take several minutes.</p>}
     {status === 'completed' && job.result && <div className="mt-2 space-y-2" role="status">
-      <p className="flex items-center gap-2 text-xs"><CheckCircle2 size={14} className="text-[var(--rd-success)]" />Revision {job.result.revision}: {plural(job.result.lines, job.result.unit || 'line')} from {plural(job.result.pids?.length || 0, draft ? 'file' : 'P&ID')}{job.result.archived?.length ? ` · previous revision moved to the archive` : ''}.</p>
+      <p className="flex items-center gap-2 text-xs"><CheckCircle2 size={14} className="text-[var(--rd-success)]" />{job.result.check ? `${job.result.check.list} checked` : `Revision ${job.result.revision}`}: {plural(job.result.lines, job.result.unit || 'line')} from {plural(job.result.pids?.length || 0, draft ? 'file' : 'P&ID')}{job.params?.clouds ? ` · ${CLOUD_CHOICES.find(row => row.value === job.params.clouds)?.label.toLowerCase()}` : ''}{job.result.outside ? ` · ${job.result.outside} outside, on their own sheet` : ''}{job.result.archived?.length ? ` · previous revision moved to the archive` : ''}.</p>
       <ul className="space-y-1">{(job.result.pids || []).map(pid => <li key={pid.name} className="text-xs text-[var(--rd-text-muted)]">{pid.name}: {job.result.unit === 'section' ? '' : `${plural(pid.lines, job.result.unit || 'line')} · `}read by {pid.method}{pid.error ? ` · ${pid.error}` : ''}</li>)}</ul>
       <div className="flex flex-wrap gap-2">{(job.result.files || []).map(file => <span key={file.id} className="inline-flex gap-1">
         {onPreview && <button type="button" className="rd-btn rd-btn-primary" onClick={() => preview(file)} title={`Preview ${file.name}`}><Eye size={14} />{file.name}</button>}
@@ -146,7 +158,8 @@ function ActionCard({ action, enterpriseProjectId, workspaceId, conversationId, 
 
 ActionCard.propTypes = {
   action: PropTypes.shape({ op: PropTypes.string.isRequired, pids: PropTypes.array, attachments: PropTypes.array,
-    doc_id: PropTypes.string, sources: PropTypes.array, legend: PropTypes.array, columns: PropTypes.array, focus: PropTypes.string }).isRequired,
+    doc_id: PropTypes.string, sources: PropTypes.array, legend: PropTypes.array, columns: PropTypes.array, focus: PropTypes.string,
+    clouds: PropTypes.string, check: PropTypes.bool, against: PropTypes.string }).isRequired,
   enterpriseProjectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   workspaceId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   conversationId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),

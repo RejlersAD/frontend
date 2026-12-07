@@ -116,6 +116,8 @@ export const planDeliverable = (scope, action) => {
   const params = new URLSearchParams({ scope, doc_id: action.doc_id || '' })
   ;(action.sources || []).forEach(name => params.append('source', name))
   ;(action.attachments || []).forEach(name => params.append('attachment', name))
+  if (action.check) params.append('check', '1')
+  if (action.against) params.append('against', action.against)
   return unwrap(apiClient.get(`${ROOT}/jobs/plan/?${params}`, requestOptions))
 }
 export const getJob = id => unwrap(apiClient.get(`${ROOT}/jobs/${id}/`, requestOptions))

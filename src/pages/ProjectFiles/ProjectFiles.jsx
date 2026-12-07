@@ -3,12 +3,13 @@ import PropTypes from 'prop-types'
 import { useSelector } from 'react-redux'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, FileText, Folder, FolderOpen, FolderPlus, History,
+  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, FileText, Folder, FolderOpen, FolderPlus, History, ListChecks,
   Loader2, MessageSquare, Pencil, RefreshCw, RotateCcw, Search, Settings2, Trash2, Upload, Users, X,
 } from 'lucide-react'
 import * as Files from '../../services/fileReplica.service'
 import { CHANGE_LABELS, FILING_SHORTCUTS, PROJECT_FILES_PLACEMENT, PROJECT_FILES_TEXT as TEXT, UPLOAD_LIMITS } from '../../config/projectFiles.config'
 import SetupProjectFolder from './SetupProjectFolder'
+import RadaiProjectActions from '../RadaiProjectActions'
 import './ProjectFiles.css'
 
 const sizeLabel = bytes => {
@@ -344,6 +345,9 @@ function Browser({ scope, isAdmin, onChanged, initialPath = '' }) {
     } catch (err) { setError(Files.replicaError(err)) }
   }
   const parts = tail(path, scope.relative_path).split('/').filter(Boolean)
+  // Inside a deliverable folder ("PRO-009 Equipment List") it can be drafted from, or checked against, the drawings.
+  const docId = scope.source_purpose === 'projects' && scope.project ? parts.map(part => part.match(/^([A-Z]{2,4}-\d{3})\b/)?.[1]).find(Boolean) : ''
+  const closeDraft = () => { setDialog(null); load(); setRevision(value => value + 1) }
   const shown = useMemo(() => {
     const needle = filter.trim().toLocaleLowerCase()
     return needle ? items.filter(item => item.name.toLocaleLowerCase().includes(needle)) : items
@@ -359,6 +363,7 @@ function Browser({ scope, isAdmin, onChanged, initialPath = '' }) {
           : canEdit ? TEXT.canEdit : canUpload ? TEXT.canUpload : TEXT.readOnly}</p>
       </div>
       <div className="pf-toolbar">
+        {canUpload && !trashMode && docId && <button type="button" className="pf-button" onClick={() => setDialog({ type: 'draft', docId })}><ListChecks size={16} />Draft / check</button>}
         {canUpload && !trashMode && <>
           <button type="button" className="pf-button" onClick={() => setDialog({ type: 'folder' })}><FolderPlus size={16} />New folder</button>
           <button type="button" className="pf-button pf-primary" disabled={uploading !== null} onClick={() => fileInput.current?.click()}>{uploading !== null ? <><Loader2 size={16} className="pf-spin" />{uploading}%</> : <><Upload size={16} />Upload</>}</button>
@@ -428,6 +433,11 @@ function Browser({ scope, isAdmin, onChanged, initialPath = '' }) {
     {dialog?.type === 'move' && <MoveDialog scope={scope} entry={dialog.entry} onDone={() => done('Moved.')} onClose={() => setDialog(null)} />}
     {dialog?.type === 'versions' && <VersionsDialog entry={dialog.entry} canEdit={canEdit} onDone={() => done('Version restored.')} onClose={() => setDialog(null)} />}
     {dialog?.type === 'access' && <AccessDialog scope={scope} onClose={() => setDialog(null)} />}
+    {dialog?.type === 'draft' && <Dialog title={`${dialog.docId}: draft or check`} onClose={closeDraft}>
+      <p className="pf-muted">Reads the project&apos;s drawings and documents with AI (uses the project&apos;s AI budget). Choose which clouds on the drawings count. A run continues if you close this window; the result is saved in the folder.</p>
+      <RadaiProjectActions project={{ enterprise_project_id: scope.project }}
+        actions={[false, true].map(check => ({ op: dialog.docId === 'PRO-010' ? 'line_list' : 'deliverable', doc_id: dialog.docId, check }))} />
+    </Dialog>}
     {dialog?.type === 'history' && <HistoryDialog scope={scope} onClose={() => setDialog(null)} />}
     {dialog?.type === 'delete' && <Dialog title={`Delete "${dialog.entry.name}"?`} onClose={() => setDialog(null)}>
       <p>{dialog.entry.is_directory ? 'The folder and everything in it go to the trash.' : 'The file goes to the trash.'} You can restore it from the trash at any time.</p>

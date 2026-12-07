@@ -93,5 +93,16 @@ export const PROJECT_ACTIONS = {
   deliverable: { kind: 'deliverable', title: 'Draft deliverable', pollMs: 4000 },
 }
 
+/**
+ * Clouds on drawings: what an action counts. Same keys as CHOICES in backend apps/file_replica/clouds.py. The meaning of
+ * a colour is read from each drawing's own legend (usually red = scope, blue = revision).
+ */
+export const CLOUD_CHOICES = [
+  { value: 'all', label: 'Everything (clouds marked)', hint: 'Lists everything; a Cloud column shows what is inside a scope or revision cloud.' },
+  { value: 'scope', label: 'Scope clouds only', hint: 'Lists what is inside the project scope clouds. The rest goes to a separate "Outside clouds" sheet.' },
+  { value: 'revision', label: 'Revision clouds only', hint: 'Lists what changed in this revision. Sheets without a revision cloud are skipped.' },
+  { value: 'hold', label: 'Hold clouds only', hint: 'Lists what is on hold.' },
+]
+
 // RAD Intelligence chat: stop waiting for an answer after this long (the server already limits each AI model).
 export const CHAT_STALL_LIMIT_MS = Number(env.VITE_RADAI_CHAT_STALL_LIMIT_MS) || 4 * 60 * 1000
