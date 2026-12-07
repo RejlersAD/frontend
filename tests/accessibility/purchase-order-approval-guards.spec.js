@@ -17,6 +17,7 @@ const open = async (page, overrides = {}, prepare) => {
       vat_basis: 'exclusive', vat_percentage: 5, payment_terms: 'Net 30',
       pr_reference: orderFormRecommendation.id, pr_number: orderFormRecommendation.pr_number,
       approval_log: [{ level: 1, stage: 'Technical', status: 'pending' }], items: [], attachments: [],
+      created_at: '2026-09-15T08:00:00Z', updated_at: '2026-09-15T08:00:00Z',
       ...overrides,
     }
     state.orders = [state.record]
@@ -62,8 +63,10 @@ test('explicit server authorization permits sending the approved order', async (
   await page.getByRole('button', { name: 'Send to Vendor', exact: true }).click()
   await page.getByRole('dialog', { name: 'Confirm action' }).getByRole('button', { name: 'Confirm', exact: true }).click()
   await expect.poll(() => state.acceptedWrites.length).toBe(1)
-  expect(state.acceptedWrites[0].body).toEqual({ status: 'sent' })
-  await expect(page.getByText('Purchase order issued.', { exact: true })).toBeVisible()
+  expect(state.acceptedWrites[0].body).toMatchObject({ expected_updated_at: expect.any(String) })
+  expect(state.acceptedWrites[0].body.request_id).toMatch(/^[0-9a-f-]{36}$/)
+  expect(state.acceptedWrites[0].path).toContain('/send_to_vendor/')
+  await expect(page.getByText('Email transport accepted the purchase order. Vendor receipt is not yet confirmed.', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Mark Complete|Mark acknowledged|Send to Vendor/ })).toHaveCount(0)
   clean(state)
 })
@@ -111,8 +114,8 @@ test('register issue cannot rely on historical approval labels when the server b
   } })
   await page.getByRole('button', { name: `Select ${orderFormNumber}`, exact: true }).click()
   const detail = page.getByRole('complementary', { name: 'Purchase order details', exact: true })
-  await expect(detail.getByRole('button', { name: 'Send to Vendor', exact: true })).toBeDisabled()
-  await expect(detail.getByRole('button', { name: 'Send to Vendor', exact: true })).toHaveAccessibleDescription(reason)
+  await expect(detail.getByRole('button', { name: 'SAVE', exact: true })).toBeDisabled()
+  await expect(detail.getByRole('button', { name: 'SAVE', exact: true })).toHaveAccessibleDescription(reason)
   expect(state.acceptedWrites).toEqual([])
   clean(state)
 })

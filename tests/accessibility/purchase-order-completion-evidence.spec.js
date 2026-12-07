@@ -66,11 +66,10 @@ test('issue uses the saved evidence revision, ignores an older PDF and preserves
     if (first) await held
     await pdfReply(route, first ? mixedSizePdf(1) : latest)
   })
-  await page.route(`**${orderPath}`, async route => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
+  await page.route(`**${orderPath}send_to_vendor/`, async route => {
     const body = route.request().postDataJSON()
-    state.acceptedWrites.push({ method: 'PATCH', path: orderPath, body })
-    state.record = { ...state.record, ...body, ...evidence(), updated_at: '2026-09-15T09:01:00Z' }
+    state.acceptedWrites.push({ method: 'POST', path: `${orderPath}send_to_vendor/`, body })
+    state.record = { ...state.record, status: 'sent', ...evidence(), updated_at: '2026-09-15T09:01:00Z' }
     return reply(route, state.record)
   })
   await openDetails(page)
@@ -86,7 +85,8 @@ test('issue uses the saved evidence revision, ignores an older PDF and preserves
   await page.screenshot({ path: '../artifacts/po-issued-document-without-approval-card.png' })
   await page.getByRole('tablist', { name: 'Purchase order PDF source' }).getByRole('tab', { name: 'Original source', exact: true }).click()
   expect(await downloaded(page, page.getByRole('link', { name: 'Download uploaded PO', exact: true }))).toEqual(original)
-  expect(state.acceptedWrites).toEqual([{ method: 'PATCH', path: orderPath, body: { status: 'sent' } }])
+  expect(state.acceptedWrites).toHaveLength(1)
+  expect(state.acceptedWrites[0]).toMatchObject({ method: 'POST', path: `${orderPath}send_to_vendor/` })
   clean(state)
 })
 
@@ -138,13 +138,12 @@ test('a pending issue cannot overwrite or disable actions on a different PO', as
   const other = { ...state.record, id: otherId, po_number: 'RAD-PRJ-PUR-9004_SEP2026' }
   let releaseIssue, requested = false
   const held = new Promise(resolve => { releaseIssue = resolve })
-  await page.route(`**${orderPath}`, async route => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
+  await page.route(`**${orderPath}send_to_vendor/`, async route => {
     requested = true
     const body = route.request().postDataJSON()
-    state.acceptedWrites.push({ method: 'PATCH', path: orderPath, body })
+    state.acceptedWrites.push({ method: 'POST', path: `${orderPath}send_to_vendor/`, body })
     await held
-    return reply(route, { ...state.record, ...evidence(), ...body, updated_at: '2026-09-15T09:00:00Z' })
+    return reply(route, { ...state.record, status: 'sent', ...evidence(), updated_at: '2026-09-15T09:00:00Z' })
   })
   await page.route(`**/api/v1/procurement/orders/${otherId}/`, route => reply(route, other))
   await page.route(`**/api/v1/procurement/orders/${otherId}/export-pdf/`, route => pdfReply(route, mixedSizePdf(1)))
@@ -161,7 +160,8 @@ test('a pending issue cannot overwrite or disable actions on a different PO', as
   await expect(page.getByRole('region', { name: `Purchase Order ${other.po_number} PDF preview`, exact: true }).getByRole('img', { name: /page 1 of 1$/ })).toBeVisible({ timeout: 30000 })
   await expect(page.getByRole('button', { name: 'Send to Vendor', exact: true })).toBeEnabled()
   await noSeparateApprovalCard(page)
-  expect(state.acceptedWrites).toEqual([{ method: 'PATCH', path: orderPath, body: { status: 'sent' } }])
+  expect(state.acceptedWrites).toHaveLength(1)
+  expect(state.acceptedWrites[0]).toMatchObject({ method: 'POST', path: `${orderPath}send_to_vendor/` })
   clean(state)
 })
 
@@ -178,11 +178,10 @@ test('a header PDF export started before issue is cancelled instead of downloadi
     if (first) await held
     return pdfReply(route, first ? mixedSizePdf(1) : latest)
   })
-  await page.route(`**${orderPath}`, async route => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
+  await page.route(`**${orderPath}send_to_vendor/`, async route => {
     const body = route.request().postDataJSON()
-    state.acceptedWrites.push({ method: 'PATCH', path: orderPath, body })
-    state.record = { ...state.record, ...body, ...evidence(), updated_at: '2026-09-15T09:01:00Z' }
+    state.acceptedWrites.push({ method: 'POST', path: `${orderPath}send_to_vendor/`, body })
+    state.record = { ...state.record, status: 'sent', ...evidence(), updated_at: '2026-09-15T09:01:00Z' }
     return reply(route, state.record)
   })
   await openDetails(page)
@@ -199,7 +198,8 @@ test('a header PDF export started before issue is cancelled instead of downloadi
   expect(await downloaded(page, page.getByRole('button', { name: 'Download PDF', exact: true }))).toEqual(latest)
   expect(downloads).toHaveLength(1)
   expect(exports).toBe(2)
-  expect(state.acceptedWrites).toEqual([{ method: 'PATCH', path: orderPath, body: { status: 'sent' } }])
+  expect(state.acceptedWrites).toHaveLength(1)
+  expect(state.acceptedWrites[0]).toMatchObject({ method: 'POST', path: `${orderPath}send_to_vendor/` })
   clean(state)
 })
 

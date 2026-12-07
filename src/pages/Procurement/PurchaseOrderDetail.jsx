@@ -312,8 +312,9 @@ const PurchaseOrderDetail = () => {
 
     try {
       setActionLoading(true);
-      const response = await apiClient.patch(`/procurement/orders/${id}/`, {
-        status: "sent",
+      const response = await apiClient.post(`/procurement/orders/${id}/send_to_vendor/`, {
+        request_id: crypto.randomUUID(),
+        expected_updated_at: currentOrder.current.updated_at,
       });
       if (activeOrderId.current !== id) return;
       if (String(response.data?.id) !== String(id))
@@ -321,7 +322,7 @@ const PurchaseOrderDetail = () => {
           "The saved purchase order could not be confirmed. Reload the record.",
         );
       setOrder(response.data);
-      toast.success("Purchase order issued.");
+      toast.success("Email transport accepted the purchase order. Vendor receipt is not yet confirmed.");
     } catch (error) {
       if (activeOrderId.current !== id) return;
       console.error("Error sending order:", error);
@@ -1096,7 +1097,7 @@ const PurchaseOrderDetail = () => {
                       className="inline-flex h-9 items-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:opacity-50"
                     >
                       <PaperAirplaneIcon className="h-4 w-4 mr-2" />
-                      {actionLoading ? "Sending..." : "SAVE"}
+                      {actionLoading ? "Transmitting..." : "Send to Vendor"}
                     </button>
                   )}
 

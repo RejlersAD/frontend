@@ -173,6 +173,23 @@ export async function orderFormHarness(page, options = {}) {
       return route.fulfill({ status: 200, contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', body: state.generatedWord, headers: { 'content-disposition': 'attachment; filename="Generated-PO.docx"' } })
     }
     if (path === `/api/v1/procurement/orders/${orderFormId}/` && method === 'GET') return reply(route, state.record)
+    if (path === `/api/v1/procurement/orders/${orderFormId}/send_to_vendor/` && method === 'POST') {
+      if (state.sendError) return reply(route, state.sendError, 502)
+      state.record = {
+        ...state.record,
+        status: 'sent',
+        vendor_transmission: {
+          request_id: body.request_id,
+          status: 'accepted_by_transport',
+          recipient: state.record.seller_email || 'vendor@example.test',
+          smtp_accepted_at: '2026-09-15T08:00:00Z',
+          delivery_confirmed: false,
+        },
+      }
+      state.orders = [state.record]
+      state.acceptedWrites.push({ path, method, body })
+      return reply(route, state.record)
+    }
     if (path === `/api/v1/procurement/orders/${orderFormId}/` && method === 'DELETE') {
       if (state.deleteError) return reply(route, state.deleteError, 409)
       state.orders = []
