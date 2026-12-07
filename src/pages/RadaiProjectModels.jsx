@@ -31,11 +31,11 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
   useEffect(() => {
     if (!isOwner) return undefined
     let active = true
-    listAIModelCatalog()
+    listAIModelCatalog(project.id)
       .then(result => { if (active) { setCatalog(result.models || []); setProviders(result.providers || []); setCanManageKeys(Boolean(result.can_manage_keys)) } })
       .catch(() => { if (active) { setCatalog([]); setCatalogError('The latest model lists could not be loaded. Try again in a moment.') } })
     return () => { active = false }
-  }, [isOwner])
+  }, [isOwner, project.id])
 
   // Catalog plus any saved model a provider no longer lists, so it can still be removed.
   const rows = useMemo(() => {

@@ -33,7 +33,7 @@ const aiBase = '/ai-workspaces/'
 // General chat (no project) always offers Gemini Flash; a project offers the models its owner chose.
 export const listAIChatModels = (projectId) => unwrap(apiClient.get(`${aiBase}models/`, { params: projectId ? { project: projectId } : {} }))
 // Latest chat models each configured provider offers (for a project owner to choose from).
-export const listAIModelCatalog = () => unwrap(apiClient.get(`${aiBase}models/catalog/`, { timeout: 60000 }))
+export const listAIModelCatalog = projectId => unwrap(apiClient.get(`${aiBase}models/catalog/`, { timeout: 60000, params: projectId ? { project: projectId } : {} }))
 // Tokens and estimated cost (AED and USD): this chat, your month, and the project for its owner.
 export const getAIUsage = (params) => unwrap(apiClient.get(`${aiBase}usage/`, { params, suppressErrorToast: true }))
 const aiProject = id => `${aiBase}${encodeURIComponent(id)}/`

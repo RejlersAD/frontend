@@ -128,6 +128,18 @@ const GENERATION_FORMATS = [
 ];
 
 const FILE_SIZE_LIMIT = 12 * 1024 * 1024;
+// The server's own reason, whichever field it is on (provider, attachment_ids, model ...). Without one, say what
+// happened to the request instead of guessing at a cause.
+const chatErrorText = (exc) => {
+  const data = exc?.response?.data;
+  const first = (value) => (typeof value === "string" ? value : value && typeof value === "object" ? Object.values(value).map(first).find(Boolean) : "") || "";
+  const reason = data && typeof data === "object" ? first(data.provider) || first(data.detail) || first(data) : "";
+  if (reason) return reason;
+  const status = exc?.response?.status;
+  return status
+    ? `The server could not process this message (error ${status}). Your message is kept; send it again in a moment.`
+    : "The connection to the server was lost before an answer arrived. Your message is kept; check your connection and send it again.";
+};
 const getMenuPosition = (trigger) => {
   const rect = trigger.getBoundingClientRect();
   const width = Math.min(280, window.innerWidth - 16);
@@ -648,11 +660,7 @@ export default function RadaiAIProjectPage() {
         return;
       }
       if (exc?.name === "AbortError") return;
-      setError(
-        exc?.response?.data?.provider ||
-          exc?.response?.data?.detail ||
-          "The assistant could not answer. Your draft remains available. A configured AI provider is required.",
-      );
+      setError(chatErrorText(exc));
     } finally {
       clearTimeout(stallTimer);
       streamAbort.current = null;
