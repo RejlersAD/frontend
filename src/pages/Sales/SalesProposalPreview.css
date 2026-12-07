@@ -149,8 +149,11 @@
 @media (max-width: 800px) { .spr-page { height: auto; min-height: 100%; overflow: visible; } .spr-identity { padding: 12px; align-items: flex-start; } .spr-back { border: 0; width: 100%; } .spr-identity-name { min-width: 0; } .spr-identity h1 { width: 100%; white-space: normal; overflow-wrap: anywhere; } .spr-identity-actions { flex-wrap: wrap; gap: 7px; } .spr-toolbar { padding: 10px 12px; } .spr-file-select { flex-basis: 100%; } .spr-file-name { flex: 1; } .spr-revision-select { max-width: 140px; } .spr-toolbar > .spr-button { margin-left: 0; } .spr-body { flex-direction: column; overflow: visible; } .spr-document { min-height: 660px; height: 64dvh; flex: none; } .spr-review { width: 100%; flex: none; border-left: 0; border-top: 1px solid var(--spr-line); } .spr-thread-list { max-height: 550px; } .spr-review-header, .spr-review-footer { padding-left: 16px; padding-right: 16px; } .spr-thread-list { padding-left: 16px; padding-right: 16px; } .spr-composer { margin-left: 16px; margin-right: 16px; } }
 
 /* Review panel tabs and the in-canvas section editor (standard Technical Proposals). */
-.spr-panel-tabs { display: flex; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--spr-line); flex: none; }
-.spr-panel-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--spr-muted); font-weight: 600; cursor: pointer; }
+.spr-panel-tabs { display: flex; width: 100%; min-width: 0; max-width: 100%; gap: 4px; padding: 8px 12px 0; border-bottom: 1px solid var(--spr-line); flex: none; overflow-x: scroll; overflow-y: hidden; scrollbar-width: thin; scrollbar-gutter: stable; overscroll-behavior-x: contain; touch-action: pan-x; }
+.spr-panel-tabs::-webkit-scrollbar { height: 8px; }
+.spr-panel-tabs::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: #b8c2d8; background-clip: padding-box; }
+.spr-panel-tabs::-webkit-scrollbar-track { background: #f4f6fa; }
+.spr-panel-tabs button { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--spr-muted); font-weight: 600; cursor: pointer; flex: 0 0 auto; white-space: nowrap; }
 .spr-panel-tabs button svg { width: 15px; height: 15px; }
 .spr-panel-tabs button[aria-selected='true'] { color: var(--spr-purple); border-bottom-color: var(--spr-purple); }
 .spe-panel { display: flex; flex: 1 1 0; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 18px; }
@@ -223,8 +226,6 @@
 .ssr-actions, .ssr-nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .ssr-nav { justify-content: space-between; border-top: 1px solid var(--spr-line); padding-top: 10px; }
 /* New version panel: missing content, suggestions and full regeneration. */
-.spr-panel-tabs { overflow-x: auto; }
-.spr-panel-tabs button { white-space: nowrap; }
 .snv-intro { display: grid; gap: 8px; justify-items: start; }
 .snv-intro h2 { margin: 0; font-size: 16px; }
 .snv-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-top: 1px solid var(--spr-line); padding-top: 10px; }
