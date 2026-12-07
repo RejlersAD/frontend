@@ -1946,6 +1946,12 @@ const PurchaseOrderForm = ({
     }
     if (requireSummary && !formData.summary?.trim())
       newErrors.summary = "Summary is required before sending to vendor";
+    if (
+      requireSummary &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(formData.seller_email || "").trim())
+    ) {
+      newErrors.seller_email = "A valid vendor email is required before transmission";
+    }
     if (editData && !requireSummary) {
       // A partial metadata correction must not require repairing unrelated
       // missing fields on an older imported order before it can be saved.
@@ -2131,7 +2137,6 @@ const PurchaseOrderForm = ({
       for (const field of ["project", "enterprise_project", "pr_reference"]) {
         if (payload[field] === "") payload[field] = null;
       }
-      if (sendToVendor) payload.status = "sent";
       let submitData = payload;
       let config = { suppressErrorToast: true };
 
@@ -2181,7 +2186,18 @@ const PurchaseOrderForm = ({
         setDraftId(response.data.id);
       }
 
-      const saved = response.data;
+      let saved = response.data;
+      if (sendToVendor) {
+        const transmission = await apiClient.post(
+          `/procurement/orders/${saved.id}/send_to_vendor/`,
+          {
+            request_id: crypto.randomUUID(),
+            expected_updated_at: saved.updated_at,
+          },
+          { suppressErrorToast: true },
+        );
+        saved = transmission.data;
+      }
       persistedOrderIdRef.current = saved.id;
       setDraftId(saved.id);
       const baseline = purchaseOrderSavedValues(preparedFormData, saved);
@@ -2227,7 +2243,7 @@ const PurchaseOrderForm = ({
       const poLabel = saved.po_number || formData.po_number || "Purchase Order";
       if (sendToVendor) {
         await draftRecovery.clear();
-        toast.success("Purchase order issued.");
+        toast.success("Email transport accepted the purchase order. Vendor receipt is not yet confirmed.");
       } else if (isExistingOrder) {
         toast.success(`${poLabel} saved successfully.`);
       } else {

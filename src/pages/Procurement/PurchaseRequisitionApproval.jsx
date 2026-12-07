@@ -31,6 +31,7 @@ import useUploadedPurchaseOrderSources from './useUploadedPurchaseOrderSources';
 import { displayApprovalWorkflow, nameOnly } from '../../utils/employeeDisplayName';
 import { buildProcurementPdfFilename } from '../../utils/procurementPdfFilename';
 import { activeApprovalStages, approvalSignatureEvidence, canDecideProcurement, isAssignedApprover } from '../../utils/procurementApproval';
+import './PurchaseRequisitionApproval.css';
 import {
   ArrowLeftIcon,
   ArrowDownTrayIcon,
@@ -711,8 +712,8 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
           <PurchaseRequisitionDocumentPreview requisition={requisition} live documentOnly />
         </div>
       </div>}
-      <div className={pageMode ? 'min-h-[calc(100vh-4rem)] bg-slate-50' : 'fixed inset-0 z-50 overflow-y-auto bg-slate-50'}>
-        <div className="mx-auto min-h-full w-full max-w-4xl px-4 py-5 sm:px-6 lg:px-8">
+      <div className={`pr-approval-workspace ${pageMode ? 'min-h-[calc(100vh-4rem)] bg-slate-50' : 'fixed inset-0 z-50 overflow-y-auto bg-slate-50'}`}>
+        <div className="pr-approval-container mx-auto min-h-full w-full px-4 py-5 sm:px-6 lg:px-8">
           {submissionConflict && <div role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
             <p>{submissionConflict}</p><p>Reload and review the latest recommendation before continuing.</p>
             <button type="button" className="mt-2 font-semibold underline" onClick={reloadLatestRecord} disabled={reloadingRecord}>{reloadingRecord ? 'Reloading...' : 'Reload latest version'}</button>
@@ -720,7 +721,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
           
           {/* Modal Header */}
           <header className="mb-5 rounded-xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-5">
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
+            <div className="pr-approval-header-layout">
               <div className="flex min-w-0 items-start gap-3">
                 <button type="button" onClick={onClose} aria-label="Back to Purchase Recommendations" title="Back to Purchase Recommendations" className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                   <ArrowLeftIcon className="h-4 w-4" />
@@ -733,7 +734,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                   </div>
                 </div>
               </div>
-              <section className="min-w-0 flex-1 xl:mx-6" aria-label="Approval history">
+              <section className="pr-approval-history min-w-0" aria-label="Approval history">
                 {!approvalHierarchy.length && !sourceApprovalHistory.length && <p className="mb-1 text-xs text-slate-600">Approval workflow has not been configured.</p>}
                 {showingSourceHistory && <p className="mb-1 text-xs text-slate-600">Approvals recorded on uploaded PR{!requisition.price_remarks_data?.signed_document_verification?.signed_off && ' · Signature verification incomplete'}</p>}
                 <div className="flex min-w-0 flex-wrap rounded-lg border border-slate-200 bg-slate-50" role="list" aria-label="Approval workflow progress">
@@ -791,7 +792,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
           {isRevised && <div className="mb-4"><RequisitionRevisionHistory requisition={requisition} /></div>}
 
           {/* Modal Content Body */}
-          <main>
+          <div className="pr-approval-content">
             <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
               
               {/* Left Column - PR Form Information */}
@@ -1171,7 +1172,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
 
               </aside>
             </div>
-          </main>
+          </div>
 
           {/* Modal Footer */}
           {!pageMode && <div className="mt-6 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">

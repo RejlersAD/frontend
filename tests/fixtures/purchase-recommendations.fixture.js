@@ -23,7 +23,7 @@ export function recommendationRecords() {
     approved_at: null, approved_by: null, linked_po_id: null, po_number_reference: '', po_applicable: true, current_approval_step: 0, items: [],
   }
   const cases = [
-    { status: 'in_review', product_service: 'Control valve engineering package', priority: 'high', review_due_at: '2026-09-14T12:00:00Z', approval_workflow_config: stages(), price_remarks_data: { payment_terms: 'Net 30 days', comparative_prices: [{ vendor: 'Atlas Industrial Supplies', price: 128000 }, { vendor: 'Summit Engineering', price: 135000 }] }, attachments: [{ filename: 'technical-scope.pdf', file_size: 4096, uploaded_at: '2026-09-12T08:00:00Z', s3_key: 'isolated/technical-scope.pdf' }] },
+    { status: 'in_review', can_cancel: true, product_service: 'Control valve engineering package', priority: 'high', review_due_at: '2026-09-14T12:00:00Z', approval_workflow_config: stages(), price_remarks_data: { payment_terms: 'Net 30 days', comparative_prices: [{ vendor: 'Atlas Industrial Supplies', price: 128000 }, { vendor: 'Summit Engineering', price: 135000 }] }, attachments: [{ filename: 'technical-scope.pdf', file_size: 4096, uploaded_at: '2026-09-12T08:00:00Z', s3_key: 'isolated/technical-scope.pdf' }] },
     { status: 'submitted', product_service: 'Instrumentation inspection services', total_price: '36000', net_total_excl_vat: '36000', review_due_at: '2026-09-17T12:00:00Z', approval_workflow_config: stages() },
     { status: 'draft', product_service: 'Cable installation materials', vendor: 22, vendor_name: 'Summit Cable Trading', supplier_name: 'Summit Cable Trading', vendor_details: { id: 22, name: 'Summit Cable Trading', status: 'active' }, issued_by: 8, requested_by: 8, issued_by_name: 'Samir Ali', requester_name: 'Samir Ali', required_date: null, total_price: '42000', approval_workflow_config: stages(), created_at: '2026-08-01T08:00:00Z', updated_at: '2026-08-01T08:00:00Z' },
     { status: 'approved', product_service: 'Approved pump procurement package', total_price: '98000', approved_at: '2026-09-10T09:00:00Z', approved_by: 8, approval_workflow_config: stages().map(stage => ({ ...stage, status: 'approved', approved_at: '2026-09-10T09:00:00Z', approved_by_id: stage.user_id })) },
@@ -97,6 +97,17 @@ export async function recommendationHarness(page, options = {}) {
         const order = { id: '102', po_number: 'PO-TEST-002', status: 'draft', title: record.product_service, currency: record.currency, total_amount: record.total_price, items: [] }
         state.orders.push(order)
         return reply(route, { purchase_order: order }, 201)
+      }
+      const cancellation = path.match(/\/requisitions\/([^/]+)\/cancel\/$/)
+      if (cancellation && method === 'POST') {
+        const record = state.props.requisitions.find(row => row.id === cancellation[1])
+        if (!record?.can_cancel) return reply(route, { detail: 'This recommendation cannot be cancelled.' }, 400)
+        if (!String(body?.reason || '').trim() || !body?.expected_updated_at) {
+          return reply(route, { reason: 'Reason and saved timestamp are required.' }, 400)
+        }
+        Object.assign(record, { status: 'cancelled', can_cancel: false })
+        Object.assign(state.details[record.id], record)
+        return reply(route, record)
       }
       if (/\/requisitions\/[^/]+\/export_pdf\/$/.test(path)) return route.fulfill({ status: 200, contentType: 'application/pdf', headers: { 'content-disposition': 'attachment; filename="PR-TEST.pdf"' }, body: '%PDF-1.4\n% Synthetic isolated PDF\n%%EOF' })
       const approvalRecord = path.match(/\/requisitions\/([^/]+)\/approval-record-pdf\/$/)

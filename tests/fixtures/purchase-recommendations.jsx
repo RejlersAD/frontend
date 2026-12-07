@@ -29,7 +29,7 @@ function Harness() {
   return <main className={parameters.get('shell') === 'true' ? 'recommendation-test-shell' : undefined}>
     <PurchaseRecommendations {...props} onRefresh={action('refresh')} onCreate={action('create')}
       onImportPdf={action('importPdf')} onImportExcel={action('importExcel')} onExport={action('export')}
-      onOpen={action('open')} onEdit={action('edit')} onDelete={action('delete')} onConvert={action('convert')}
+      onOpen={action('open')} onEdit={action('edit')} onCancel={action('cancel')} onDelete={action('delete')} onConvert={action('convert')}
       onPdf={action('pdf')} onApproveSelected={rows => { action('approveSelected')(rows); return props.approvalResult ?? rows.map(row => row.id) }}
       canModify={permitted('modify')} canDelete={permitted('delete')} canConvert={permitted('convert')} canApprove={permitted('approve')} />
   </main>
