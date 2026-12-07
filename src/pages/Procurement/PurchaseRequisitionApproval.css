@@ -1,0 +1,32 @@
+.pr-approval-workspace,
+.pr-approval-container,
+.pr-approval-content {
+  min-width: 0;
+  width: 100%;
+}
+
+.pr-approval-container {
+  max-width: 1440px;
+}
+
+.pr-approval-header-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  min-width: 0;
+}
+
+.pr-approval-history {
+  overflow: visible;
+}
+
+.pr-approval-history [role='list'] {
+  width: 100%;
+}
+
+@media (min-width: 1280px) {
+  .pr-approval-header-layout {
+    grid-template-columns: minmax(180px, 0.75fr) minmax(420px, 2fr) auto;
+  }
+}
