@@ -958,6 +958,8 @@ function OrganizationTab({ ctx, reload, setFlash }) {
   }), "Security and governance policy saved.");
 
   const modelKey = m => m.model_id;
+  // Web search runs on Claude only, so an approved list without a Claude model blocks it.
+  const webNeedsClaude = x => !!x.allow_web_search && !!x.allowed_chat_models?.length && !x.allowed_chat_models.some(id => /^(anthropic:|claude)/i.test(id));
   const toggleModel = id => set({ allowed_chat_models: policy.allowed_chat_models.includes(id) ? policy.allowed_chat_models.filter(x => x !== id) : [...policy.allowed_chat_models, id] });
   const configuredIds = new Set(models.map(modelKey));
   const extraModels = policy.allowed_chat_models.filter(id => !configuredIds.has(id) && !configuredIds.has(id.split(":").slice(1).join(":")));
@@ -993,6 +995,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
           <p className="text-xs text-[var(--rd-text-muted)]">
             What your organization&apos;s saved policy does right now. Everything is off until switched on.
             {canEditPolicy && (dirty ? " Save or discard your policy changes below to use these switches." : " Switches save straight away.")}
+            {!canEditPolicy && " Only organization owners, admins and security officers can change these switches."}
           </p>
           <ul className="mt-2 grid divide-y divide-[var(--rd-border-soft)] md:grid-cols-2 md:gap-x-8 md:divide-y-0">
             <PostureRow icon={Clock} title="Session timeout" on={!!saved.session_timeout_minutes} disabled={postureLocked}
@@ -1006,7 +1009,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
               detail={savedModels.length ? savedModels.join(", ") : "Every configured model is allowed"} />
             <PostureRow icon={Globe} title="Web search" on={!!saved.allow_web_search} disabled={postureLocked}
               onToggle={() => setPosture({ allow_web_search: !saved.allow_web_search }, saved.allow_web_search ? "Web search turned off." : "Web search turned on.")}
-              detail={saved.allow_web_search ? "Allowed with Claude; every search is in the audit log" : "Not allowed: answers use project data only"} />
+              detail={webNeedsClaude(saved) ? "Blocked: no Claude model is approved" : saved.allow_web_search ? "Allowed with Claude; every search is in the audit log" : "Not allowed: answers use project data only"} />
             <PostureRow icon={Archive} title="Data retention" on={!!saved.data_retention_days} note="manual" disabled={postureLocked}
               onToggle={() => (saved.data_retention_days ? setPosture({ data_retention_days: null }, "Data retention turned off: chats are kept.") : goToField("ret", "Enter how many days to keep chats (at least 30), then save the policy."))}
               detail={saved.data_retention_days ? `RADAI Intelligence chats older than ${saved.data_retention_days} days${retention?.enabled ? ` · ${retention.conversations} ready to delete` : ""}` : "Chats are kept"} />
@@ -1159,6 +1162,7 @@ function OrganizationTab({ ctx, reload, setFlash }) {
               <div className="pt-2">
                 <PolicyToggle checked={policy.allow_web_search} disabled={!canEditPolicy} onChange={v => set({ allow_web_search: v })}
                   title="Allow web search" hint="People can let RADAI search the public web (Claude models only). Questions leave RADAI, so searches avoid project details and every search is audit-logged." />
+                {webNeedsClaude(policy) && <p role="status" className="pb-2 pl-7 text-xs text-amber-800 dark:text-amber-200">Web search won&apos;t work: approve at least one Claude model above, or clear the list to allow every model.</p>}
                 <PolicyToggle checked={policy.ai_outputs_require_approval} disabled={!canEditPolicy} onChange={v => set({ ai_outputs_require_approval: v })} recordedOnly
                   title="AI outputs need engineer approval" hint="AI findings stay draft until a named engineer approves them." />
               </div>

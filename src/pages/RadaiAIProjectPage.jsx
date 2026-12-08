@@ -310,7 +310,7 @@ export default function RadaiAIProjectPage() {
     return !entry.supported;
   };
   const entryNotSupportedReason = (entry) => {
-    if (entry.id === "web") return webStatus.allowed ? (webSearch ? "Turn web search off" : "Let RADAI search the public web for this chat") : webStatus.reason;
+    if (entry.id === "web") return webStatus.allowed ? (webSearch ? "Turn web search off" : webStatus.notice || "Let RADAI search the public web for this chat") : webStatus.reason;
     if (entry.id === "design") return design === "rejlers" ? "Generated Word, PDF and Excel files use Rejlers branding. Click for plain files." : "Generated files are plain. Click to use Rejlers branding.";
     if (entry.id === "addProject") return "Move this chat into a project or save its files as project knowledge";
     if (!entry.supported) return "Not available in this phase.";
@@ -354,6 +354,17 @@ export default function RadaiAIProjectPage() {
     }).catch(() => { if (active) { setModels([]); setModelError("Model list could not be loaded. Check the Django connection."); } });
     return () => { active = false; };
   }, [projectId, projectModelsKey]);
+  // Teams & Governance was closed: pick up a web search setting changed there, keeping the chosen model.
+  const closeTeams = () => {
+    setTeamsOpen(false);
+    listAIChatModels(projectId || undefined)
+      .then((result) => setWebStatus(result.web_search || { allowed: false, reason: "" }))
+      .catch(() => {});
+  };
+  // Web search runs on Claude only: choosing another model (or a project that starts on one) turns it off.
+  useEffect(() => {
+    if (webSearch && selectedProvider && !["anthropic", "auto", "free"].includes(selectedProvider)) setWebSearch(false);
+  }, [webSearch, selectedProvider]);
   useEffect(() => {
     if (!["search", "history"].includes(view)) return;
     let active = true;
@@ -1048,7 +1059,7 @@ export default function RadaiAIProjectPage() {
         />
       )}
       {connectorsOpen && <RadaiConnectorsDialog onClose={() => { setConnectorsOpen(false); requestAnimationFrame(() => composer.current?.focus()); }} onAttach={attachFromConnector} />}
-      {teamsOpen && TEAMS_ON && createPortal(<TeamsGovernancePage fullscreen onClose={() => setTeamsOpen(false)} />, document.body)}
+      {teamsOpen && TEAMS_ON && createPortal(<TeamsGovernancePage fullscreen onClose={closeTeams} />, document.body)}
       <aside
         id="ai-nav"
         aria-label="RADAI Intelligence navigation"
@@ -1563,7 +1574,7 @@ export default function RadaiAIProjectPage() {
                               menuItemRefs.current[index] = element;
                             }}
                             onClick={() => handleMenuAction(entry)}
-                            className={`flex w-full cursor-default items-center gap-2 rounded-lg px-3 py-2 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--rd-accent)] ${disabled ? "opacity-50 text-[var(--rd-text-faint)] cursor-not-allowed" : "text-[var(--rd-text)] hover:bg-[var(--rd-bg)]"}`}
+                            className={`flex w-full ${entry.id === "web" ? "flex-wrap" : ""} cursor-default items-center gap-2 rounded-lg px-3 py-2 text-left text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--rd-accent)] ${disabled ? "opacity-50 text-[var(--rd-text-faint)] cursor-not-allowed" : "text-[var(--rd-text)] hover:bg-[var(--rd-bg)]"}`}
                             title={reason}
                           >
                             <entry.icon size={15} className="shrink-0" />
@@ -1580,6 +1591,9 @@ export default function RadaiAIProjectPage() {
                               <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium ${!webStatus.allowed ? "text-[var(--rd-text-faint)]" : webSearch ? "bg-[var(--ai-soft-nav)] text-[var(--ai-purple)]" : "bg-[var(--ai-surface-subtle)] text-[var(--ai-muted)]"}`}>
                                 {!webStatus.allowed ? "Unavailable" : webSearch ? "On" : "Off"}
                               </span>
+                            )}
+                            {entry.id === "web" && (disabled ? webStatus.reason : webStatus.notice) && (
+                              <span className="basis-full whitespace-normal pl-6 text-[11px] leading-4">{disabled ? webStatus.reason : webStatus.notice}</span>
                             )}
                             {entry.hint && !disabled && <span className="ml-auto truncate pl-2 text-[11px] text-[var(--rd-text-faint)]">{entry.hint}</span>}
                           </button>
