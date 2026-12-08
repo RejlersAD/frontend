@@ -55,6 +55,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const [tab, setTab] = useState(TABS[0]);
   const [dark, setDark] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [letters, setLetters] = useState([]);
   const [letterMessage, setLetterMessage] = useState("");
   const [previewSource, setPreviewSource] = useState(null);
@@ -106,9 +107,11 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
     { bid: "GO", conditional_bid: "CONDITIONAL GO", no_bid: "NO-GO" }[
       record.bid_decision
     ] || "";
+  // Without an evaluation yet, say so; "insufficient evidence" is a verdict.
+  const pending = !hasEvaluation && (!data || ["queued", "running"].includes(data.status));
   const recommendation = officialDecision || (hasEvaluation
     ? decisionLabel(evaluation.decision?.recommendation)
-    : "INSUFFICIENT EVIDENCE");
+    : pending ? "ANALYSIS IN PROGRESS" : "INSUFFICIENT EVIDENCE");
   const client = isMissing(summary.client_name)
     ? record.client_name
     : summary.client_name;
@@ -131,7 +134,9 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const scope = firstFact(facts, "scope");
   const deliverable = firstFact(facts, "deliverables");
   const deadline = analysisDueDateTime(record, summary);
-  const narrative = !hasEvaluation
+  const narrative = pending && !officialDecision
+    ? "The tender documents are being read. The recommendation appears here when the analysis completes."
+    : !hasEvaluation
     ? "Review the tender and internal bid position before committing. Confirm the key scope and commercial requirements before recording a decision."
     : recommendation === "NO-GO"
       ? (record.bid_decision_reason || "The recorded decision is to decline this pursuit.")
@@ -184,10 +189,20 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   };
 
   const refreshAnalysis = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
     try {
-      await salesService.startOpportunityAnalysis(record.id, true);
+      // Reads only new or changed files; otherwise refreshes the decision.
+      const response = validateAnalysis(
+        await salesService.startOpportunityAnalysis(record.id, true),
+        record.id,
+      );
+      setData(response);
+      setLoadError("");
     } catch {
-      // Analysis may already be running; the polling effect will pick up the status.
+      setLoadError("The analysis refresh could not be requested. Try again shortly.");
+    } finally {
+      setRefreshing(false);
     }
     setRefreshKey((value) => value + 1);
   };
@@ -342,9 +357,12 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
           <button
             type="button"
             aria-label="Refresh briefing"
+            title="Check for new files and refresh the recommendation"
             onClick={refreshAnalysis}
+            disabled={refreshing}
+            aria-busy={refreshing}
           >
-            <RefreshCw size={15} />
+            <RefreshCw size={15} className={refreshing ? "soa-spin" : undefined} />
           </button>
         </div>
       </header>
