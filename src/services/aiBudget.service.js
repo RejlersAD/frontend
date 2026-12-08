@@ -9,6 +9,10 @@ export const getBudgetAccess = () => unwrap(apiClient.get(`${ROOT}me/`, options)
 export const listBudgets = (search = '', signal) => unwrap(apiClient.get(`${ROOT}budgets/`, { ...options, signal, params: search ? { search } : {} }))
 export const getBudget = projectId => unwrap(apiClient.get(`${ROOT}budgets/${projectId}/`, options))
 export const saveBudget = (projectId, body) => unwrap(apiClient.put(`${ROOT}budgets/${projectId}/`, body, options))
+// Extra budget: for this month only (and added to the total cap, when there is one).
+export const addExtra = (projectId, body) => unwrap(apiClient.post(`${ROOT}budgets/${projectId}/extra/`, body, options))
+export const declineExtra = (projectId, requestId, reason) => unwrap(apiClient.post(`${ROOT}budgets/${projectId}/extra/${requestId}/decline/`, { reason }, options))
+export const askExtra = (workspaceId, body) => unwrap(apiClient.post(`${ROOT}workspaces/${workspaceId}/extra/`, body, options))
 export const listDedicatedKeys = signal => unwrap(apiClient.get(`${ROOT}dedicated-keys/`, { ...options, signal }))
 export const setDedicatedKey = (credentialId, projectIds, reason, move = false) =>
   unwrap(apiClient.put(`${ROOT}dedicated-keys/${credentialId}/`, { project_ids: projectIds, reason, ...(move ? { move: true } : {}) }, options))

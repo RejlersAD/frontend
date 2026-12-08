@@ -59,3 +59,27 @@
 .aib-modes .aik-check:has(input:disabled){color:#7a8699;cursor:not-allowed}
 .aib-locked{display:block;margin:-2px 0 6px 25px;font-weight:400}
 .aib-steps{margin:6px 0 0;padding-left:18px;list-style:decimal}.aib-steps li{margin:2px 0}
+.aib-summary small{font-size:12px;color:#52637d}
+.aib-filters{margin:0;padding:12px 16px}
+.aib-empty{margin:0;padding:12px 16px;font-size:13px;color:#52637d}
+.aib-section{margin-top:16px}
+.aib-unlinked{list-style:none;margin:0;padding:0 16px 12px;font-size:13px}
+.aib-unlinked li{display:grid;grid-template-columns:2fr 1fr auto;gap:12px;padding:9px 0;border-top:1px solid #eef2f7}
+.aib-unlinked span{color:#52637d}
+.aib-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:8px 0 12px;font-size:12px}
+.aib-breakdown h3{margin:0 0 4px;font-size:12px;font-weight:600;color:#52637d}
+.aib-breakdown ul{list-style:none;margin:0;padding:0}
+.aib-breakdown li{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.aib-breakdown li span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){.aib-breakdown,.aib-unlinked li{grid-template-columns:1fr}}
+.aib-table th small,.aib-table td small{display:block;margin-top:3px}
+.aib-table tbody th{min-width:190px}.aib-table td:nth-child(2){min-width:120px;word-break:normal;overflow-wrap:normal}
+.aib-table thead th,.aib-table .aik-row-actions button{white-space:nowrap}
+.aik-table-scroll .aib-table th,.aik-table-scroll .aib-table td{padding:13px 11px}
+.aib-table .aik-row-actions button svg{display:inline;vertical-align:-2px}
+.aib-requests{margin-bottom:16px;border-color:#e9c779}
+.aib-requests ul{list-style:none;margin:0;padding:0 16px}
+.aib-requests li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 0;border-top:1px solid #eef2f7;font-size:13px}
+.aib-requests li>div{flex:1;min-width:240px}.aib-requests small{display:block;margin-top:3px;color:#52637d;font-size:12px}
+.aib-table .aik-row-actions{min-width:0;flex-direction:column;align-items:flex-start;gap:6px}
+.aib-table td:nth-child(n+3){overflow-wrap:normal}.aib-table .aib-bar{width:90px}.aib-table .aik-badge{white-space:nowrap}

@@ -37,7 +37,7 @@ export default function AIKeyProjects({ credential, assigned, onSaved, onClose }
   const clients = useMemo(() => [...new Set(projects.map(row => row.client).filter(Boolean))].sort(), [projects])
   const shown = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    return projects.filter(row => (!needle || `${row.code} ${row.name} ${row.client}`.toLowerCase().includes(needle))
+    return projects.filter(row => (!needle || `${row.code} ${row.name} ${row.client} ${(row.ai_projects || []).join(' ')}`.toLowerCase().includes(needle))
       && (!client || row.client === client)
       && (filter === 'all' || (filter === 'selected' && chosen.has(row.id)) || (filter === 'active' && ACTIVE.has(row.status))
         || (filter === 'budget' && row.budget_state !== 'no_budget') || (filter === 'pressure' && ['warning', 'exhausted'].includes(row.budget_state))
@@ -68,7 +68,7 @@ export default function AIKeyProjects({ credential, assigned, onSaved, onClose }
         {key.is_platform && <span className="aik-badge aib-key-scope">Platform default</span>}
         <span className="aib-muted">Last test: {key.last_test_status || 'not tested'}{key.last_tested_at ? ` · ${ago(key.last_tested_at)}` : ''}</span>
       </div>}
-      <p>A key restricted to projects is used only for their AI work (e.g. a client-funded key); other projects keep the platform key. A project can have one project key per provider.</p>
+      <p>A key restricted to projects is used only for their AI work (e.g. a client-funded key); other projects keep the platform key. A project can have one project key per provider. The list shows your RADAI Intelligence projects that have a project number.</p>
       {key?.is_platform && <div className="aik-message aik-warning" role="note"><AlertTriangle size={16} /><div>
         <strong>&ldquo;{credential.label}&rdquo; is the platform default for {PROVIDERS[key.provider] || key.provider}</strong>, so every project uses it. It can only serve selected projects once another {PROVIDERS[key.provider] || key.provider} key is the default; otherwise all other projects would lose {PROVIDERS[key.provider] || key.provider}.
         <ol className="aib-steps"><li>Add API key: add a second {PROVIDERS[key.provider] || key.provider} key (for example the company key).</li><li>In the {PROVIDERS[key.provider] || key.provider} card, open Provider settings and select the new key.</li><li>Come back here and choose Only selected projects.</li></ol>
@@ -92,14 +92,14 @@ export default function AIKeyProjects({ credential, assigned, onSaved, onClose }
             const [budgetLabel, tone] = Budget.BUDGET_STATES[row.budget_state] || [row.budget_state, '']
             return <label key={row.id} className={`aib-project ${chosen.has(row.id) ? 'aib-project-on' : ''}`}>
               <input type="checkbox" checked={chosen.has(row.id)} onChange={() => toggle(row.id)} />
-              <span className="aib-project-main"><strong>{row.code}</strong> {row.name}<small>{[row.client, row.status?.replace('_', ' ')].filter(Boolean).join(' · ')}</small></span>
+              <span className="aib-project-main"><strong>{row.code}</strong> {row.name}<small>{[row.ai_projects?.length ? row.ai_projects.join(', ') : 'Not in RADAI Intelligence', row.client, row.status?.replace('_', ' ')].filter(Boolean).join(' · ')}</small></span>
               <span className="aib-project-facts">
                 <span className={`aik-badge ${tone}`}>{budgetLabel}{row.remaining_usd !== null && row.budget_state !== 'no_budget' ? ` · ${Budget.usd(row.remaining_usd)} left` : ''}</span>
                 <small>{row.ai_calls_month ? `${row.ai_calls_month} AI calls · ${Budget.usd(row.spent_month_usd)} this month` : `Last AI use ${ago(row.last_ai_use)}`}</small>
                 {row.other_key && <small className="aib-warn-text">On “{row.other_key.label}”</small>}
               </span>
             </label>
-          })}{!shown.length && <p className="aib-muted">No projects match.</p>}</div>}
+          })}{!shown.length && <p className="aib-muted">{projects.length ? 'No projects match.' : 'No RADAI Intelligence project is linked to a project number yet.'}</p>}</div>}
         </>}
         <div className="aib-impact" aria-live="polite">
           <CheckCircle2 size={15} />

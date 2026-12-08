@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import { Activity, CheckCircle2, CircleDollarSign, KeyRound, Loader2, PauseCircle, RefreshCw, AlertTriangle } from 'lucide-react'
-import { BUDGET_STATES, getWorkspaceUtilisation, usd } from '../services/aiBudget.service'
+import { BUDGET_STATES, askExtra, budgetError, getWorkspaceUtilisation, usd } from '../services/aiBudget.service'
 
 // One "AI usage & budget" card for the project Overview: the project's AI budget (what is left, when AI pauses) and
 // the live status of the AI keys it uses, from one API. Keys themselves are never sent to the browser.
@@ -25,6 +25,31 @@ const ago = value => {
   return new Date(value).toLocaleDateString()
 }
 const tokens = n => n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n || 0)
+
+/** The project team asks an AI budget manager for extra budget; one request at a time. */
+function ExtraBudget({ projectId, extra, muted, onAsked }) {
+  const [open, setOpen] = useState(false), [amount, setAmount] = useState(''), [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false), [error, setError] = useState('')
+  const submit = async event => {
+    event.preventDefault()
+    setBusy(true); setError('')
+    try { await askExtra(projectId, { amount_usd: amount, reason }); setOpen(false); setAmount(''); setReason(''); await onAsked() }
+    catch (problem) { setError(budgetError(problem)) } finally { setBusy(false) }
+  }
+  return <div className="mt-2 text-sm">
+    {extra.paused && <p className="text-[var(--rd-danger)]">AI is paused for this project because its budget is used up.</p>}
+    {extra.request ? <p className={muted}>{extra.request.by} asked for {usd(extra.request.amount_usd)} extra {ago(extra.request.at)}. Waiting for an AI budget manager.</p>
+      : !open ? <button type="button" className="rd-btn mt-1" onClick={() => setOpen(true)}>Ask for extra budget</button>
+        : <form onSubmit={submit} className="mt-2 flex flex-wrap items-end gap-2">
+          <label className="text-xs font-medium">Amount (USD)<input required autoFocus inputMode="decimal" className="rd-input mt-1 block w-28" value={amount} onChange={e => setAmount(e.target.value)} placeholder="50" /></label>
+          <label className="min-w-[220px] flex-1 text-xs font-medium">What is it for?<input required minLength={5} maxLength={2000} className="rd-input mt-1 block w-full" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. 40 more P&amp;IDs to check" /></label>
+          <button type="submit" className="rd-btn rd-btn-primary" disabled={busy || !(Number(amount) > 0) || reason.trim().length < 5}>Send request</button>
+          <button type="button" className="rd-btn" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+        </form>}
+    {error && <p role="alert" className="mt-1 text-[var(--rd-danger)]">{error}</p>}
+  </div>
+}
+ExtraBudget.propTypes = { projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired, extra: PropTypes.object.isRequired, muted: PropTypes.string, onAsked: PropTypes.func.isRequired }
 
 export default function RadaiKeyUtilisation({ project, card, muted }) {
   const [data, setData] = useState(null)
@@ -81,11 +106,11 @@ export default function RadaiKeyUtilisation({ project, card, muted }) {
         </div>
         <p className={`mt-1.5 text-sm ${muted}`}>
           {budget.remaining_usd !== null ? <><strong className="text-[var(--rd-text)]">{usd(budget.remaining_usd)}</strong> left</> : 'No cap'}
-          {budget.monthly_usd !== null && <> · this month {usd(budget.spent_month_usd)} of {usd(budget.monthly_usd)}</>}
+          {budget.monthly_usd !== null && <> · this month {usd(budget.spent_month_usd)} of {usd(budget.month_limit_usd)}{Number(budget.extra_month_usd) > 0 && ` (includes ${usd(budget.extra_month_usd)} extra)`}</>}
           {budget.total_usd !== null && <> · total {usd(budget.spent_total_usd)} of {usd(budget.total_usd)}</>}
         </p>
-        {budget.state === 'exhausted' && <p className="mt-1 text-sm text-[var(--rd-danger)]">AI answers for this project are paused until an AI budget manager raises the budget.</p>}
       </div>}
+      {data.extra?.can_ask && <ExtraBudget projectId={project.id} extra={data.extra} muted={muted} onAsked={load} />}
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
         {data.providers.map(row => {
           const [label, tone] = STATE[row.state] || [row.state, 'off']

@@ -197,7 +197,7 @@ export default function AIAPIKeys() {
       {budgets && <button type="button" role="tab" aria-selected={tab === 'budgets'} onClick={() => choose('budgets')}><ShieldCheck size={15} />Project budgets</button>}
     </nav>
     {tab === 'keys' ? <AIKeysConsole key={user?.user?.id || user?.id} /> : <section className="aik-page" aria-labelledby="ai-budgets-title">
-      <header className="aik-header"><div><div className="aik-breadcrumb">Administration <ChevronRight size={13} /> AI configuration</div><h1 id="ai-budgets-title"><ShieldCheck size={24} />Project AI budgets</h1><p>Allocate AI spend in US dollars per enterprise project. RAD Intelligence and AI features stop for a project when its budget is used up.</p></div></header>
+      <header className="aik-header"><div><div className="aik-breadcrumb">Administration <ChevronRight size={13} /> AI configuration</div><h1 id="ai-budgets-title"><ShieldCheck size={24} />Project AI budgets</h1><p>Set how much each RADAI Intelligence project may spend on AI, in US dollars. AI pauses for a project when its budget is used up.</p></div></header>
       <AIBudgets />
     </section>}
   </>
