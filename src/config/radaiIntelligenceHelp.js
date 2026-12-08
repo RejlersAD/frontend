@@ -18,8 +18,8 @@ export const RADAI_INTELLIGENCE_ARTICLES = [
     { heading: 'The workflow at a glance', image: { src: '/help/radai-intelligence/flow-overview.svg', alt: 'Flow chart: create the project, link the enterprise project, file the documents, ask in the chat, RADAI answers from project evidence; if a deliverable is needed, click Run, RADAI builds a draft revision, the preview opens, the engineer checks every Verify item, then approve and issue.' } },
     { heading: 'Your first five minutes', steps: [
       'Open Projects (left panel) and open your project, or create one with New project.',
-      'In the project, open Connections and link it to the enterprise project, so RADAI can read and save files in the project folder.',
-      'Open Files and put your documents in the standard folders (P&IDs in 5. Engineering/5.1 Process/PRO-006 P&IDs, client data in 4. Client Input Data).',
+      'In the project, open Files and enter the project number. RADAI opens the project\'s folder if it already exists, or creates the project and its folders.',
+      'Put your documents in the standard folders (P&IDs in 5. Engineering/5.1 Process/PRO-006 P&IDs, client data in 4. Client Input Data).',
       'Click Chat in this project and ask a question, or open the Engineering tab and pick a deliverable.',
       'Click any file name in an answer to preview it on the right.',
     ] },
@@ -121,7 +121,7 @@ export const RADAI_INTELLIGENCE_ARTICLES = [
   ]),
 
   article('project-files', 'Project files and the folder standard', 'Where documents go, and how RADAI helps you file them.', [
-    { heading: 'The folder standard', body: 'Each project folder follows the company standard (377 folders). The main ones:' },
+    { heading: 'The folder standard', body: 'Each project folder follows the company standard (up to 377 folders). The main ones:' },
     { heading: 'Main folders', table: { columns: ['Folder', 'Put here'], rows: [
       ['1. Contract & Commercial', 'Contract, POs, variations, invoices, proposals'],
       ['2. Project Management', 'Schedule (P6 .xer), reports, meetings (MoM), organisation & RACI'],
@@ -133,6 +133,11 @@ export const RADAI_INTELLIGENCE_ARTICLES = [
       ['8. Deliverables & Transmittals', 'Transmittals and client comments (CRS)'],
       ['9. Archive', 'Superseded revisions (RADAI moves old line list revisions here)'],
     ] } },
+    { heading: 'Departments', steps: [
+      'When you create a project in its Files tab, tick the departments the project needs. Only those get folders in 5. Engineering and 8. Deliverables & Transmittals; the common folders are always there.',
+      'To change it later, open Files › Departments (project owner, project manager, folder editor or administrator).',
+      'A department you untick goes to the trash only when nobody has put files in it. Otherwise it stays.',
+    ] },
     { heading: 'Smart filing', steps: [
       'When you upload, RADAI suggests the folder from the file name and the register (for example a CRS goes to Client Comments).',
       'The Overview recommendations flag files in the wrong place and offer to move them.',
@@ -235,7 +240,7 @@ export const RADAI_INTELLIGENCE_ARTICLES = [
       'When a provider runs out of credit, chats switch to another model and say so; line lists lose their AI check until it is fixed.',
       'The project Models tab shows each platform state (ready, no key, key disabled, out of credit, blocked by policy), so you can see what to fix.',
     ] },
-    { heading: 'Budgets', body: 'AI Keys & Budgets sets spending limits. Usage per project shows on its Overview (AI usage & budget), including the AI reading of drawings for line lists.' },
+    { heading: 'Budgets', body: 'AI Keys & Budgets sets spending limits. Usage per project shows on its Overview (AI usage & budget), including the AI reading of drawings for line lists. When a project needs more to finish, its team can ask for extra budget there. Managers answer under AI Keys & Budgets, or use Add extra. Extra applies to the current month; a total cap rises by the same amount.' },
   ]),
 
   article('good-practice', 'Good practice and limits', 'Use AI output safely.', [

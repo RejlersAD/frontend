@@ -193,7 +193,7 @@ export default function RadaiProjectsBoard({ projects, loading, busy, onCreate, 
           </div>
           <div className="mt-4 flex items-center gap-3">
             <button type="submit" disabled={busy || !form.name.trim()} className="radai-ai-new-chat !h-10 px-4 disabled:opacity-50"><Plus size={16} />Create project</button>
-            <span className="text-xs text-[var(--ai-faint)]">Next you can add instructions and upload reference files.</span>
+            <span className="text-xs text-[var(--ai-faint)]">Next you can add instructions, and set up its folders for the departments you choose (Files tab).</span>
           </div>
         </form>
       )}

@@ -78,7 +78,12 @@ export const setProjectHidden = (projectId, hidden) => unwrap(apiClient.post(`${
 export const importStandardZip = file => { const body = new FormData(); body.append('file', file); return unwrap(apiClient.post(`${ROOT}/managed/standard/import/`, body, { ...requestOptions, timeout: 300000 })) }
 export const importBuiltInStandard = () => unwrap(apiClient.post(`${ROOT}/managed/standard/import/`, { source: 'default' }, { ...requestOptions, timeout: 300000 }))
 export const setupAllProjects = () => unwrap(apiClient.post(`${ROOT}/managed/setup-all/`, {}, requestOptions))
-export const setupProjectFiles = projectId => unwrap(apiClient.post(`${ROOT}/managed/projects/${projectId}/setup/`, {}, { ...requestOptions, timeout: 300000 }))
+// Departments (disciplines) of the Project Setup Standard; a new project sends its choice in custom_fields.
+export const DEPARTMENTS_FIELD = 'project_files_departments'
+export const departmentCatalogue = () => unwrap(apiClient.get(`${ROOT}/managed/departments/`, requestOptions))
+export const scopeDepartments = scope => unwrap(apiClient.get(`${ROOT}/scopes/${scope}/departments/`, requestOptions)).then(data => data.departments)
+export const changeDepartments = (scope, departments) => unwrap(apiClient.post(`${ROOT}/scopes/${scope}/departments/`, { departments }, { ...requestOptions, timeout: 300000 }))
+export const setupProjectFiles = (projectId, departments = null) => unwrap(apiClient.post(`${ROOT}/managed/projects/${projectId}/setup/`, departments ? { departments } : {}, { ...requestOptions, timeout: 300000 }))
 export const listManagedScopes = (purpose = 'projects', signal) => readAll('scopes', { purpose }, signal)
 export const getScope = id => unwrap(apiClient.get(`${ROOT}/scopes/${id}/`, requestOptions))
 export const listFolder = (scope, parentPath, signal) => readAll('entries', { scope, parent_path: parentPath }, signal)

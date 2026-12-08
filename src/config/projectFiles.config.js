@@ -37,8 +37,15 @@ export const PROJECT_FILES_TEXT = {
   notLinked: 'Link this AI project to an enterprise project (Connections tab) to get its project folder.',
   notLinkedViewer: 'This AI project has no project folder yet. Ask its owner to set one up here.',
   setupTitle: 'Set up the project folder',
-  setupIntro: 'Create the project in RADAI (or link an existing one). Its folder is built from the Project Setup Standard: all standard folders, the Deliverables Register, logs and Filing Matrix.',
-  setupNote: 'The project also appears in Projects with you as owner. Files belong to the project, so they stay even if this AI project is deleted.',
+  setupIntro: 'Enter the project number or name. If the project is already in RADAI, its folder opens here. If not, RADAI creates it with the standard folders, Deliverables Register, logs and Filing Matrix.',
+  setupNumberTaken: 'This number is already used by a project you cannot open, or by a deleted one. Check the number, or ask the project owner to add you.',
+  setupNoFolder: 'No folder to open yet. If the project has none, RADAI builds it with every department.',
+  setupNote: 'A new project also appears in Projects, with you as owner. Files belong to the project, so they stay even if this AI project is deleted.',
+  departmentsTitle: 'Departments in this project',
+  departmentsLater: 'You can add or remove departments later with Departments in the Files toolbar.',
+  departmentsLink: 'An existing project keeps the folders it has. Change them with Departments in the Files toolbar.',
+  departmentsChange: 'Tick the departments this project needs. A new one gets its standard folders and templates. One you untick goes to the trash, but only if nobody has put files in it.',
+  departmentsNoProcess: 'Without Process there is no P&ID folder. Put reference P&IDs in 4. Client Input Data.',
   notSetUp: 'This project has no folder yet.',
   notShared: 'You do not have access to this project\'s files. Ask an administrator or the project owner.',
   canEdit: 'You can change these files. Every change is kept as a version or in the trash.',
@@ -62,6 +69,12 @@ export const FILING_SHORTCUTS = [
   { id: 'contract', label: 'Contract', path: '1. Contract & Commercial', hint: 'Contract, purchase order, variations' },
 ]
 
+/** The department whose folder holds the P&IDs that lists are drafted from; leaving it out shows a hint. */
+export const SOURCE_DRAWINGS_DEPARTMENT = 'Process'
+
+/** Project status as shown when a project already in RADAI is recognised. */
+export const PROJECT_STATUS_LABELS = { planning: 'Planning', active: 'Active', on_hold: 'On hold', completed: 'Completed', cancelled: 'Cancelled' }
+
 export const UPLOAD_LIMITS = {
   maxFilesPerUpload: 50, // backend accepts at most 50 per request
   maxFileBytes: 1024 * 1024 * 1024, // 1 GB, enforced by the backend too
@@ -72,6 +85,7 @@ export const CHANGE_LABELS = {
   new_version: 'New version', restore_version: 'Restored version', rename: 'Renamed', move: 'Moved', delete: 'Deleted',
   restore: 'Restored from trash', grant: 'Granted access', revoke: 'Removed access', job: 'Started an action',
   chat_pin: 'Used in chat', chat_unpin: 'No longer used in chat', knowledge_move: 'Moved from Knowledge',
+  departments: 'Changed departments',
   hide: 'Hidden from Project Files', show: 'Shown in Project Files',
 }
 

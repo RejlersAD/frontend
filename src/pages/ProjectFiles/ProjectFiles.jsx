@@ -3,11 +3,12 @@ import PropTypes from 'prop-types'
 import { useSelector } from 'react-redux'
 import { Navigate, useLocation } from 'react-router-dom'
 import {
-  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, FileText, Folder, FolderOpen, FolderPlus, History, ListChecks,
+  AlertTriangle, ArrowRightLeft, CheckCircle2, ChevronRight, Download, Eye, EyeOff, FileText, Folder, FolderOpen, FolderPlus, History, Layers, ListChecks,
   Loader2, MessageSquare, Pencil, RefreshCw, RotateCcw, Search, Settings2, Trash2, Upload, Users, X,
 } from 'lucide-react'
 import * as Files from '../../services/fileReplica.service'
 import { CHANGE_LABELS, FILING_SHORTCUTS, PROJECT_FILES_PLACEMENT, PROJECT_FILES_TEXT as TEXT, UPLOAD_LIMITS } from '../../config/projectFiles.config'
+import DepartmentPicker from './DepartmentPicker'
 import SetupProjectFolder from './SetupProjectFolder'
 import RadaiProjectActions from '../RadaiProjectActions'
 import './ProjectFiles.css'
@@ -91,6 +92,46 @@ function PlacementDialog({ scope, here, files, suggestions, onUpload, onClose })
       <button type="button" className="pf-button pf-primary" disabled={busy} onClick={submit}>{busy ? 'Uploading…' : `Upload ${files.length} file${files.length === 1 ? '' : 's'}`}</button></div>
   </Dialog>
 }
+
+/** Add or remove a project's departments, or choose them for a folder that is not built yet (`project`). */
+function DepartmentsDialog({ scope = null, project = null, onDone, onClose }) {
+  const [rows, setRows] = useState(null)
+  const [common, setCommon] = useState(null)
+  const [value, setValue] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const scopeId = scope?.id
+  useEffect(() => {
+    let live = true
+    const request = scopeId ? Files.scopeDepartments(scopeId).then(departments => ({ departments })) : Files.departmentCatalogue()
+    request.then(data => {
+      if (!live) return
+      setRows(data.departments); setCommon(data.common_folders ?? null)
+      setValue(data.departments.filter(row => !scopeId || row.included).map(row => row.name))
+    }).catch(err => { if (live) setError(Files.replicaError(err, 'Departments could not be loaded.')) })
+    return () => { live = false }
+  }, [scopeId])
+  const submit = async () => {
+    setBusy(true); setError('')
+    try { await onDone(scopeId ? await Files.changeDepartments(scopeId, value) : await Files.setupProjectFiles(project, value.length ? value : null)) }
+    catch (err) { setError(Files.replicaError(err, 'Departments could not be saved.')); setBusy(false) }
+  }
+  const unchanged = scopeId && rows?.every(row => row.included === value.includes(row.name))
+  const held = scopeId ? (rows || []).filter(row => row.files > 0 && !value.includes(row.name)) : []
+  return <Dialog title={scopeId ? 'Departments' : 'Set up folders'} onClose={onClose} busy={busy}>
+    {scopeId && <p className="pf-muted">{TEXT.departmentsChange}</p>}
+    {rows ? rows.length > 0 && <DepartmentPicker departments={rows} commonFolders={common} value={value} onChange={setValue} disabled={busy} /> : !error && <p className="pf-muted"><Loader2 size={15} className="pf-spin" /> Loading…</p>}
+    {held.length > 0 && <p className="pf-error" role="status">{held.map(row => row.name).join(', ')} will stay: people have put files there. Move or delete the files first.</p>}
+    {error && <p className="pf-error" role="alert">{error}</p>}
+    <div className="pf-actions"><button type="button" className="pf-button" onClick={onClose} disabled={busy}>Cancel</button>
+      <button type="button" className="pf-button pf-primary" disabled={busy || !rows || (rows.length > 0 && !value.length) || Boolean(unchanged)} onClick={submit}>{busy ? 'Saving…' : scopeId ? 'Save' : 'Set up folders'}</button></div>
+  </Dialog>
+}
+
+const departmentsNotice = result => [
+  result.added.length && `Added ${result.added.join(', ')}.`, result.removed.length && `Moved ${result.removed.join(', ')} to the trash.`,
+  result.kept.length && `Kept ${result.kept.map(row => row.name).join(', ')}: people have put files there.`,
+].filter(Boolean).join(' ') || 'Departments saved.'
 
 function MoveDialog({ scope, entry, onDone, onClose }) {
   const [path, setPath] = useState(scope.relative_path)
@@ -369,6 +410,7 @@ function Browser({ scope, isAdmin, onChanged, initialPath = '' }) {
           <button type="button" className="pf-button pf-primary" disabled={uploading !== null} onClick={() => fileInput.current?.click()}>{uploading !== null ? <><Loader2 size={16} className="pf-spin" />{uploading}%</> : <><Upload size={16} />Upload</>}</button>
           <input ref={fileInput} type="file" multiple hidden onChange={event => upload(event.target.files)} />
         </>}
+        {scope.can_choose_departments && !trashMode && <button type="button" className="pf-button" onClick={() => setDialog({ type: 'departments' })}><Layers size={16} />Departments</button>}
         {canEdit && <button type="button" className={`pf-button${trashMode ? ' pf-active' : ''}`} aria-pressed={trashMode} onClick={() => setTrashMode(value => !value)}><Trash2 size={16} />Trash</button>}
         {isAdmin && scope.source_purpose === 'projects' && <button type="button" className="pf-button" onClick={() => setDialog({ type: 'access' })}><Users size={16} />Access</button>}
         {canEdit && <button type="button" className="pf-button" onClick={() => setDialog({ type: 'history' })}><History size={16} />History</button>}
@@ -432,6 +474,8 @@ function Browser({ scope, isAdmin, onChanged, initialPath = '' }) {
       onUpload={uploadGroups} onClose={() => setDialog(null)} />}
     {dialog?.type === 'move' && <MoveDialog scope={scope} entry={dialog.entry} onDone={() => done('Moved.')} onClose={() => setDialog(null)} />}
     {dialog?.type === 'versions' && <VersionsDialog entry={dialog.entry} canEdit={canEdit} onDone={() => done('Version restored.')} onClose={() => setDialog(null)} />}
+    {dialog?.type === 'departments' && <DepartmentsDialog scope={scope} onClose={() => setDialog(null)}
+      onDone={result => { if (result.removed.length) setPath(scope.relative_path); done(departmentsNotice(result)) }} />}
     {dialog?.type === 'access' && <AccessDialog scope={scope} onClose={() => setDialog(null)} />}
     {dialog?.type === 'draft' && <Dialog title={`${dialog.docId}: draft or check`} onClose={closeDraft}>
       <p className="pf-muted">Reads the project&apos;s drawings and documents with AI (uses the project&apos;s AI budget). Choose which clouds on the drawings count. A run continues if you close this window; the result is saved in the folder.</p>
@@ -466,6 +510,7 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
   const [selected, setSelected] = useState(null)
   const [search, setSearch] = useState('')
   const [busyProject, setBusyProject] = useState(null)
+  const [choosing, setChoosing] = useState(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [showHidden, setShowHidden] = useState(false)
@@ -513,6 +558,7 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
     row.hidden ? `${row.code} is shown in Project Files again.` : `${row.code} is hidden from Project Files. Nothing was deleted.`)
 
   const setUp = async row => {
+    if (!row.scope) { setChoosing(row); return }  // a new folder: choose its departments first
     setBusyProject(row.project); setError('')
     try { const result = await Files.setupProjectFiles(row.project); await refresh(); if (result.scope) openScope(result.scope) }
     catch (err) { setError(Files.replicaError(err, 'Setup could not be completed.')) } finally { setBusyProject(null) }
@@ -571,6 +617,8 @@ export function ProjectFilesConsole({ initialProject = null, initialScope = null
           : <div className="pf-placeholder"><Folder size={40} /><p>Choose a project to see its files.</p></div>}
       </main>
     </div>
+    {choosing && <DepartmentsDialog project={choosing.project} onClose={() => setChoosing(null)}
+      onDone={async result => { setChoosing(null); await refresh(); if (result.scope) openScope(result.scope) }} />}
   </div>
 }
 
@@ -581,7 +629,7 @@ export function ProjectFilesPanel({ enterpriseProjectId, aiProject = null, onLin
   const [scope, setScope] = useState(null)
   const [state, setState] = useState('loading')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [choosing, setChoosing] = useState(false)
 
   const load = useCallback(async () => {
     if (!enterpriseProjectId) { setState('not_linked'); return }
@@ -594,12 +642,6 @@ export function ProjectFilesPanel({ enterpriseProjectId, aiProject = null, onLin
   }, [enterpriseProjectId])
   useEffect(() => { load() }, [load])
 
-  const setUp = async () => {
-    setBusy(true); setError('')
-    try { await Files.setupProjectFiles(enterpriseProjectId); await load() }
-    catch (err) { setError(Files.replicaError(err, 'Setup could not be completed.')) } finally { setBusy(false) }
-  }
-
   if (state === 'ready' && scope) return <div className="project-files pf-embedded"><Browser key={scope.id} scope={scope} isAdmin={isAdmin} initialPath={initialPath} /></div>
   if (state === 'not_linked' && aiProject?.role === 'owner' && onLinked) {
     return <div className="project-files pf-embedded"><div className="pf-placeholder"><SetupProjectFolder aiProject={aiProject} onLinked={onLinked} /></div></div>
@@ -608,7 +650,8 @@ export function ProjectFilesPanel({ enterpriseProjectId, aiProject = null, onLin
     {state === 'loading' ? <p className="pf-muted"><Loader2 size={15} className="pf-spin" /> Loading project files…</p> : <>
       <Folder size={40} />
       <p>{state === 'not_linked' ? (aiProject ? TEXT.notLinkedViewer : TEXT.notLinked) : state === 'none' ? (isAdmin ? TEXT.notSetUp : TEXT.notShared) : error}</p>
-      {state === 'none' && isAdmin && <button type="button" className="pf-button pf-primary" disabled={busy} onClick={setUp}>{busy ? 'Setting up…' : 'Set up folders from the standard'}</button>}
+      {state === 'none' && isAdmin && <button type="button" className="pf-button pf-primary" onClick={() => setChoosing(true)}>Set up folders from the standard</button>}
+      {choosing && <DepartmentsDialog project={enterpriseProjectId} onClose={() => setChoosing(false)} onDone={async () => { setChoosing(false); await load() }} />}
       {state === 'error' && <button type="button" className="pf-button" onClick={load}><RefreshCw size={16} />Try again</button>}
       {error && state !== 'error' && <p className="pf-error" role="alert">{error}</p>}
     </>}
@@ -625,7 +668,7 @@ export function ProjectFilesRedirect() {
 
 const scopeShape = PropTypes.shape({
   id: PropTypes.string.isRequired, relative_path: PropTypes.string.isRequired, source_purpose: PropTypes.string,
-  can_edit: PropTypes.bool, can_upload: PropTypes.bool,
+  can_edit: PropTypes.bool, can_upload: PropTypes.bool, can_choose_departments: PropTypes.bool,
 })
 const entryShape = PropTypes.shape({
   id: PropTypes.string.isRequired, name: PropTypes.string, relative_path: PropTypes.string, parent_path: PropTypes.string,
@@ -633,6 +676,7 @@ const entryShape = PropTypes.shape({
 })
 Dialog.propTypes = { title: PropTypes.string.isRequired, onClose: PropTypes.func.isRequired, children: PropTypes.node, busy: PropTypes.bool }
 NameDialog.propTypes = { title: PropTypes.string.isRequired, initial: PropTypes.string, action: PropTypes.func.isRequired, onDone: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired }
+DepartmentsDialog.propTypes = { scope: scopeShape, project: PropTypes.oneOfType([PropTypes.string, PropTypes.number]), onDone: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired }
 MoveDialog.propTypes = { scope: scopeShape.isRequired, entry: entryShape.isRequired, onDone: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired }
 VersionsDialog.propTypes = { entry: entryShape.isRequired, canEdit: PropTypes.bool, onDone: PropTypes.func.isRequired, onClose: PropTypes.func.isRequired }
 AccessDialog.propTypes = { scope: scopeShape.isRequired, onClose: PropTypes.func.isRequired }
