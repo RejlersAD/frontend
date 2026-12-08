@@ -13,27 +13,19 @@ import { reviewSections } from "./standardProposalPresentation";
 const POLL_MS = 4000;
 // What to do about each kind of gap (DEC-TP-001). Codes come from the build and the pre-generation check.
 const SUGGESTION = {
-  REQUIREMENT:
-    "Rewrite the section that should answer it, with the requirement as the note.",
-  OPEN_POINT:
-    "Get this from the bid team, then rewrite the section with the answer as the note.",
-  TB_AMENDMENT_UNRESOLVED:
-    "Confirm which requirement the bulletin changes and rewrite the affected section with it.",
-  EVIDENCE_REQUIRED:
-    "Enclose the company evidence for this section (Write tab › Evidence), then generate again.",
-  SECTION_NO_SOURCE:
-    "Add the tender document (SOW/TOR) that covers this section to the selection, then generate again.",
-  META_MISSING:
-    "Select the Request for Tender document so its reference is found, then generate again.",
-  PLANNING_NOT_CONNECTED:
-    "Connect the Planning project so the work schedule uses its duration and dates.",
-  REQUIREMENT_NOT_ADDRESSED:
-    "See the requirements listed above; rewrite the sections that should answer them.",
-  CLIENT_NAME_MISMATCH:
-    "Correct the client record if the tender name is the right one.",
-  SECTION_NOT_DRAFTED:
-    "Generate a new version; the writing service did not answer for this part.",
+  REQUIREMENT: "Rewrite the section that should answer it, with the requirement as the note.",
+  OPEN_POINT: "Get this from the bid team, then rewrite the section with the answer as the note.",
+  TB_AMENDMENT_UNRESOLVED: "Confirm which requirement the bulletin changes and rewrite the affected section with it.",
+  EVIDENCE_REQUIRED: "Enclose the company evidence for this section (Write tab › Evidence), then generate again.",
+  SECTION_NO_SOURCE: "Add the SOW/TOR for this section, then generate.",
+  META_MISSING: "Select the RFT document, then generate.",
+  PLANNING_NOT_CONNECTED: "Connect the Planning project.",
+  REQUIREMENT_NOT_ADDRESSED: "Rewrite the sections listed above.",
+  CLIENT_NAME_MISMATCH: "Correct the client record if needed.",
+  SECTION_NOT_DRAFTED: "Generate again.",
 };
+const PAGE_SIZE = 10;
+const fileName = (path) => String(path || "").split(/[\\/]/).pop();
 const REWRITABLE = new Set([
   "REQUIREMENT",
   "OPEN_POINT",
@@ -76,7 +68,7 @@ export function missingContent(content, plan) {
       code: "REQUIREMENT",
       group: "Tender requirements not addressed",
       text: requirement.requirement_text || row.requirement_id,
-      source: [row.authority || requirement.authority, requirement.source_file]
+      source: [row.authority || requirement.authority, fileName(requirement.source_file)]
         .filter(Boolean)
         .join(" · "),
     });
@@ -139,6 +131,7 @@ export default function SalesProposalNewVersion({
   const [job, setJob] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [shown, setShown] = useState({}); // items listed per group
   const running = Boolean(job && ["queued", "running"].includes(job.status));
   const items = useMemo(
     () => missingContent(current?.content, plan),
@@ -227,7 +220,6 @@ export default function SalesProposalNewVersion({
     if (!retry) return;
     setBusy("refresh");
     setError("");
-    setNotice("Refreshing the tender documents… this can take a few minutes.");
     try {
       await salesService.startOpportunityAnalysis(dealId);
       const deadline = Date.now() + ANALYSIS_TIMEOUT_MS;
@@ -247,12 +239,10 @@ export default function SalesProposalNewVersion({
         dealId,
         selection.source_keys,
       );
-      setNotice("");
       const { name, action } = retry;
       setBusy("");
       await start(name, action);
     } catch (failure) {
-      setNotice("");
       setError(
         failure?.message === "no-selection"
           ? "No tender documents are selected. Choose them in the Write tab, then generate again."
@@ -302,9 +292,11 @@ export default function SalesProposalNewVersion({
   return (
     <div className="spe-panel">
       <div className="snv-intro">
-        <h2>New version</h2>
-        <p className="spe-muted">Your current version {current.version}</p>
-        <div className="ssr-actions">
+        <h2>
+          New version{" "}
+          <span className="snv-version">Current: v{current.version}</span>
+        </h2>
+        <div className="snv-actions">
           <button
             type="button"
             className="spr-button spr-button-primary"
@@ -319,7 +311,7 @@ export default function SalesProposalNewVersion({
             className="spr-button"
             disabled={locked}
             onClick={generateWithoutAi}
-            title="Approved company text and quoted tender clauses only; every part needs editing before submission"
+            title="Approved company text and tender clauses only"
           >
             {busy === "generate-no-ai" ? "Starting…" : "Generate without AI"}
           </button>
@@ -340,24 +332,19 @@ export default function SalesProposalNewVersion({
       {busy === "refresh" && (
         <p className="spe-progress" role="status">
           <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
-          Refreshing the tender documents, then generating… this can take a few
-          minutes.
+          Refreshing documents, then generating…
         </p>
       )}
       {aiUnavailable && (
         <p className="spr-inline-error" role="alert">
-          The AI writing service is unavailable. You can generate without AI:
-          the proposal is assembled from approved company text and quoted tender
-          clauses, and every part is marked for editing.
+          AI is unavailable. Use “Generate without AI”.
         </p>
       )}
       {running && (
         <p className="spe-progress" role="status">
           <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
-          {job?.section_key
-            ? "Rewriting the section"
-            : "Generating the new version"}
-          … this takes a few minutes. You can keep reviewing.
+          {job?.section_key ? "Rewriting the section…" : "Generating…"} You can
+          keep reviewing.
         </p>
       )}
       {error && (
@@ -372,39 +359,65 @@ export default function SalesProposalNewVersion({
       )}
 
       <div className="snv-head">
-        <h3 className="ssr-label">Missing content and suggestions</h3>
+        <h3 className="ssr-label">
+          Missing content{" "}
+          {items.length > 0 && (
+            <span className="spr-comment-count">{items.length}</span>
+          )}
+        </h3>
         <button
           type="button"
-          className="spr-button"
+          className="snv-icon-button"
           disabled={checking || locked}
           onClick={check}
+          aria-label="Check again"
+          title="Check again"
         >
-          <RefreshCw size={14} aria-hidden="true" />
-          {checking ? "Checking…" : "Check again"}
+          <RefreshCw
+            size={15}
+            className={checking ? "ssp-spin" : undefined}
+            aria-hidden="true"
+          />
         </button>
       </div>
       {planError && <p className="spe-muted">{planError}</p>}
       {!items.length && !checking && (
-        <p className="spe-muted">Nothing missing.</p>
+        <p className="snv-empty">
+          <CheckCircle2 size={14} aria-hidden="true" /> Nothing missing.
+        </p>
       )}
-      {Object.entries(groups).map(([group, rows]) => (
-        <section key={group} className="snv-group" aria-label={group}>
-          <h4>
-            {group} <span className="spr-comment-count">{rows.length}</span>
-          </h4>
+      {Object.entries(groups).map(([group, rows], index) => {
+        const limit = shown[group] || PAGE_SIZE;
+        const codes = new Set(rows.map((item) => item.code));
+        const hint = codes.size === 1 ? SUGGESTION[rows[0].code] : "";
+        return (
+        <details
+          key={group}
+          className="snv-group"
+          role="region"
+          aria-label={group}
+          open={index === 0 || rows.length <= 3}
+        >
+          <summary>
+            <span>{group}</span>
+            <span className="spr-comment-count">{rows.length}</span>
+          </summary>
+          {hint && <p className="snv-hint">{hint}</p>}
           <ul>
-            {rows.slice(0, 30).map((item) => (
+            {rows.slice(0, limit).map((item) => (
               <li key={item.id} className="snv-item">
-                <p>
+                <p className="snv-text" title={item.text}>
                   <AlertTriangle size={13} aria-hidden="true" />
-                  {item.text}
+                  <span>{item.text}</span>
                 </p>
                 {item.source && (
-                  <small className="spe-muted">{item.source}</small>
+                  <small className="snv-source" title={item.source}>
+                    {item.source}
+                  </small>
                 )}
-                <p className="snv-suggestion">
-                  <strong>Suggestion:</strong> {SUGGESTION[item.code]}
-                </p>
+                {!hint && (
+                  <small className="snv-hint">{SUGGESTION[item.code]}</small>
+                )}
                 {REWRITABLE.has(item.code) && sections.length > 0 && (
                   <div className="snv-rewrite">
                     <label className="sr-only" htmlFor={`snv-${item.id}`}>
@@ -443,14 +456,24 @@ export default function SalesProposalNewVersion({
                 )}
               </li>
             ))}
-            {rows.length > 30 && (
-              <li className="spe-muted">
-                …and {rows.length - 30} more in the review summary.
-              </li>
-            )}
           </ul>
-        </section>
-      ))}
+          {rows.length > limit && (
+            <button
+              type="button"
+              className="snv-more"
+              onClick={() =>
+                setShown((previous) => ({
+                  ...previous,
+                  [group]: limit + PAGE_SIZE,
+                }))
+              }
+            >
+              Show more ({rows.length - limit})
+            </button>
+          )}
+        </details>
+        );
+      })}
     </div>
   );
 }
