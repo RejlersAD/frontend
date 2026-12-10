@@ -82,6 +82,9 @@ const save = (state) => {
   }
 };
 
+// The browser copy may have had its line records stripped to fit localStorage (see save()).
+const isTrimmed = (d) => Object.values(d?.files || {}).some(f => f?.recordsTrimmed && !(f.records || []).length);
+
 const fromServer = (sp) => ({
   id: `srv-${sp.id}`,
   serverId: sp.id,
@@ -122,6 +125,31 @@ export function CllProvider({ children }) {
   const retrying = useRef(new Set());
   const stateRef = useRef({ projects, activeId, dataByProject });
   stateRef.current = { projects, activeId, dataByProject };
+  // Server projects whose data has been read from the server this session, and ones being read now.
+  // A browser copy is never sent back to the server before that, nor when its line records were stripped:
+  // it would overwrite the full line list on the server with an empty one.
+  const hydrated = useRef(new Set());
+  const hydrating = useRef(new Set());
+
+  const hydrate = (id, serverId) => {
+    if (!serverId || hydrating.current.has(id)) return;
+    hydrating.current.add(id);
+    cllApi.getProjectData(serverId)
+      .then(res => {
+        hydrated.current.add(id);
+        if (res?.payload) {
+          setDataByProject(prev => ({ ...prev, [id]: { ...EMPTY_DATA, ...res.payload } }));
+        }
+      })
+      .catch(() => { /* offline — local cache stays */ })
+      .finally(() => hydrating.current.delete(id));
+  };
+
+  // The project open when the page was last left: read its data from the server, as when choosing it.
+  useEffect(() => {
+    const proj = persisted?.projects?.find(p => p.id === persisted.activeId);
+    if (proj?.serverId) hydrate(proj.id, proj.serverId);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- initial hydration: merge server projects with purely-local ones ---
   useEffect(() => {
@@ -159,7 +187,9 @@ export function CllProvider({ children }) {
     }
 
     const proj = projects.find(p => p.id === activeId);
-    if (proj?.serverId && dataByProject[activeId]) {
+    const readyToSync = !hydrating.current.has(activeId)
+      && (hydrated.current.has(activeId) || !isTrimmed(dataByProject[activeId]));
+    if (proj?.serverId && dataByProject[activeId] && readyToSync) {
       clearTimeout(syncTimer.current);
       const payload = dataByProject[activeId];
       const serverId = proj.serverId;
@@ -192,7 +222,17 @@ export function CllProvider({ children }) {
 
   const activeProject = projects.find(p => p.id === activeId) || null;
   const data = (activeId && { ...EMPTY_DATA, ...dataByProject[activeId] }) || EMPTY_DATA;
-  const { files, criteria, criteriaHistory, history, resolved, overrides, lastRunAt, pendingReRun } = data;
+  const { files, criteriaHistory, history, resolved, overrides, lastRunAt, pendingReRun } = data;
+  // The criteria in use always follow the project's location. "Edit project" can change the location
+  // without the "Change project location" step that swaps the table, so an onshore project with no
+  // onshore table uses the built-in one, and an offshore project never uses an onshore table.
+  const loc = activeProject?.locationType;
+  const stored = data.criteria;
+  const criteria = loc === 'onshore'
+    ? (stored?.locationType === 'onshore' ? stored : BUILTIN_ONSHORE)
+    : loc === 'offshore'
+      ? (stored?.locationType === 'offshore' ? stored : null)
+      : stored;
 
   const patchData = (fn) => {
     if (!activeId) return;
@@ -263,15 +303,7 @@ export function CllProvider({ children }) {
     setActiveId(id);
     setUploadDrawerOpen(false);
     const proj = projects.find(p => p.id === id);
-    if (proj?.serverId) {
-      cllApi.getProjectData(proj.serverId)
-        .then(res => {
-          if (res?.payload) {
-            setDataByProject(prev => ({ ...prev, [id]: { ...EMPTY_DATA, ...res.payload } }));
-          }
-        })
-        .catch(() => { /* offline — local cache stays */ });
-    }
+    if (proj?.serverId) hydrate(id, proj.serverId);
   };
   const exitProject = () => setActiveId(null);
 

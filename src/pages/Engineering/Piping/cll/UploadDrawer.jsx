@@ -39,7 +39,7 @@ function GridCheck({ parsed }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <span className={`rd-pill ${parsed.valid ? 'rd-pill-success' : 'rd-pill-danger'}`}>
-          {parsed.valid ? '13 × 15 grid · valid' : `${invalidCells || errors.length} invalid cells`}
+          {parsed.valid ? `${grid.length} × ${grid[0]?.length || 0} grid · valid` : `${invalidCells || errors.length} invalid cells`}
         </span>
         {parsed.standard && (
           <span className="rd-text-muted" style={{ fontSize: 'var(--rd-text-caption)' }}>
@@ -47,7 +47,7 @@ function GridCheck({ parsed }) {
           </span>
         )}
       </div>
-      {grid.length === 13 && (
+      {grid.length > 0 && (
         <div style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'collapse', fontSize: 10.5 }}>
             <thead>
@@ -65,7 +65,7 @@ function GridCheck({ parsed }) {
               {grid.map((row, ri) => (
                 <tr key={ri}>
                   <td className="rd-mono" style={{ padding: 2, textAlign: 'right', color: 'var(--rd-text)' }}>
-                    {table.npsRowLabels?.[ri] || (ri === 12 ? '≥24' : table.npsRows?.[ri])}
+                    {table.npsRowLabels?.[ri] || table.npsRows?.[ri]}
                   </td>
                   {row.map((cell, ci) => (
                     <td key={ci} className="rd-mono" style={{

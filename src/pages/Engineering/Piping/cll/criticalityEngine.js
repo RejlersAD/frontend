@@ -97,23 +97,35 @@ export function kgcm2ToBarg(v) {
 // ---------------------------------------------------------------------------
 // Table row / column lookup (§4)
 // ---------------------------------------------------------------------------
-/** Smallest table NPS ≥ npsIn. <1 → row 0 (1"); >20 → row ≥24. */
-export function tableRowFor(nps) {
+/** The rows and columns of a criteria table: its own when it has them (an uploaded table may differ from the
+ *  built-in onshore one, e.g. offshore Table 7.1 starts at -30 °C with 14 columns), else the built-in ones. */
+export function criteriaAxes(criteria) {
+  const rows = criteria?.npsRows?.length ? criteria.npsRows : NPS_ROWS;
+  const limits = criteria?.tempLimits?.length ? criteria.tempLimits : TEMP_LIMITS;
+  const rowLabels = criteria?.npsRowLabels?.length === rows.length ? criteria.npsRowLabels
+    : rows.map((r, i) => (i === rows.length - 1 && rows === NPS_ROWS ? '≥24' : String(r)));
+  const tempLabels = criteria?.tempLabels?.length === limits.length && criteria.tempLabels.every(Boolean)
+    ? criteria.tempLabels : limits.map(String);
+  return { rows, limits, rowLabels, tempLabels };
+}
+
+/** Smallest table NPS ≥ npsIn. <1 → row 0 (1"); above the last size → last row. */
+export function tableRowFor(nps, rows = NPS_ROWS) {
   if (nps == null || Number.isNaN(nps)) return null;
   let flag = null;
   let size = nps;
-  if (size < 1) { flag = 'below-1'; size = 1; }
-  let ri = NPS_ROWS.findIndex(r => size <= r);
-  if (ri === -1) ri = NPS_ROWS.length - 1; // >20 → ≥24 row
-  if (!flag && NPS_ROWS[ri] !== nps) flag = nps > 20 ? 'above-20' : 'between';
+  if (size < rows[0]) { flag = 'below-1'; size = rows[0]; }
+  let ri = rows.findIndex(r => size <= r);
+  if (ri === -1) ri = rows.length - 1; // above the table → last (≥) row
+  if (!flag && rows[ri] !== nps) flag = nps > rows[rows.length - 2] ? 'above-20' : 'between';
   return { index: ri, flag };
 }
 
-/** First temperature limit ≥ designTempC; >345 → last (345+) column. */
-export function tempColFor(designTempC) {
+/** First temperature limit ≥ designTempC; above the last limit → last column. */
+export function tempColFor(designTempC, limits = TEMP_LIMITS) {
   if (designTempC == null || Number.isNaN(designTempC)) return null;
-  let ci = TEMP_LIMITS.findIndex(t => designTempC <= t);
-  if (ci === -1) ci = TEMP_LIMITS.length - 1;
+  let ci = limits.findIndex(t => designTempC <= t);
+  if (ci === -1) ci = limits.length - 1;
   return { index: ci };
 }
 
@@ -155,14 +167,15 @@ export function evaluateLine(line, criteria, override) {
     };
   }
 
-  const row = tableRowFor(npsIn);
-  const col = tempColFor(designTempC);
+  const axes = criteriaAxes(criteria);
+  const row = tableRowFor(npsIn, axes.rows);
+  const col = tempColFor(designTempC, axes.limits);
   if (row.flag === 'between') {
-    warnings.push({ type: 'nps-between', message: `NPS between table sizes — next larger row (${NPS_ROW_LABELS[row.index]})` });
+    warnings.push({ type: 'nps-between', message: `NPS between table sizes — next larger row (${axes.rowLabels[row.index]})` });
   } else if (row.flag === 'below-1') {
     warnings.push({ type: 'nps-below-1', message: 'NPS below 1" (1/4, 1/2, 3/4) — small-bore rule → L3' });
   } else if (row.flag === 'above-20') {
-    warnings.push({ type: 'nps-above-20', message: 'NPS above 20 — ≥24 row' });
+    warnings.push({ type: 'nps-above-20', message: `NPS above the table — ${axes.rowLabels[row.index]} row` });
   }
   if (line.multipleSizes) {
     warnings.push({ type: 'multiple-sizes', message: `Multiple sizes — evaluated on ${npsIn}"` });
@@ -171,13 +184,13 @@ export function evaluateLine(line, criteria, override) {
   // Small-bore rule: sizes below 1" (1/4, 1/2, 3/4) are always L3,
   // regardless of the criteria-grid cell.
   const smallBore = npsIn < 1;
-  const tableCategory = smallBore ? 'L3' : criteria.grid[row.index][col.index];
+  const tableCategory = smallBore ? 'L3' : criteria.grid[row.index]?.[col.index] || null;
   const finalCategory = override?.category || tableCategory;
   const stressCritical = finalCategory === 'L1';
   const standard = criteria.standard || 'AGPS-SP-PI-004';
   const basis = smallBore
     ? `Small-bore rule · NPS ${line.sizeText || `${npsIn}"`} (< 1") → L3`
-    : `${standard} Table 2 · NPS ${NPS_ROW_LABELS[row.index]} row · design T ≤ ${TEMP_LIMITS[col.index]} °C`;
+    : `${standard} ${criteria.tableName || 'Table 2'} · NPS ${axes.rowLabels[row.index]} row · design T ≤ ${axes.limits[col.index]} °C`;
 
   // --- LDT flag check (line-list col H vs Table 2 result) ---
   const flag = String(line.ldtStressFlag || '').trim().toUpperCase();
@@ -207,7 +220,8 @@ export function evaluateAll(lines, criteria, overrides = {}) {
   const results = { L1: 0, L2: 0, L3: 0, cannotEvaluate: 0 };
   const flagCheck = { agrees: 0, notFlaggedL1: 0, flaggedConservative: 0, noFlag: 0 };
   // cellCounts[row][col] = how many lines fell into that grid cell
-  const cellCounts = NPS_ROWS.map(() => TEMP_LIMITS.map(() => 0));
+  const axes = criteriaAxes(criteria);
+  const cellCounts = axes.rows.map(() => axes.limits.map(() => 0));
 
   evaluations.forEach(ev => {
     if (ev.status === 'cannot-evaluate') results.cannotEvaluate++;

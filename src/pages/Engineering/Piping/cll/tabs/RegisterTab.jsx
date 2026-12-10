@@ -11,7 +11,7 @@ import React, { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCll } from '../CllStore';
 import {
-  CAT_PILL, NPS_ROW_LABELS, TEMP_LABELS, TEMP_LIMITS, METHOD_TEXT,
+  CAT_PILL, criteriaAxes, METHOD_TEXT,
   kgcm2ToBarg, CATEGORY_SOFT,
 } from '../criticalityEngine';
 import { exportRegisterWorkbook, LDT_FIELDS } from '../cllFiles';
@@ -65,8 +65,9 @@ export function EmptyState() {
 /** 3×3 grid crop around the evaluated cell. */
 function GridCrop({ criteria, row, col }) {
   if (row == null || col == null || !criteria) return null;
-  const rows = [row - 1, row, row + 1].filter(r => r >= 0 && r < 13);
-  const cols = [col - 1, col, col + 1].filter(c => c >= 0 && c < 15);
+  const { rowLabels: NPS_ROW_LABELS, limits: TEMP_LIMITS } = criteriaAxes(criteria);
+  const rows = [row - 1, row, row + 1].filter(r => r >= 0 && r < criteria.grid.length);
+  const cols = [col - 1, col, col + 1].filter(c => c >= 0 && c < (criteria.grid[0]?.length || 0));
   return (
     <table style={{ borderCollapse: 'collapse', fontSize: 11 }}>
       <thead>
@@ -106,6 +107,7 @@ function GridCrop({ criteria, row, col }) {
 
 function LineDrawer({ line, onClose }) {
   const { criteria } = useCll();
+  const axes = criteriaAxes(criteria);
   if (!line) return null;
   const l = line._line || {};
   const ROWS = [
@@ -147,10 +149,10 @@ function LineDrawer({ line, onClose }) {
           </h4>
           {line.status === 'evaluated' ? (
             <div style={{ fontSize: 'var(--rd-text-body)' }}>
-              <div>NPS <span className="rd-mono">{line.sizeText}</span> → row <span className="rd-mono">{NPS_ROW_LABELS[line.tableRow]}</span></div>
+              <div>NPS <span className="rd-mono">{line.sizeText}</span> → row <span className="rd-mono">{axes.rowLabels[line.tableRow]}</span></div>
               <div style={{ marginTop: 2 }}>
                 Design T <span className="rd-mono">{line.designTempC} °C</span> → column{' '}
-                <span className="rd-mono">{TEMP_LABELS[line.tableCol]}</span>
+                <span className="rd-mono">{axes.tempLabels[line.tableCol]}</span>
               </div>
               <div style={{ marginTop: 2 }}>
                 Result: <span className={`rd-pill ${CAT_PILL[line.tableCategory]}`}>{line.tableCategory}</span>
@@ -191,6 +193,24 @@ function LineDrawer({ line, onClose }) {
         </div>
       </aside>
     </>
+  );
+}
+
+// A line list is loaded but can't be evaluated yet (e.g. an offshore project before its criteria table is
+// uploaded): say what is missing instead of showing an empty register.
+function NotEvaluated() {
+  const { criteria, activeProject, setUploadDrawerOpen, setDrawerFileKind } = useCll();
+  const offshore = activeProject?.locationType === 'offshore';
+  const openCriteria = () => { setDrawerFileKind('stressCriteria'); setUploadDrawerOpen(true); };
+  return (
+    <div className="rd-card" style={{ padding: '3rem', textAlign: 'center' }}>
+      <p style={{ margin: '0 0 1.25rem', color: 'var(--rd-text-muted)' }}>
+        {criteria
+          ? 'The line list has not been evaluated yet. Re-run the analysis on the Upload Analysis tab.'
+          : `The lines can't be evaluated until the ${offshore ? 'offshore ' : ''}stress criticality criteria table is uploaded.`}
+      </p>
+      {!criteria && <button className="rd-btn rd-btn-primary" onClick={openCriteria}>Upload criteria table</button>}
+    </div>
   );
 }
 
@@ -240,6 +260,7 @@ export default function RegisterTab() {
   const pageRows = filtered.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
 
   if (!files.lineList) return <EmptyState />;
+  if (!kpis) return <NotEvaluated />;
 
   return (
     <div className="space-y-4">

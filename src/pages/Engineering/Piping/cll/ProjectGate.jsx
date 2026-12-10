@@ -82,7 +82,7 @@ export function LocationCards({ value, onChange }) {
 }
 
 /** Shared create/edit project modal. Pass `project` to edit, omit to create. */
-function ProjectModal({ project, onClose }) {
+export function ProjectModal({ project, onClose }) {
   const { createProject, updateProject } = useCll();
   const isEdit = !!project;
   const [form, setForm] = useState({
@@ -162,7 +162,7 @@ function ProjectModal({ project, onClose }) {
   );
 }
 
-function DeleteConfirm({ project, onClose }) {
+export function DeleteConfirm({ project, onClose }) {
   const { deleteProject } = useCll();
   return (
     <>

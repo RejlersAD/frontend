@@ -148,7 +148,7 @@ function buildSummary(store) {
   }
   if (criteria) {
     checks.push(
-      { id: 'grid-valid', name: 'Criteria grid valid 13 × 15', file: 'Criteria table',
+      { id: 'grid-valid', name: `Criteria grid valid ${cs?.rows || 0} × ${cs?.cols || 0}`, file: 'Criteria table',
         result: criteriaFileErrors ? 'failed' : cs?.valid ? 'passed' : 'failed',
         resultText: cs?.valid ? 'Passed' : 'Invalid cells',
         impact: cs?.valid ? '—' : 'Blocks analysis',

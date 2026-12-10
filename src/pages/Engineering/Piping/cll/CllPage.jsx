@@ -10,7 +10,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { CllProvider, useCll } from './CllStore';
 import UploadDrawer from './UploadDrawer';
-import ProjectGate, { LocationPill, LocationCards, LOCATION_OPTIONS } from './ProjectGate';
+import ProjectGate, {
+  LocationPill, LocationCards, LOCATION_OPTIONS, ProjectModal, DeleteConfirm,
+} from './ProjectGate';
 import { AnalysisSummaryProvider, useAnalysisSummary } from '../../../../features/critical-line-list/analysis/useAnalysisSummary';
 import AnalysisBanner from '../../../../features/critical-line-list/analysis/AnalysisBanner';
 import { fmtDateTime, fmtNum } from '../../../../features/critical-line-list/analysis/analysisState';
@@ -178,6 +180,8 @@ function Shell() {
   const { summary, state } = useAnalysisSummary();
   const [menuOpen, setMenuOpen] = useState(false);
   const [changeLocOpen, setChangeLocOpen] = useState(false);
+  // Project management from inside a project: 'new' | 'edit' | 'delete' | null
+  const [projectModal, setProjectModal] = useState(null);
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -236,6 +240,15 @@ function Shell() {
         {/* Header actions */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           <Freshness />
+          <button className="rd-btn rd-btn-secondary" onClick={exitProject} title="See all projects, create a new one, or edit and delete projects">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" style={{ marginRight: 4 }}>
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+            All projects
+          </button>
+          <button className="rd-btn rd-btn-secondary" onClick={() => setProjectModal('new')} title="Create a new project">
+            + New project
+          </button>
           <Menu label="Export ▾">
             <button className="rd-btn rd-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', color: 'var(--rd-text)' }}
               onClick={doExport} disabled={!evaluation}>Line register (.xlsx)</button>
@@ -243,10 +256,14 @@ function Shell() {
           <Menu label="⋯" className="rd-btn rd-btn-secondary" aria-label="More actions">
             <button className="rd-btn rd-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', color: 'var(--rd-text)' }}
               onClick={() => openDrawer()}>Upload files…</button>
+            <button className="rd-btn rd-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', color: 'var(--rd-text)' }}
+              onClick={() => setProjectModal('edit')}>Edit project details…</button>
             {canSetLocation && locationSet && (
               <button className="rd-btn rd-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', color: 'var(--rd-text)' }}
                 onClick={() => setChangeLocOpen(true)}>Change project location</button>
             )}
+            <button className="rd-btn rd-btn-ghost" style={{ width: '100%', justifyContent: 'flex-start', color: 'var(--rd-danger, #dc2626)' }}
+              onClick={() => setProjectModal('delete')}>Delete project…</button>
           </Menu>
 
           {/* Split upload button */}
@@ -303,6 +320,9 @@ function Shell() {
       <Toast />
       <SetLocationModal />
       {changeLocOpen && <ChangeLocationModal onClose={() => setChangeLocOpen(false)} />}
+      {projectModal === 'new' && <ProjectModal onClose={() => setProjectModal(null)} />}
+      {projectModal === 'edit' && <ProjectModal project={activeProject} onClose={() => setProjectModal(null)} />}
+      {projectModal === 'delete' && <DeleteConfirm project={activeProject} onClose={() => setProjectModal(null)} />}
     </div>
   );
 }

@@ -124,7 +124,9 @@ export function guessLdtMapping(headers) {
         if (h === m) score = 1000 + m.length;
         else if (h.startsWith(m)) score = 500 + m.length;
         else if (h.includes(m)) score = 100 + m.length;
-        if (score > bestScore) { bestScore = score; bestIdx = i; }
+        // Only a real header match counts: a field with no matching column stays unmapped
+        // (it used to take the first free column, e.g. LINE NUMBER → the FLUID column).
+        if (score > 0 && score > bestScore) { bestScore = score; bestIdx = i; }
       });
     });
     if (bestIdx >= 0) { taken.add(bestIdx); mapping[f.key] = bestIdx; }
@@ -198,8 +200,8 @@ export function parseLdtSheet(grid, headerRowIdx, mapping = {}) {
   const seenLineNumbers = new Map();
   const seenLineKeys = new Map();
 
-  // Data rows: headerRow+2 … last row with non-empty LINE NUMBER (skip empty).
-  for (let r = headerRowIdx + 2; r < grid.length; r++) {
+  // Data rows: from the row after the header … (an optional units row has no LINE NUMBER, so it is skipped).
+  for (let r = headerRowIdx + 1; r < grid.length; r++) {
     const row = grid[r] || [];
     if (!row.some(c => String(c).trim() !== '')) continue; // skip empty rows
     const excelRow = r + 1;
@@ -313,8 +315,8 @@ export function parseCriteriaSheet(grid, projectLocationType) {
     });
   }
 
-  // A2 source line: doc no + rev (e.g. "… AGPS-SP-PI-004 Rev. No: 01 …")
-  const a2 = txt(1, 0);
+  // Source line: doc no + rev (e.g. "… AGPS-SP-PI-004 Rev. No: 01 …"), in A2 or in the A1 title
+  const a2 = [txt(1, 0), txt(0, 0)].find(t => /[A-Z]{2,}(?:-[A-Z0-9]{2,}){2,}/.test(t)) || txt(1, 0);
   let standard = null;
   let revision = null;
   if (a2) {
@@ -326,13 +328,32 @@ export function parseCriteriaSheet(grid, projectLocationType) {
     warnings.push({ type: 'no-source', message: 'Standard reference not found in A2.' });
   }
 
-  // Temp labels (row 3, B:P) + numeric limits (row 4, B:P)
+  // The table is found wherever it sits (the onshore Table 2 and offshore Table 7.1 differ): the grid starts at
+  // the first row whose column B is L1/L2/L3, the temperature limits are the row above it ("-30 and below",
+  // "30" … "345"), the NPS sizes run down column A ("≥24" counts as 24) and the width is the limits row's.
+  const lead = (v) => {
+    const m = String(v ?? '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/);
+    return m ? parseFloat(m[0]) : null;
+  };
+  const isCat = (v) => ['L1', 'L2', 'L3'].includes(String(v ?? '').trim().toUpperCase());
+  let start = -1;
+  for (let r = 1; r < Math.min(grid.length, 60); r++) {
+    if (isCat(grid[r]?.[1]) && lead(grid[r]?.[0]) != null) { start = r; break; }
+  }
+  const limitsRow = start > 0 ? start - 1 : 3;
+  const firstRow = start > 0 ? start : 4;
+  let width = 0;
+  while (width < 40 && txt(limitsRow, 1 + width)) width++;
+  if (!width) width = 15;
+  // Labels: the row above the limits when it spans the same columns (onshore layout), else the limits row itself.
+  const labelsAbove = limitsRow > 0 && Array.from({ length: width }, (_, c) => txt(limitsRow - 1, 1 + c)).every(Boolean)
+    && Array.from({ length: width }, (_, c) => lead(grid[limitsRow - 1]?.[1 + c])).every(v => v != null);
   const tempLabels = [];
   const tempLimits = [];
-  for (let c = 1; c <= 15; c++) {
-    tempLabels.push(txt(2, c));
-    const lim = num(grid[3]?.[c]);
-    if (lim == null) errors.push({ type: 'temp-limit', message: `Temperature limit ${cellRef(3, c)} is empty or not numeric.` });
+  for (let c = 1; c <= width; c++) {
+    tempLabels.push(txt(labelsAbove ? limitsRow - 1 : limitsRow, c));
+    const lim = lead(grid[limitsRow]?.[c]);
+    if (lim == null) errors.push({ type: 'temp-limit', message: `Temperature limit ${cellRef(limitsRow, c)} is empty or not numeric.` });
     tempLimits.push(lim);
   }
   for (let i = 1; i < tempLimits.length; i++) {
@@ -342,16 +363,24 @@ export function parseCriteriaSheet(grid, projectLocationType) {
     }
   }
 
-  // NPS rows (A5:A17) + category grid (B5:P17)
+  // NPS rows (column A from the first grid row) + category grid
   const npsRows = [];
+  const npsRowLabels = [];
   const gridCells = [];
-  for (let r = 0; r < 13; r++) {
-    const sheetRow = 4 + r; // 0-based row index of Excel row 5+r
-    const nps = num(grid[sheetRow]?.[0]);
+  let height = 0;
+  while (height < 40 && lead(grid[firstRow + height]?.[0]) != null) height++;
+  if (!height) {
+    height = 13;
+    errors.push({ type: 'nps', message: `No NPS sizes found in column A from ${cellRef(firstRow, 0)}.` });
+  }
+  for (let r = 0; r < height; r++) {
+    const sheetRow = firstRow + r;
+    const nps = lead(grid[sheetRow]?.[0]);
     if (nps == null) errors.push({ type: 'nps', message: `NPS value ${cellRef(sheetRow, 0)} is empty or not numeric.` });
     npsRows.push(nps);
+    npsRowLabels.push(txt(sheetRow, 0).replace(/^>=/, '≥') || String(nps ?? ''));
     const rowCells = [];
-    for (let c = 0; c < 15; c++) {
+    for (let c = 0; c < width; c++) {
       const raw = txt(sheetRow, 1 + c);
       const v = raw.toUpperCase();
       if (!v) {
@@ -363,6 +392,9 @@ export function parseCriteriaSheet(grid, projectLocationType) {
     }
     gridCells.push(rowCells);
   }
+  // Sizes above the table use the last row, so it reads as "≥24".
+  const lastLabel = npsRowLabels.length - 1;
+  if (lastLabel > 0 && /^\d/.test(npsRowLabels[lastLabel])) npsRowLabels[lastLabel] = `≥${npsRowLabels[lastLabel]}`;
   for (let i = 1; i < npsRows.length; i++) {
     if (npsRows[i] != null && npsRows[i - 1] != null && npsRows[i] <= npsRows[i - 1]) {
       errors.push({ type: 'nps-order', message: 'NPS rows are not strictly ascending.' });
@@ -370,12 +402,13 @@ export function parseCriteriaSheet(grid, projectLocationType) {
     }
   }
 
-  // Category definitions A20:B22
+  // Category definitions: rows after the grid whose column A is L1/L2/L3
   const definitions = { ...CATEGORY_DEFINITIONS };
-  for (let r = 19; r <= 21; r++) {
+  const definitionsSeen = new Set();
+  for (let r = firstRow + height; r < Math.min(grid.length, firstRow + height + 15); r++) {
     const cat = txt(r, 0).toUpperCase();
     const def = txt(r, 1);
-    if (['L1', 'L2', 'L3'].includes(cat) && def) definitions[cat] = def;
+    if (['L1', 'L2', 'L3'].includes(cat) && def && !definitionsSeen.has(cat)) { definitions[cat] = def; definitionsSeen.add(cat); }
   }
 
   const valid = errors.length === 0;
@@ -386,7 +419,8 @@ export function parseCriteriaSheet(grid, projectLocationType) {
         source: 'upload',
         standard: standard || 'Unknown standard',
         revision: revision || null,
-        npsRows, tempLimits, tempLabels,
+        npsRows, npsRowLabels, tempLimits, tempLabels,
+        tableName: (txt(0, 0).match(/Table\s+[\dA-Z.]+/i) || [])[0] || null,
         grid: gridCells,
         definitions,
       }

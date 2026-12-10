@@ -9,7 +9,7 @@ import { useAnalysisSummary } from './useAnalysisSummary';
 import { useCll } from '../../../pages/Engineering/Piping/cll/CllStore';
 import { RESULT_COLORS, fmtNum } from './analysisState';
 import {
-  NPS_ROW_LABELS, TEMP_LABELS, TEMP_LIMITS, CATEGORY_SOFT,
+  criteriaAxes, CATEGORY_SOFT,
 } from '../../../pages/Engineering/Piping/cll/criticalityEngine';
 
 const BASE = '/engineering/piping/critical-line-list';
@@ -25,6 +25,7 @@ export default function CriticalityDistributionCard({ fullWidth }) {
   const { summary } = useAnalysisSummary();
   const { criteria } = useCll();
   const navigate = useNavigate();
+  const { rowLabels: NPS_ROW_LABELS, tempLabels: TEMP_LABELS, limits: TEMP_LIMITS } = criteriaAxes(criteria);
   const c = summary.results;
   const total = ROWS.reduce((n, r) => n + (c[r.key] || 0), 0);
   const pct = total ? Math.round(((c.L1 || 0) / total) * 100) : 0;
