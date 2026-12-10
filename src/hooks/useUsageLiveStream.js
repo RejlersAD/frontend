@@ -12,14 +12,13 @@
  *  • RESILIENT — auto-reconnects with exponential back-off. If the WS
  *    layer is disabled or the server is unreachable the hook simply
  *    stays "disconnected" and the page falls back to polling.
- *  • AUTH-AWARE — appends `?token=<JWT>` for the Channels middleware
- *    that authenticates query-string tokens (matches existing
- *    AuthMiddlewareStack pattern in backend/config/asgi.py).
+ *  • AUTH-AWARE — the server authorizes the socket from the session
+ *    (AuthMiddlewareStack); access tokens are never put in the URL.
+ *    A 4001/4003 close means "not permitted": stay on polling.
  *  • ZERO LOGS unless `import.meta.env.DEV` (or VITE_USAGE_WS_DEBUG=1).
  */
 import { useEffect, useRef, useState } from 'react';
 import { API_BASE_URL } from '../config/api.config';
-import { STORAGE_KEYS } from '../config/app.config';
 
 // ── Soft-coded constants ────────────────────────────────────────────────
 const USAGE_WS_PATH               = '/ws/usage/';
@@ -41,9 +40,7 @@ function buildWsUrl() {
   try {
     const url = new URL(API_BASE_URL, window.location.origin);
     const wsProto = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) || '';
-    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-    return `${wsProto}//${url.host}${USAGE_WS_PATH}${qs}`;
+    return `${wsProto}//${url.host}${USAGE_WS_PATH}`;
   } catch (err) {
     log('buildWsUrl failed:', err);
     return null;
@@ -135,8 +132,9 @@ export default function useUsageLiveStream(enabled = true) {
       socket.onclose = (evt) => {
         log('close', evt.code, evt.reason);
         clearTimeout(staleTimerRef.current);
-        // 4030 = explicitly disabled by env on server.
-        if (evt.code === 4030) {
+        // 4030 = disabled by env on server; 4001/4003 = not authenticated /
+        // not permitted. Reconnecting would not help — stay on polling.
+        if (evt.code === 4030 || evt.code === 4001 || evt.code === 4003) {
           setStatus('disabled');
           return;
         }

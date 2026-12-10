@@ -54,6 +54,7 @@ import { loadPdfLibrary } from '../../../components/Common/pdfDocumentLibrary';
 import { getApiBaseUrl } from '../../../config/environment.config';
 import { STORAGE_KEYS } from '../../../config/app.config';
 import apiClient from '../../../services/api.service';
+import { downloadWithAuth } from '../../../utils/authenticatedDownload';
 import {
   useInstrumentProjects,
   INSTRUMENT_PROJECT_CATEGORIES,
@@ -1028,22 +1029,15 @@ const InstrumentIndex = () => {
   }, [result]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Excel download via backend URL (unchanged) ───────────────────────
-  const handleDownloadExcel = () => {
+  const handleDownloadExcel = async () => {
     if (!result?.excel_url) return;
-    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
-    // Build absolute URL
     const base = API_BASE.replace(/\/api\/v1\/?$/, '');
-    const fullUrl = `${base}${result.excel_url}`;
-    const a = document.createElement('a');
-    a.href = fullUrl;
-    if (token) {
-      // For authenticated downloads attach token as query param (backend allows it)
-      a.href += (fullUrl.includes('?') ? '&' : '?') + `token=${encodeURIComponent(token)}`;
+    const filename = `instrument_index_${(drawingNumber || 'export').replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`;
+    try {
+      await downloadWithAuth(`${base}${result.excel_url}`, filename);
+    } catch {
+      toast.error('Excel download failed. Please retry.');
     }
-    a.download = `instrument_index_${(drawingNumber || 'export').replace(/[^a-zA-Z0-9_-]/g, '_')}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
   };
 
   // ── Client-side Excel fallback (browser XLSX) — unchanged content ────

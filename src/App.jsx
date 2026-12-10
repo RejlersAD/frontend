@@ -709,9 +709,11 @@ function App() {
             <Route
               path="usage-analytics"
               element={
-                <ProtectedRoute>
+                // System-wide analytics: same admin_dashboard grant the
+                // backend enforces on /usage/ (V-03).
+                <ModuleProtectedRoute moduleCode="admin_dashboard">
                   <UsageDashboard />
-                </ProtectedRoute>
+                </ModuleProtectedRoute>
               }
             />
             {/* SOFT-CODED: /pid/upload disabled — replaced by /engineering/process/pid-verification */}
