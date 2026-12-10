@@ -354,13 +354,11 @@ test("empty proposal can upload with no fixed size cap and bind a private PDF wi
   await page.getByRole("button", { name: "Select PDF", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Select proposal PDF" });
   await dialog.getByLabel("PDF source", { exact: true }).selectOption("upload");
-  await dialog
-    .getByLabel("PDF file", { exact: true })
-    .setInputFiles({
-      name: "Uploaded_review.pdf",
-      mimeType: "application/pdf",
-      buffer: state.pdf,
-    });
+  await dialog.getByLabel("PDF file", { exact: true }).setInputFiles({
+    name: "Uploaded_review.pdf",
+    mimeType: "application/pdf",
+    buffer: state.pdf,
+  });
   await dialog
     .getByRole("button", { name: "Use this PDF", exact: true })
     .click();
@@ -390,13 +388,11 @@ test("proposal upload preserves the selected PDF when a configured size cap reje
   await page.getByRole("button", { name: "Select PDF", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Select proposal PDF" });
   await dialog.getByLabel("PDF source", { exact: true }).selectOption("upload");
-  await dialog
-    .getByLabel("PDF file", { exact: true })
-    .setInputFiles({
-      name: "Retained.pdf",
-      mimeType: "application/pdf",
-      buffer: state.pdf,
-    });
+  await dialog.getByLabel("PDF file", { exact: true }).setInputFiles({
+    name: "Retained.pdf",
+    mimeType: "application/pdf",
+    buffer: state.pdf,
+  });
   await dialog
     .getByRole("button", { name: "Use this PDF", exact: true })
     .click();
@@ -971,29 +967,58 @@ test("company evidence for Previous Experience is uploaded and added to the PDF 
   const workspace = technicalWorkspace();
   workspace.current.evidence_sections = ["experience"];
   workspace.current.content.sections.splice(1, 0, {
-    key: "experience", title: "2.1 PREVIOUS EXPERIENCE", kind: "evidence", pages: [2, 2], attachments: [],
-    blocks: [{ type: "placeholder", text: "[Company evidence to be inserted]" }],
-    findings: [{ severity: "ERROR", code: "EVIDENCE_REQUIRED",
-      message: "Previous Experience: company evidence required (Relevant project references)" }],
+    key: "experience",
+    title: "2.1 PREVIOUS EXPERIENCE",
+    kind: "evidence",
+    pages: [2, 2],
+    attachments: [],
+    blocks: [
+      { type: "placeholder", text: "[Company evidence to be inserted]" },
+    ],
+    findings: [
+      {
+        severity: "ERROR",
+        code: "EVIDENCE_REQUIRED",
+        message:
+          "Previous Experience: company evidence required (Relevant project references)",
+      },
+    ],
   });
   workspace.current.content.sections[2].pages = [3, 3];
-  const state = await prepareProposalReview(page, { technicalWorkspace: workspace });
+  const state = await prepareProposalReview(page, {
+    technicalWorkspace: workspace,
+  });
   await ready(page);
   await page.getByRole("tab", { name: "Section review", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Section review" });
   await panel.getByLabel("Section", { exact: true }).selectOption("experience");
-  await expect(panel.getByText("Previous Experience needs company evidence", { exact: false })).toBeVisible();
+  await expect(
+    panel.getByText("Previous Experience needs company evidence", {
+      exact: false,
+    }),
+  ).toBeVisible();
   await panel.locator('input[type="file"]').setInputFiles({
-    name: "FEED Experience List.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 evidence"),
+    name: "FEED Experience List.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4 evidence"),
   });
   await expect(panel.getByText("FEED Experience List.pdf")).toBeVisible();
   await panel.getByRole("button", { name: "Add PREVIOUS EXPERIENCE" }).click();
-  await expect(panel.getByText("Rewritten as proposal version 4.", { exact: false })).toBeVisible({ timeout: 30000 });
+  await expect(
+    panel.getByText("Rewritten as proposal version 4.", { exact: false }),
+  ).toBeVisible({ timeout: 30000 });
   const rebuild = state.mutations.find((item) => item.action === "regenerate");
   expect(rebuild.path).toContain("/workspace/sections/experience/regenerate/");
-  expect(rebuild.body).toMatchObject({ expected_version: 3, reason: "Company evidence updated" });
-  expect(state.mutations.some((item) => item.action === "evidence-upload")).toBe(true);
-  expect(state.mutations.some((item) => item.action === "evidence-include")).toBe(true);
+  expect(rebuild.body).toMatchObject({
+    expected_version: 3,
+    reason: "Company evidence updated",
+  });
+  expect(
+    state.mutations.some((item) => item.action === "evidence-upload"),
+  ).toBe(true);
+  expect(
+    state.mutations.some((item) => item.action === "evidence-include"),
+  ).toBe(true);
   expect(state.pageErrors).toEqual([]);
 });
 
