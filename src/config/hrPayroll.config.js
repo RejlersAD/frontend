@@ -60,7 +60,8 @@ export const PAYROLL_KPIS = [
     label: 'Active Employees',
     icon: 'UsersIcon',
     tone: 'bg-blue-50 text-blue-700',
-    compute: (s) => s?.total_employees ?? 0,
+    compute: (s) => s?.active_employees ?? s?.total_employees ?? 0,
+    sub: (s) => (s?.total_employees != null && s?.active_employees != null && s.total_employees !== s.active_employees ? `of ${s.total_employees} payroll records` : null),
     suffix: '',
   },
   {

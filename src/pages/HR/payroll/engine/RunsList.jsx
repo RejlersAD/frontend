@@ -303,6 +303,7 @@ export default function RunsList({ onSelectRun }) {
                   <td className="px-3 py-2 text-right font-semibold text-indigo-700">
                     {r.working_days_in_month ?? 22}
                   </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{r.public_holidays_in_month ?? 0}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{formatNumber(r.total_hours, { decimals: 2 })}</td>
                   <td className="px-3 py-2 text-right tabular-nums font-medium text-slate-700">{formatNumber(r.total_days, { decimals: 2 })}</td>
                   <td className="px-3 py-2 text-right">{formatCurrency(r.total_gross, { withSymbol: false })}</td>
