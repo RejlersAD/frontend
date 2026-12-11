@@ -427,7 +427,7 @@ export default function SalesProposalNewVersion({
           className="snv-group"
           role="region"
           aria-label={group}
-          defaultOpen={rows.length <= 3}
+          open={rows.length <= 3 || undefined}
         >
           <summary>
             <span>{group}</span>
