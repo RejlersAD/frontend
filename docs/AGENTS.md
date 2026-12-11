@@ -1,6 +1,6 @@
 # AI Working Instructions — RADAI
 
-Status: proposed repository instructions. Merge with existing instructions before adoption.
+Status: adopted frontend documentation supplement. The repository-level [../AGENTS.md](../AGENTS.md) and permanent parent workspace governance remain authoritative. Any example or target statement here is not evidence of implemented backend behavior.
 
 ## Mission
 

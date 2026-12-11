@@ -658,6 +658,40 @@ const technicalWorkspace = () => ({
   },
 });
 
+test("reviewer records the requirement decision with the proposal paragraph used as evidence", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1586, height: 992 });
+  const workspace = technicalWorkspace();
+  const content = workspace.current.content;
+  const requirementId = "TR-SCHEDULE";
+  content.requirement_coverage = { schema: "tender_intelligence_v1" };
+  content.requirement_matrix = [{
+    id: requirementId, requirement_text: "The bidder shall confirm its project duration.",
+    source_file: "Request for Tender.pdf", source_location: "Page 23", suggested_sections: ["schedule"],
+  }];
+  content.sections.find(({ key }) => key === "schedule").paragraphs = [{
+    id: "PAR-PLAN", kind: "paragraph", text: "The work is completed within 26 weeks.",
+  }];
+  const state = await prepareProposalReview(page, { technicalWorkspace: workspace });
+  await ready(page);
+  await page.getByRole("tab", { name: "Section review", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Section review" });
+  await panel.getByLabel("Choose section", { exact: true }).selectOption("schedule");
+  await panel.getByText("Record a tender requirement decision", { exact: true }).click();
+  await panel.getByLabel("Tender requirement", { exact: true }).selectOption(requirementId);
+  await panel.getByLabel("Disposition", { exact: true }).selectOption("schedule_commitment");
+  await panel.getByLabel("Proposal evidence", { exact: true }).selectOption("PAR-PLAN");
+  await panel.getByLabel("Review note", { exact: true }).fill("Checked the delivery duration against the RFT.");
+  await panel.getByRole("button", { name: "Approve section", exact: true }).click();
+  await expect(panel.getByText("2.4 WORK SCHEDULE approved.")).toBeVisible();
+  const approval = state.mutations.find((item) => item.action === "section-review");
+  expect(approval.body).toMatchObject({
+    expected_version: 3, section_key: "schedule", approved: true,
+    requirement_reviews: [{ requirement_id: requirementId, disposition: "schedule_commitment", basis: "PAR-PLAN" }],
+  });
+  expect(approval.body).not.toHaveProperty("compliance_matrix");
+});
+
 test("standard proposals can be edited in the canvas and the PDF is rebuilt as the next version", async ({
   page,
 }) => {
