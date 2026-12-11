@@ -19,6 +19,7 @@ import salesService from "../../services/sales.service";
 import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
 import SalesProposalFolderSource from "./SalesProposalFolderSource";
+import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { scanProgress, scanStage } from "./backgroundProgressPresentation";
 import {
   folderLabel,
@@ -219,6 +220,7 @@ function Progress({ job, onWithoutAi = null, busy = false }) {
           {state.section ? " (section rebuild)" : ""}
         </strong>
         <small>
+          {job?.summary?.message && <span>{job.summary.message} </span>}
           {state.busy
             ? `This usually takes a few minutes. You can leave this page; generation continues.${state.retrying ? " Retrying after a temporary problem." : ""}`
             : state.error ||
@@ -559,6 +561,14 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
       const result = await salesService.generateTechnicalProposalWorkspace(quoteId, { author: "deterministic" });
       setJob(result.job);
     });
+  const generateWithStructure = (rftCorrection) =>
+    run("generate", async () => {
+      const result = await salesService.generateTechnicalProposalWorkspace(quoteId, {
+        author: "deterministic",
+        rft_correction: rftCorrection,
+      });
+      setJob(result.job);
+    });
   const review = (section, approved) =>
     run(
       `review-${section.key}`,
@@ -568,7 +578,8 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
           section_key: section.key,
           approved,
           reason: note.trim(),
-          compliance_matrix: current.compliance_matrix || [],
+          ...(current.requirement_coverage?.schema !== 'tender_intelligence_v1'
+            ? { compliance_matrix: current.compliance_matrix || [] } : {}),
         });
         await load();
       },
@@ -1016,6 +1027,11 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                                 )}
                                 <span>
                                   <strong>{entry.label}</strong>
+                                  {entry.rft && (
+                                    <small>{entry.rft.location} · {entry.rft.source}
+                                      {entry.rft.applicability && ` · ${entry.rft.applicability}`}
+                                    </small>
+                                  )}
                                   <small>
                                     {coverage.label}
                                     {coverage.documents.length
@@ -1045,6 +1061,14 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                         issues={checkIssues}
                         empty="No issues found."
                       />
+                      {check.structure_sources?.length > 0 && (
+                        <SalesRftStructureCorrection
+                          key={check.snapshot}
+                          check={check}
+                          disabled={Boolean(busy || generating || generateBlocked)}
+                          onGenerate={generateWithStructure}
+                        />
+                      )}
                     </>
                   )}
                 </section>
@@ -1113,7 +1137,9 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                         }}
                       >
                         <span className={`ssp-dot ssp-dot-${states[item.key]}`} aria-hidden="true" />
-                        <span className="ssp-secnav-title">{item.title}</span>
+                        <span className="ssp-secnav-title" style={{ paddingInlineStart: (item.depth - 1) * 10 }}>
+                          {item.title}
+                        </span>
                         <span className="ssp-sr-only">{SECTION_STATE_LABEL[states[item.key]]}</span>
                       </button>
                     </li>

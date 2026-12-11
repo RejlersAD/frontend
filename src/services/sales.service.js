@@ -395,6 +395,15 @@ class SalesService {
     return response.data;
   }
 
+  async setProposalSupportingDocument(dealId, fileId, included, headToken) {
+    const response = await apiClient.patch(
+      `${BASE_URL}/deals/${encodeURIComponent(dealId)}/workspace/folders/proposal/files/${encodeURIComponent(fileId)}/`,
+      { proposal_included: included, expected_token: headToken },
+      EMAIL_REQUEST_OPTIONS,
+    );
+    return response.data;
+  }
+
   async getOpportunityWorkspaceVersions(
     dealId,
     folderKey,

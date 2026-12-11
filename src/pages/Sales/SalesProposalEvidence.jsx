@@ -36,6 +36,7 @@ export default function SalesProposalEvidence({
   section,
   disabled,
   onInclude,
+  reviewMode = false,
 }) {
   const [state, setState] = useState({
     loading: true,
@@ -152,9 +153,9 @@ export default function SalesProposalEvidence({
     );
 
   return (
-    <div className="ssp-evidence" aria-label={`${section.title} evidence`}>
+    <div className={`ssp-evidence${reviewMode ? " ssr-proposal-evidence" : ""}`} aria-label={`${section.title} evidence`}>
       <h5>
-        {section.kind === "authored"
+        {reviewMode ? "Proposal evidence" : section.kind === "authored"
           ? "Enclosed documents"
           : "Company evidence"}
       </h5>
@@ -177,6 +178,7 @@ export default function SalesProposalEvidence({
               <span>{file.name}</span>
               <span className="ssp-muted">
                 {enclosed.has(file.id) ? "In the PDF" : "Not yet in the PDF"}
+                {file.reuse_status === 'pending_approval' ? ' · Historical reuse approval pending' : ''}
                 {file.folder ? ` · ${file.folder}` : ""}
               </span>
               {!file.folder && <button
@@ -197,8 +199,9 @@ export default function SalesProposalEvidence({
         </ul>
       ) : (
         <p className="ssp-alert ssp-alert-warn">
-          No evidence uploaded yet. Upload the documents for this section; they
-          are enclosed in the proposal PDF.
+          {reviewMode
+            ? "No supporting evidence is linked to this proposal section. Tender files used by the AI are listed separately above."
+            : "No evidence uploaded yet. Upload the documents for this section; they are enclosed in the proposal PDF."}
         </p>
       )}
       {state.error && (
@@ -267,4 +270,5 @@ SalesProposalEvidence.propTypes = {
   disabled: PropTypes.bool,
   replaces: PropTypes.bool,
   onInclude: PropTypes.func.isRequired,
+  reviewMode: PropTypes.bool,
 };

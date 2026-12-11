@@ -86,7 +86,7 @@ const FINDINGS = {
   }),
   REQUIREMENT_NOT_ADDRESSED: (message) => ({
     title: message.split(";")[0],
-    detail: "Check them in the compliance matrix at the end of the proposal.",
+    detail: "Check them in the internal compliance matrix.",
   }),
   REVIEW_NOT_ATTACHED: () => ({
     title: "The PDF was not attached to the review canvas",
@@ -323,6 +323,9 @@ export function reviewSections(content) {
     return {
       key: section.key,
       title: section.title,
+      parent: section.parent || null,
+      depth: section.depth || 1,
+      rft: section.rft || null,
       kind: section.kind || "authored",
       kindLabel: kindLabel(section.kind || "authored"),
       attachments: Array.isArray(section.attachments)

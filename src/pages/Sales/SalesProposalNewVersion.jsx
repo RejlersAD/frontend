@@ -8,11 +8,13 @@ import {
   Sparkles,
 } from "lucide-react";
 import salesService from "../../services/sales.service";
+import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { reviewSections } from "./standardProposalPresentation";
 
 const POLL_MS = 4000;
 // What to do about each kind of gap (DEC-TP-001). Codes come from the build and the pre-generation check.
 const SUGGESTION = {
+  RFT_STRUCTURE_UNRESOLVED: "Confirm the governing RFT and review the structure before generating.",
   REQUIREMENT: "Rewrite the section that should answer it, with the requirement as the note.",
   OPEN_POINT: "Get this from the bid team, then rewrite the section with the answer as the note.",
   TB_AMENDMENT_UNRESOLVED: "Confirm which requirement the bulletin changes and rewrite the affected section with it.",
@@ -21,10 +23,16 @@ const SUGGESTION = {
   META_MISSING: "Select the RFT document, then generate.",
   PLANNING_NOT_CONNECTED: "Connect the Planning project.",
   REQUIREMENT_NOT_ADDRESSED: "Rewrite the sections listed above.",
+  TENDER_SOURCE_COVERAGE_INCOMPLETE: "Resolve the document extraction issues before submission.",
+  DELIVERABLE_REGISTER_REVIEW: "Check the recovered outputs against the package's discipline lists.",
+  DELIVERABLE_REGISTER_UNRESOLVED: "Confirm the package deliverables against the cited scope documents.",
+  HISTORICAL_EVIDENCE_APPROVAL_REQUIRED: "Confirm applicability and approved reuse before publication.",
+  HISTORICAL_SCHEDULE_BASELINE_UNRESOLVED: "Reconcile the historic programme with the governing completion period and current dates.",
+  RFT_APPLICABILITY_DECLARATION_REQUIRED: "Record the bidder's authorized declaration and supporting evidence.",
   CLIENT_NAME_MISMATCH: "Correct the client record if needed.",
   SECTION_NOT_DRAFTED: "Generate again.",
 };
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 const fileName = (path) => String(path || "").split(/[\\/]/).pop();
 const REWRITABLE = new Set([
   "REQUIREMENT",
@@ -60,14 +68,16 @@ export function missingContent(content, plan) {
   const requirements = Object.fromEntries(
     (content?.requirement_matrix || []).map((row) => [row.id, row]),
   );
+  const hasIntelligence = content?.requirement_coverage?.schema === 'tender_intelligence_v1';
   for (const row of content?.compliance_matrix || []) {
-    if (row.compliance_status === "Addressed") continue;
+    if (hasIntelligence ? row.release_resolved || !row.release_required : row.compliance_status === "Addressed") continue;
     const requirement = requirements[row.requirement_id] || {};
     items.push({
       id: `req-${row.requirement_id}`,
       code: "REQUIREMENT",
-      group: "Tender requirements not addressed",
+      group: hasIntelligence ? "Tender requirements awaiting resolution" : "Tender requirements not addressed",
       text: requirement.requirement_text || row.requirement_id,
+      section: hasIntelligence ? row.sections?.[0] || row.suggested_sections?.[0] : "",
       source: [row.authority || requirement.authority, fileName(requirement.source_file)]
         .filter(Boolean)
         .join(" · "),
@@ -187,9 +197,8 @@ export default function SalesProposalNewVersion({
           next.status === "failed" &&
           next.error_code !== "ai_provider_unavailable"
         ) {
-          setError(
-            "The new version could not be generated. The current version is unchanged; try again.",
-          );
+          setError(next.summary?.message ||
+            "The new version could not be generated. The current version is unchanged; try again.");
         }
       } catch {
         setJob((previous) => ({ ...previous })); // keep polling after a transient failure
@@ -263,6 +272,13 @@ export default function SalesProposalNewVersion({
     start("generate-no-ai", () =>
       salesService.generateTechnicalProposalWorkspace(proposalId, {
         author: "deterministic",
+      }),
+    );
+  const generateWithStructure = (rftCorrection) =>
+    start("generate-no-ai", () =>
+      salesService.generateTechnicalProposalWorkspace(proposalId, {
+        author: "deterministic",
+        rft_correction: rftCorrection,
       }),
     );
   const aiUnavailable =
@@ -358,9 +374,25 @@ export default function SalesProposalNewVersion({
         </p>
       )}
 
+      <section className={`snv-readiness${items.length ? " snv-readiness-warn" : ""}`} aria-labelledby="snv-readiness-title">
+        {checking
+          ? <Loader2 size={18} className="ssp-spin" aria-hidden="true" />
+          : items.length ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+        <div>
+          <h3 id="snv-readiness-title">{checking ? "Checking readiness…" : items.length ? `${items.length} issues need attention` : "Ready for a new version"}</h3>
+          <p>{checking
+            ? "Reviewing the current proposal and tender requirements."
+            : items.length
+            ? "Review issues by category. Open a requirement only when you are ready to choose its section and rewrite it."
+            : "The pre-generation check found no missing content."}</p>
+          {current?.content?.requirement_coverage?.schema === 'tender_intelligence_v1' && (
+            <p>{current.content.requirement_coverage.mapped_requirements} mapped · {current.content.requirement_coverage.substantively_addressed} verified</p>
+          )}
+        </div>
+      </section>
       <div className="snv-head">
         <h3 className="ssr-label">
-          Missing content{" "}
+          Readiness issues{" "}
           {items.length > 0 && (
             <span className="spr-comment-count">{items.length}</span>
           )}
@@ -381,12 +413,11 @@ export default function SalesProposalNewVersion({
         </button>
       </div>
       {planError && <p className="spe-muted">{planError}</p>}
-      {!items.length && !checking && (
-        <p className="snv-empty">
-          <CheckCircle2 size={14} aria-hidden="true" /> Nothing missing.
-        </p>
+      {plan?.structure_sources?.length > 0 && (
+        <SalesRftStructureCorrection key={plan.snapshot} check={plan}
+          disabled={locked || checking} onGenerate={generateWithStructure} />
       )}
-      {Object.entries(groups).map(([group, rows], index) => {
+      {Object.entries(groups).map(([group, rows]) => {
         const limit = shown[group] || PAGE_SIZE;
         const codes = new Set(rows.map((item) => item.code));
         const hint = codes.size === 1 ? SUGGESTION[rows[0].code] : "";
@@ -396,7 +427,7 @@ export default function SalesProposalNewVersion({
           className="snv-group"
           role="region"
           aria-label={group}
-          open={index === 0 || rows.length <= 3}
+          defaultOpen={rows.length <= 3}
         >
           <summary>
             <span>{group}</span>
@@ -406,54 +437,31 @@ export default function SalesProposalNewVersion({
           <ul>
             {rows.slice(0, limit).map((item) => (
               <li key={item.id} className="snv-item">
-                <p className="snv-text" title={item.text}>
-                  <AlertTriangle size={13} aria-hidden="true" />
-                  <span>{item.text}</span>
-                </p>
-                {item.source && (
-                  <small className="snv-source" title={item.source}>
-                    {item.source}
-                  </small>
-                )}
-                {!hint && (
-                  <small className="snv-hint">{SUGGESTION[item.code]}</small>
-                )}
-                {REWRITABLE.has(item.code) && sections.length > 0 && (
-                  <div className="snv-rewrite">
-                    <label className="sr-only" htmlFor={`snv-${item.id}`}>
-                      Section to rewrite
-                    </label>
-                    <select
-                      id={`snv-${item.id}`}
-                      value={
-                        targets[item.id] || item.section || sections[0].key
-                      }
-                      disabled={locked}
-                      onChange={(event) =>
-                        setTargets((previous) => ({
-                          ...previous,
-                          [item.id]: event.target.value,
-                        }))
-                      }
-                    >
-                      {sections.map((section) => (
-                        <option key={section.key} value={section.key}>
-                          {section.title}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      className="spr-button"
-                      disabled={locked}
-                      onClick={() => rewrite(item)}
-                    >
-                      {busy === `rewrite-${item.id}`
-                        ? "Starting…"
-                        : "Rewrite with this"}
-                    </button>
+                <details className="snv-item-detail">
+                  <summary>
+                    <span className="snv-text" title={item.text}><AlertTriangle size={13} aria-hidden="true" /><span>{item.text}</span></span>
+                    {item.source && <small className="snv-source" title={item.source}>{item.source}</small>}
+                  </summary>
+                  <div className="snv-item-body">
+                    {!hint && <small className="snv-hint">{SUGGESTION[item.code]}</small>}
+                    {REWRITABLE.has(item.code) && sections.length > 0 && (
+                      <div className="snv-rewrite">
+                        <label htmlFor={`snv-${item.id}`}>Section to rewrite</label>
+                        <select
+                          id={`snv-${item.id}`}
+                          value={targets[item.id] || item.section || sections[0].key}
+                          disabled={locked}
+                          onChange={(event) => setTargets((previous) => ({ ...previous, [item.id]: event.target.value }))}
+                        >
+                          {sections.map((section) => <option key={section.key} value={section.key}>{section.title}</option>)}
+                        </select>
+                        <button type="button" className="spr-button" disabled={locked} onClick={() => rewrite(item)}>
+                          {busy === `rewrite-${item.id}` ? "Starting…" : "Rewrite section"}
+                        </button>
+                      </div>
+                    )}
                   </div>
-                )}
+                </details>
               </li>
             ))}
           </ul>

@@ -1,5 +1,9 @@
 # System Architecture
 
+## Document scope and authority
+
+This is the frontend-specific architecture view. The canonical cross-system architecture is [../../docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md); permanent governance is defined by [../../AGENTS.md](../../AGENTS.md), [../../CONTEXT.md](../../CONTEXT.md), [../../PROJECT_RULES.md](../../PROJECT_RULES.md), and [../../SYSTEM_OVERVIEW.md](../../SYSTEM_OVERVIEW.md). Where this document describes backend commands, persistence, integrations or shared services, those statements are target constraints rather than proof that the frontend implements or verifies them.
+
 Version 0.1 · Proposed target boundaries, subject to repository inspection
 
 ## Architecture decision
@@ -81,3 +85,11 @@ Document text and model outputs cannot change system instructions, grant tool ac
 Use correlation IDs across API, workflow, jobs, and integrations. Log event metadata and redacted errors. Track job backlog, failure/retry rates, integration freshness, and authorization failures without leaking restricted content.
 
 Maintain environment separation and controlled migrations. Define backup/restore evidence, monitoring ownership, and recovery objectives before production expansion. These operational choices belong in D-12.
+
+## Frontend implementation grounding — 10 December 2026
+
+Current `package.json` declarations establish React 18, Vite 5, React Router 6, Redux Toolkit/React Redux, React Query 3, Tailwind 3 and MUI 5. `src/App.jsx` contains the composed application routes, while existing `src/components`, `src/pages`, `src/config` and service/query patterns remain the reuse baseline. Dependency declarations and route presence establish implementation only; they do not prove a successful build, deployed availability, backend compatibility or an authorized end-to-end workflow.
+
+Frontend changes must preserve established navigation, layout, responsive and accessibility behavior; reuse current components, design tokens, API configuration and state/query patterns; and keep authoritative authorization and business invariants on the backend. A hidden route, button or field is not an access-control boundary. UI completion requires verification of the affected API contract and representative workflow when the change crosses that boundary.
+
+The logical layers, domain boundaries, command sequence, shared-service descriptions and integration rules above are inherited system constraints. They do not authorize the frontend to create parallel domain stores, calculate authoritative balances, approve records locally or treat conceptual shared services as available endpoints. Any mismatch between UI assumptions and implemented backend contracts is an unresolved gap to surface, not a contract to invent.
