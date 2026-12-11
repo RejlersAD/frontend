@@ -249,6 +249,9 @@ export default function RadaiAIProjectPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // From the server: full (Super Administrator / RADAI Intelligence Project Manager role) or only the projects
+  // a Project Manager added this person to; null until loaded.
+  const [access, setAccess] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
   // Esc leaves full-window mode, unless something on top of the chat should take Esc first.
   useEffect(() => {
@@ -319,13 +322,17 @@ export default function RadaiAIProjectPage() {
   const reload = async () => {
     const result = await listAIProjects();
     setProjects(result.results || []);
+    if (result.access) setAccess(result.access);
   };
 
   useEffect(() => {
     let active = true;
     listAIProjects()
       .then((result) => {
-        if (active) setProjects(result.results || []);
+        if (active) {
+          setProjects(result.results || []);
+          if (result.access) setAccess(result.access);
+        }
       })
       .catch(() => {
         if (active) setError("Projects could not be loaded.");
@@ -1006,6 +1013,21 @@ export default function RadaiAIProjectPage() {
     }
   };
 
+  if (access && !access.visible) {
+    return (
+      <div className="radai-ai-page flex h-full min-h-0 w-full items-center justify-center p-6 font-sans">
+        <div className="max-w-md rounded-xl border border-[var(--rd-border)] bg-[var(--rd-surface)] p-6 text-center">
+          <ShieldCheck size={28} className="mx-auto mb-3 text-[var(--rd-primary)]" aria-hidden="true" />
+          <h1 className="text-lg font-semibold">RADAI Intelligence is not open to you yet</h1>
+          <p className="mt-2 text-sm text-[var(--rd-text-muted)]">
+            Your Project Manager can add you to a project, which opens that project here for you. For general chat and
+            new projects, ask a Super Administrator for the RADAI Intelligence Project Manager role.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`radai-ai-page relative flex h-full min-h-0 w-full overflow-hidden font-sans ${focusMode ? "radai-ai-focus" : ""}`}>
       {mobileNav && (
@@ -1227,6 +1249,12 @@ export default function RadaiAIProjectPage() {
             </div>
           </div>
           <div className="radai-ai-main-inner">
+          {access && !access.full && !project && (
+            <p role="status" className="mx-auto mb-4 max-w-3xl rounded-lg border border-[var(--rd-border)] px-3 py-2 text-sm text-[var(--rd-text-muted)]">
+              You can work in the {access.project_count === 1 ? "project" : `${access.project_count} projects`} your Project Manager added you to. Open it from Projects.
+              General chat and new projects need the RADAI Intelligence Project Manager role.
+            </p>
+          )}
           {error && (
             <p
               role="alert"

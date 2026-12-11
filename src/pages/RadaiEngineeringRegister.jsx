@@ -127,8 +127,13 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
       <div className="mt-3 flex flex-wrap gap-4 text-sm">
         <label className="flex items-center gap-2"><span className={`whitespace-nowrap ${muted}`}>KOM date</span>
           <input type="date" className="rd-input !py-1" disabled={!editable || busy} defaultValue={data.info.kom_date || ''} key={`kom-${data.info.kom_date}`} onBlur={event => event.target.value !== (data.info.kom_date || '') && saveInfo('kom_date', event.target.value)} /></label>
-        <label className="flex items-center gap-2"><span className={`whitespace-nowrap ${muted}`}>Project Manager</span>
-          <input className="rd-input !py-1" disabled={!editable || busy} defaultValue={data.info.project_manager} key={`pm-${data.info.project_manager}`} placeholder="Name" onBlur={event => event.target.value !== data.info.project_manager && saveInfo('project_manager', event.target.value)} /></label>
+        {data.info.team_project_managers?.length
+          // The project team's Project Manager decides who uses RADAI Intelligence on this project.
+          ? <span className="flex items-center gap-2"><span className={`whitespace-nowrap ${muted}`}>Project Manager</span>
+              <strong>{data.info.team_project_managers.map(person => person.name).join(', ')}</strong>
+              <span className={`text-xs ${muted}`}>from the project team</span></span>
+          : <label className="flex items-center gap-2"><span className={`whitespace-nowrap ${muted}`}>Project Manager</span>
+              <input className="rd-input !py-1" disabled={!editable || busy} defaultValue={data.info.typed_project_manager ?? data.info.project_manager} key={`pm-${data.info.project_manager}`} placeholder="Name" title="No one is marked Project Manager on the project team yet. Mark them in Project Control to let them manage access." onBlur={event => event.target.value !== (data.info.typed_project_manager ?? data.info.project_manager) && saveInfo('project_manager', event.target.value)} /></label>}
       </div>
       {data.server ? <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <FolderOpen size={13} className="text-[var(--rd-primary)]" aria-hidden="true" />

@@ -35,6 +35,8 @@ export const listAIChatModels = (projectId) => unwrap(apiClient.get(`${aiBase}mo
 // Latest chat models each configured provider offers (for a project owner to choose from).
 export const listAIModelCatalog = projectId => unwrap(apiClient.get(`${aiBase}models/catalog/`, { timeout: 60000, params: projectId ? { project: projectId } : {} }))
 // Tokens and estimated cost (AED and USD): this chat, your month, and the project for its owner.
+// What the signed-in person may use: full (general chat, new projects) or only the projects they were added to.
+export const getAIAccess = () => unwrap(apiClient.get(`${aiBase}access/`, { suppressErrorToast: true }))
 export const getAIUsage = (params) => unwrap(apiClient.get(`${aiBase}usage/`, { params, suppressErrorToast: true }))
 const aiProject = id => `${aiBase}${encodeURIComponent(id)}/`
 const aiConversations = id => id ? `${aiProject(id)}conversations/` : `${aiBase}general/conversations/`

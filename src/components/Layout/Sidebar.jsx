@@ -14,6 +14,7 @@ import { FEATURE_FLAGS } from "../../config/features.config";
 import { canManageReplica } from "../../services/fileReplica.service";
 import { canManageAIKeys } from "../../services/aiAPIKeys.service";
 import { canManageAIBudgets } from "../../services/aiBudget.service";
+import { getAIAccess } from "../../services/radaiIntelligence.service";
 import {
   QHSE_MODULE_LABELS,
 } from "../../config/qhseModules.config";
@@ -119,6 +120,16 @@ const Sidebar = ({
   const [expandedSections, setExpandedSections] = useState({});
   const [tooltip, setTooltip] = useState(null);
   const isMobileDrawer = useSidebarDrawer({ sidebarRef, isOpen, setIsOpen });
+  // RADAI Intelligence shows for Super Administrators, the RADAI Intelligence Project Manager role, and people a
+  // project's Project Manager has added; the server decides (GET /ai-workspaces/access/).
+  const [radaiVisible, setRadaiVisible] = useState(false);
+  const accessUserId = user?.id ?? user?.user?.id;
+  const onIntelligencePage = location.pathname === "/radai-intelligence";
+  React.useEffect(() => {
+    let live = true;
+    getAIAccess().then(access => { if (live) setRadaiVisible(Boolean(access?.visible)); }).catch(() => {});
+    return () => { live = false; };
+  }, [accessUserId, onIntelligencePage]);
 
   // Handle nested user object from API response (user.user.is_staff vs user.is_staff)
   const userData = user?.user || user;
@@ -340,6 +351,7 @@ const Sidebar = ({
       path: "/radai-intelligence",
       type: "single",
       requiresModule: false,
+      enabled: radaiVisible || hasSuperuserFlag || hasSuperAdminRole,
       description: "Project-aware AI workspace",
     },
     {
