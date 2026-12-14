@@ -9,9 +9,11 @@ import {
 } from "lucide-react";
 import salesService from "../../services/sales.service";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
-import { reviewSections } from "./standardProposalPresentation";
+import { AI_BILLING_MESSAGE, reviewSections } from "./standardProposalPresentation";
 
 const POLL_MS = 4000;
+// AI-service failures shown with their own message below, not the generic error.
+const AI_JOB_ERRORS = new Set(["ai_provider_unavailable", "ai_provider_billing"]);
 // What to do about each kind of gap (DEC-TP-001). Codes come from the build and the pre-generation check.
 const SUGGESTION = {
   RFT_STRUCTURE_UNRESOLVED: "Confirm the governing RFT and review the structure before generating.",
@@ -189,13 +191,16 @@ export default function SalesProposalNewVersion({
         ).job;
         setJob(next);
         if (next.status === "succeeded") {
-          const message = `Proposal version ${next.result_version} is ready. The new PDF is now shown.`;
+          const message =
+            next.error_code === "ai_provider_billing"
+              ? `Proposal version ${next.result_version} was saved incomplete. ${AI_BILLING_MESSAGE}`
+              : `Proposal version ${next.result_version} is ready. The new PDF is now shown.`;
           setNotice(message);
           onUpdated(message);
           check();
         } else if (
           next.status === "failed" &&
-          next.error_code !== "ai_provider_unavailable"
+          !AI_JOB_ERRORS.has(next.error_code)
         ) {
           setError(next.summary?.message ||
             "The new version could not be generated. The current version is unchanged; try again.");
@@ -283,6 +288,8 @@ export default function SalesProposalNewVersion({
     );
   const aiUnavailable =
     job?.status === "failed" && job?.error_code === "ai_provider_unavailable";
+  const aiBilling =
+    job?.status === "failed" && job?.error_code === "ai_provider_billing";
   const rewrite = (item) => {
     const key = targets[item.id] || item.section || sections[0]?.key;
     const prefix =
@@ -354,6 +361,11 @@ export default function SalesProposalNewVersion({
       {aiUnavailable && (
         <p className="spr-inline-error" role="alert">
           AI is unavailable. Use “Generate without AI”.
+        </p>
+      )}
+      {aiBilling && (
+        <p className="spr-inline-error" role="alert">
+          {AI_BILLING_MESSAGE} The current version is unchanged.
         </p>
       )}
       {running && (

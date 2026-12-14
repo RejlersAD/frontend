@@ -1372,11 +1372,16 @@ class SalesService {
     )).data;
   }
 
-  /** `options.author`: "deterministic" drafts without AI (approved company text and quoted tender clauses). */
+  /** `options.author`: "deterministic" drafts without AI (approved company text and quoted tender clauses).
+   *  `options.retryIncomplete`: re-draft only the sections the AI provider left incomplete for lack of
+   *  credit; the other sections keep their text and approvals. */
   async generateTechnicalProposalWorkspace(quoteId, options = {}) {
     return (await apiClient.post(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/generate/`,
-      options.author ? { author: options.author } : {},
+      {
+        ...(options.author ? { author: options.author } : {}),
+        ...(options.retryIncomplete ? { retry_incomplete: true } : {}),
+      },
       EMAIL_REQUEST_OPTIONS,
     )).data;
   }
@@ -1434,6 +1439,58 @@ class SalesService {
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/evidence/${encodeURIComponent(sectionKey)}/${encodeURIComponent(fileId)}/`,
       EMAIL_REQUEST_OPTIONS,
     )).data;
+  }
+
+  // Company Evidence Library (DEC-TP-003): company documents approved once, reused by every proposal.
+  async getCompanyEvidence(includeRetired = false) {
+    return (await apiClient.get(`${BASE_URL}/company-evidence/`, {
+      ...EMAIL_REQUEST_OPTIONS,
+      params: includeRetired ? { include_retired: 1 } : {},
+    })).data;
+  }
+
+  async uploadCompanyEvidence(fields, file, options = {}) {
+    const body = new FormData();
+    body.append("file", file);
+    Object.entries(fields).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") body.append(key, value);
+    });
+    return (await apiClient.post(`${BASE_URL}/company-evidence/`, body, {
+      ...EMAIL_REQUEST_OPTIONS,
+      timeout: API_TIMEOUT_UPLOAD,
+      onUploadProgress: options.onUploadProgress,
+    })).data;
+  }
+
+  async updateCompanyEvidence(id, fields) {
+    return (await apiClient.patch(
+      `${BASE_URL}/company-evidence/${encodeURIComponent(id)}/`, fields, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async approveCompanyEvidence(id) {
+    return (await apiClient.post(
+      `${BASE_URL}/company-evidence/${encodeURIComponent(id)}/approve/`, {}, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async retireCompanyEvidence(id, reason) {
+    return (await apiClient.post(
+      `${BASE_URL}/company-evidence/${encodeURIComponent(id)}/retire/`, { reason }, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async deleteCompanyEvidence(id) {
+    await apiClient.delete(`${BASE_URL}/company-evidence/${encodeURIComponent(id)}/`, EMAIL_REQUEST_OPTIONS);
+  }
+
+  async downloadCompanyEvidence(id) {
+    const response = await apiClient.get(`${BASE_URL}/company-evidence/${encodeURIComponent(id)}/download/`, {
+      ...EMAIL_REQUEST_OPTIONS,
+      responseType: "blob",
+      timeout: API_TIMEOUT_UPLOAD,
+    });
+    return { blob: response.data, filename: responseFilename(response.headers?.["content-disposition"]) };
   }
 
   // File the section's evidence in its Technical Proposal folder and refresh the document analysis.

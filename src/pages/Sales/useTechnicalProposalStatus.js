@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import salesService from '../../services/sales.service';
-import { presentFacts, proposalStatus } from './standardProposalPresentation';
+import { billingIncomplete, presentFacts, proposalStatus } from './standardProposalPresentation';
 
 const POLL_MS = 4000;
 const busy = job => job && (job.status === 'queued' || job.status === 'running');
@@ -61,14 +61,16 @@ export default function useTechnicalProposalStatus(quoteId, { enabled = true } =
     setStarting(true);
     setState(previous => ({ ...previous, error: '' }));
     try {
-      const result = await salesService.generateTechnicalProposalWorkspace(quoteId);
+      // Out of AI credit last time: re-draft only the incomplete sections (others keep their approvals).
+      const result = await salesService.generateTechnicalProposalWorkspace(quoteId,
+        billingIncomplete(state.content) ? { retryIncomplete: true } : {});
       setState(previous => ({ ...previous, job: result?.job || previous.job }));
       return true;
     } catch (failure) {
       setState(previous => ({ ...previous, error: failure?.response?.data?.detail || 'Generation could not be started. Open the workspace to check the selected documents.' }));
       return false;
     } finally { setStarting(false); }
-  }, [quoteId, starting]);
+  }, [quoteId, starting, state.content]);
 
   const status = state.builder === 'standard' ? proposalStatus(state.content, state.job) : null;
   return { ...state, status, facts: presentFacts(state.content?.build_meta?.facts), starting, generate, reload: load };

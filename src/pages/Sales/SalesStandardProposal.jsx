@@ -22,6 +22,8 @@ import SalesProposalFolderSource from "./SalesProposalFolderSource";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { scanProgress, scanStage } from "./backgroundProgressPresentation";
 import {
+  AI_BILLING_ACTION,
+  AI_BILLING_ERROR,
   folderLabel,
   pageLabel,
   presentFacts,
@@ -224,6 +226,7 @@ function Progress({ job, onWithoutAi = null, busy = false }) {
           {state.busy
             ? `This usually takes a few minutes. You can leave this page; generation continues.${state.retrying ? " Retrying after a temporary problem." : ""}`
             : state.error ||
+              state.incomplete ||
               (state.version
                 ? `Version ${state.version} is ready for review.`
                 : "")}
@@ -555,6 +558,14 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
         await salesService.generateTechnicalProposalWorkspace(quoteId);
       setJob(result.job);
     });
+  // After the AI provider ran out of credit: re-draft only the incomplete sections; the other
+  // sections keep their text and approvals.
+  const retryIncomplete = () =>
+    run("generate", async () => {
+      const result = await salesService.generateTechnicalProposalWorkspace(quoteId, { retryIncomplete: true });
+      setJob(result.job);
+    });
+  const retry = status.billing ? retryIncomplete : generate;
   // No AI: approved company text and quoted tender clauses only; every part is flagged for editing.
   const generateWithoutAi = () =>
     run("generate-no-ai", async () => {
@@ -663,8 +674,8 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
 
   // Commands from the workspace header (next-action button or a deep link); each runs once.
   const handled = useRef(0);
-  const generateRef = useRef(generate);
-  generateRef.current = generate;
+  const generateRef = useRef(retry);
+  generateRef.current = retry;
   useEffect(() => {
     if (!command || command.id === handled.current || loading) return;
     handled.current = command.id;
@@ -809,27 +820,39 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
           {(generating || (job?.status === "failed" && !status.system)) && (
             <Progress
               job={job}
-              onWithoutAi={job?.error_code === "ai_provider_unavailable" ? generateWithoutAi : null}
+              onWithoutAi={["ai_provider_unavailable", "ai_provider_billing"].includes(job?.error_code)
+                && job?.status === "failed" ? generateWithoutAi : null}
               busy={Boolean(busy)}
             />
           )}
 
-          {status.system > 0 && !generating && (
+          {(status.system > 0 || status.billing) && !generating && (
             <div className="ssp-system" role="alert">
               <ShieldAlert size={18} aria-hidden="true" />
               <div>
                 <strong>
-                  {status.system} section{status.system === 1 ? "" : "s"} could not be drafted
+                  {status.billing
+                    ? AI_BILLING_ERROR
+                    : `${status.system} section${status.system === 1 ? "" : "s"} could not be drafted`}
                 </strong>
                 <p>
-                  The writing service did not respond
-                  {issues.system[0]?.code ? ` (${issues.system[0].code})` : ""}. This is not caused by your
-                  documents. Retry generation to draft them again.
+                  {status.billing ? (
+                    <>
+                      {AI_BILLING_ACTION} Drafted sections and approvals are kept; only the incomplete
+                      sections are drafted again.
+                    </>
+                  ) : (
+                    <>
+                      The writing service did not respond
+                      {issues.system[0]?.code ? ` (${issues.system[0].code})` : ""}. This is not caused by your
+                      documents. Retry generation to draft them again.
+                    </>
+                  )}
                 </p>
               </div>
-              <button type="button" className="spg-button spg-primary" disabled={Boolean(busy)} onClick={generate}>
+              <button type="button" className="spg-button spg-primary" disabled={Boolean(busy)} onClick={retry}>
                 <RotateCcw size={15} aria-hidden="true" />
-                {busy === "generate" ? "Starting…" : "Retry generation"}
+                {busy === "generate" ? "Starting…" : status.billing ? "Retry incomplete sections" : "Retry generation"}
               </button>
             </div>
           )}

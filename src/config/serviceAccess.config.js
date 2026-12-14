@@ -66,6 +66,12 @@ export const BUSINESS_SERVICES = [
     "name": "Sales Email Intake",
     "parent": "sales",
     "path": "/sales/email-intake"
+  },
+  {
+    "code": "sales_company_evidence",
+    "name": "Company Evidence Library",
+    "parent": "sales",
+    "path": "/sales/company-evidence"
   }
 ];
 export const SERVICE_PARENTS = Object.fromEntries(BUSINESS_SERVICES.map(service => [service.code, service.parent]));

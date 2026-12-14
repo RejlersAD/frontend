@@ -201,6 +201,12 @@ export default defineConfig(({ mode }) => {
           '**/dev-dist/**',
           '**/playwright-report/**',
           '**/test-results*/**',
+          // Local tool worktrees, caches and dependency backups are not app
+          // source; polling their thousands of files stalls dependency optimization.
+          '**/.kilo/**',
+          '**/.codex-temp/**',
+          '**/.vite/**',
+          '**/node_modules.*/**',
         ],
       },
       proxy: {
