@@ -183,6 +183,8 @@
 .leave-split-layout,
 .leave-split-layout > *,
 .leave-table-wrap { min-width: 0; }
+/* Keeps hidden screen-reader text inside the scrolling table, not beyond the phone screen. */
+.leave-table-wrap { position: relative; }
 .leave-tabs { display: flex; min-width: 0; height: 46px; align-items: stretch; gap: 24px; overflow-x: auto; border-bottom: 1px solid var(--lm-border); background: transparent; scrollbar-width: thin; }
 .leave-tabs button { display: inline-flex; min-width: max-content; align-items: center; gap: 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0 8px; background: transparent; color: var(--lm-text-secondary); font-size: 13px; font-weight: 500; line-height: 20px; }
 .leave-tabs button svg { width: 17px; height: 17px; color: currentColor; }

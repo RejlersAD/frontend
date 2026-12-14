@@ -56,7 +56,7 @@ import apiClient from '../../services/api.service'
 import { updateUser } from '../../store/slices/authSlice'
 import { API_BASE_URL } from '../../config/api.config'
 import { fmtCurrency } from '../../config/hrPayroll.config'
-import { ESS_LEAVE_TYPE_CONFIG, ESS_FEATURES, ESS_LEAVE_FORM_FIELDS, LEAVE_YEAR, DAILY_TRACKER_PRIORITIES, DAILY_TRACKER_STATUSES, DAILY_TRACKER_PROJECT_CATEGORIES, DAILY_TRACKER_COPY, DAILY_TRACKER_APPROVAL_STATUSES, DAILY_TRACKER_WIZARD_STEPS, DAILY_TRACKER_SUBMIT_TO_OPTIONS, ESS_ATT_MONTHS_BACK, ESS_ATT_STANDARD_DAY_HRS, ESS_ATT_MAX_DAILY_HRS, ESS_ATT_STANDARD_WORKING_DAYS, ESS_ATT_RATE_GOOD, ESS_ATT_RATE_WARN, ESS_ATT_PARTIAL_DAY_HRS, ESS_ATT_OVERTIME_HRS, ESS_ATT_FEATURES, ESS_ATT_DAY_STATUS, ESS_ATT_DOW, ESS_ATT_COPY, ESS_TIMESHEET_TABS, ESS_TIMESHEET_DEFAULT_TAB, ESS_TIMESHEET_POLL_MS, ESS_TIMESHEET_COPY, ESS_TIMESHEET_STATUS } from '../../config/hrLeave.config'
+import { leaveApiError, leaveDaysInYear, todayISO, ESS_LEAVE_TYPE_CONFIG, ESS_FEATURES, ESS_LEAVE_FORM_FIELDS, LEAVE_YEAR, DAILY_TRACKER_PRIORITIES, DAILY_TRACKER_STATUSES, DAILY_TRACKER_PROJECT_CATEGORIES, DAILY_TRACKER_COPY, DAILY_TRACKER_APPROVAL_STATUSES, DAILY_TRACKER_WIZARD_STEPS, DAILY_TRACKER_SUBMIT_TO_OPTIONS, ESS_ATT_MONTHS_BACK, ESS_ATT_STANDARD_DAY_HRS, ESS_ATT_MAX_DAILY_HRS, ESS_ATT_STANDARD_WORKING_DAYS, ESS_ATT_RATE_GOOD, ESS_ATT_RATE_WARN, ESS_ATT_PARTIAL_DAY_HRS, ESS_ATT_OVERTIME_HRS, ESS_ATT_FEATURES, ESS_ATT_DAY_STATUS, ESS_ATT_DOW, ESS_ATT_COPY, ESS_TIMESHEET_TABS, ESS_TIMESHEET_DEFAULT_TAB, ESS_TIMESHEET_POLL_MS, ESS_TIMESHEET_COPY, ESS_TIMESHEET_STATUS } from '../../config/hrLeave.config'
 
 // -----------------------------------------------------------------------------
 // Soft-coded configuration
@@ -701,7 +701,11 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
   const [conflict, setConflict] = useState(false)
   const fileInputRef = useRef(null)
 
-  const balance = Number(leaveRecord?.leave_balance) || 0
+  // Two decimals, as the server compares; days already requested are reserved there too.
+  const reserved = (requests || [])
+    .filter(r => ['PENDING', 'RM_APPROVED'].includes(r.status?.toUpperCase()) && r.leave_type_detail?.category === 'annual')
+    .reduce((total, r) => total + leaveDaysInYear(r, LEAVE_YEAR), 0)
+  const balance = Math.round(((Number(leaveRecord?.leave_balance) || 0) - reserved) * 100) / 100
 
   const set = (k, v) => setForm(prev => ({ ...prev, [k]: v }))
 
@@ -738,7 +742,11 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
 
   const selectedType = leaveTypes?.find(type => String(type.id) === String(form.leave_type))
   const isFlex = selectedType?.code === 'FU' || form.leave_type === 'flex_utilization'
-  const insufficient = (selectedType?.category === 'annual' || form.leave_type === 'annual') && calcDays !== null && calcDays > balance
+  const isAnnual = selectedType?.category === 'annual' || form.leave_type === 'annual'
+  // Next year's days come from next year's balance, which the server checks.
+  const daysThisYear = calcDays === null ? 0 : leaveDaysInYear({ ...form, days_requested: calcDays }, LEAVE_YEAR)
+  const insufficient = isAnnual && daysThisYear > 0 && daysThisYear > balance
+  const documentRequired = ESS_LEAVE_FORM_FIELDS.attachment?.required || Boolean(selectedType?.requires_document)
 
   // Default leave types (fallback when API returns nothing) — mirrors
   // ESS_LEAVE_TYPE_CONFIG enabled entries; uses category as id so the
@@ -799,7 +807,7 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
               value={form.start_date}
               onChange={(e) => set('start_date', e.target.value)}
               required
-              min={todayStr()}
+              min={todayISO()}
               className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             />
           </div>
@@ -812,7 +820,7 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
               value={form.end_date}
               onChange={(e) => set('end_date', e.target.value)}
               required
-              min={form.start_date || todayStr()}
+              min={form.start_date || todayISO()}
               className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400"
             />
           </div>
@@ -875,7 +883,7 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
           <div className={ESS_LEAVE_FORM_FIELDS.attachment.grid}>
             <label className="block text-xs font-medium text-slate-600 mb-1">
               {ESS_LEAVE_FORM_FIELDS.attachment.label}
-              {ESS_LEAVE_FORM_FIELDS.attachment.required && <span className="text-red-500 ml-1">*</span>}
+              {documentRequired && <span className="text-red-500 ml-1">*</span>}
             </label>
             <div className="relative">
               <input
@@ -891,7 +899,7 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
                   }
                   set('attachment', file)
                 }}
-                required={ESS_LEAVE_FORM_FIELDS.attachment.required}
+                required={documentRequired}
                 className="w-full text-sm border border-slate-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-400 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-sm file:font-medium file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
               />
               {form.attachment && (
@@ -921,8 +929,8 @@ const LeaveRequestForm = ({ leaveTypes, leaveRecord, requests, onSubmit, submitt
             </div>
             <div className="text-xs space-y-0.5">
               <div>Duration: <strong>{calcDays} working day{calcDays !== 1 ? 's' : ''}</strong></div>
-              {(selectedType?.category === 'annual' || form.leave_type === 'annual') && (
-                <div>Balance after approval: <strong>{(balance - calcDays).toFixed(1)} days</strong></div>
+              {isAnnual && daysThisYear > 0 && (
+                <div>{LEAVE_YEAR} balance after approval: <strong>{(balance - daysThisYear).toFixed(2)} days</strong>{reserved > 0 && ` (${reserved} ${reserved === 1 ? 'day' : 'days'} already requested)`}</div>
               )}
               {conflict && <div>Warning: overlapping leave request detected</div>}
               {insufficient && <div>Insufficient annual leave balance</div>}
@@ -3507,7 +3515,7 @@ export default function EmployeeSelfService() {
       // mine=true forces scoping to the current user's own requests even when
       // they hold an HR/Admin role (which otherwise gets unrestricted visibility
       // for the Leave Management / Approval Tracker views).
-      payrollService.getLeaveRequests({ mine: true, year: new Date().getFullYear(), page_size: 50 }).catch(() => null),
+      payrollService.getLeaveRequests({ mine: true }).catch(() => null),
       // 2026-08-31: this call had no `mine: true` (unlike its sibling right
       // above) — the comment below claimed the backend "auto-scopes... no
       // need to pass employee_code", but it never actually did that for an
@@ -3692,7 +3700,7 @@ export default function EmployeeSelfService() {
       window.dispatchEvent(new Event('leave-approval-updated'))
       setSubmitResult({ success: true, message: response?.leave_type_detail?.code === 'FU' ? 'Flex Utilization submitted: Jemal → Rafat → Mohammed → HR.' : `Leave request submitted. Awaiting ${response?.line_manager_name || 'line manager'} approval, followed by HR.` })
       // Reload requests — mine=true scopes to current user even for HR/Admin roles
-      const reqRes = await payrollService.getLeaveRequests({ mine: true, page_size: 50 }).catch(() => ({ results: [] }))
+      const reqRes = await payrollService.getLeaveRequests({ mine: true }).catch(() => ({ results: [] }))
       const reqs   = Array.isArray(reqRes) ? reqRes : reqRes?.results || []
       setLeaveRequests(userId ? reqs.filter(r => r.employee === userId) : reqs)
     } catch (err) {
@@ -3706,6 +3714,23 @@ export default function EmployeeSelfService() {
     }
   }, [profile])
 
+  // -- Leave request cancel ----------------------------------------------------
+  const [cancellingLeaveId, setCancellingLeaveId] = useState(null)
+  const [leaveCancelError, setLeaveCancelError] = useState('')
+  const handleLeaveCancel = useCallback(async (request) => {
+    if (!(await radaiConfirm('Cancel this leave request? This cannot be undone.', { confirmLabel: 'Cancel request', cancelLabel: 'Keep request' }))) return
+    setCancellingLeaveId(request.id)
+    setLeaveCancelError('')
+    try {
+      await payrollService.cancelLeaveRequest(request.id)
+      window.dispatchEvent(new Event('leave-approval-updated'))
+    } catch (err) {
+      setLeaveCancelError(leaveApiError(err, 'The request could not be cancelled. Please try again.'))
+    } finally {
+      setCancellingLeaveId(null)
+    }
+  }, [])
+
   // -- Tab notification badges -------------------------------------------------
   const pendingLeave   = leaveRequests.filter(r => ['PENDING', 'RM_APPROVED'].includes(r.status?.toUpperCase())).length
   const unreadNotifs   = notifications.filter(n => !n.is_read).length
@@ -3716,7 +3741,7 @@ export default function EmployeeSelfService() {
   // reading the static leaveRecord.total_taken snapshot.
   const totalDaysTaken = leaveRequests
     .filter(r => r.status?.toUpperCase() === 'APPROVED')
-    .reduce((sum, r) => sum + Number(r.days_requested || r.duration_days || r.days || 0), 0)
+    .reduce((sum, r) => sum + leaveDaysInYear(r, LEAVE_YEAR), 0)
 
   const tabBadges = {
     leave:         pendingLeave > 0 ? pendingLeave : null,
@@ -3807,7 +3832,7 @@ export default function EmployeeSelfService() {
                 submitting={submitting}
                 submitResult={submitResult}
               />
-              <ProfileLeaveRequests requests={leaveRequests} loading={loadingLeave} />
+              <ProfileLeaveRequests requests={leaveRequests} loading={loadingLeave} onCancel={handleLeaveCancel} cancellingId={cancellingLeaveId} cancelError={leaveCancelError} />
             </div>
           </div>
         )

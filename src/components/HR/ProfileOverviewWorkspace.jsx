@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { Home, Clock3, CalendarDays, CreditCard, TrendingUp, FileText, PenLine, ClipboardList, Calendar, MapPin, Boxes, MessagesSquare, Bell, BarChart3, Zap, Download, User as UserRound, CheckCircle2 } from 'lucide-react';
 import './ProfileOverviewWorkspace.css';
 import ProfileOrganizationPanel from './ProfileOrganizationPanel';
+import { LEAVE_YEAR, leaveDaysInYear } from '../../config/hrLeave.config';
 
 const PROFILE_TABS = [
   ['overview', 'Overview', Home],
@@ -60,7 +61,7 @@ export default function ProfileOverviewWorkspace({ profile, organizationEmployee
   const openRequests = leaveRequests.filter(pending);
   const balance = numeric(leaveRecord?.leave_balance);
   const entitlement = numeric(leaveRecord?.annual_entitlement);
-  const taken = leaveAvailable ? leaveRequests.filter(item => item.status?.toUpperCase() === 'APPROVED').reduce((sum, item) => sum + Number(item.days_requested ?? item.duration_days ?? item.days ?? 0), 0) : null;
+  const taken = leaveAvailable ? leaveRequests.filter(item => item.status?.toUpperCase() === 'APPROVED').reduce((sum, item) => sum + leaveDaysInYear(item, LEAVE_YEAR), 0) : null;
   const used = balance !== null && entitlement > 0 ? Math.max(0, Math.min(100, (1 - balance / entitlement) * 100)) : null;
   const latestSlip = slips[0];
   const slipName = slip => `${slip.month && slip.year ? new Date(slip.year, slip.month - 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) : slip.run_cycle || 'Latest'} payslip`;

@@ -37,7 +37,7 @@ import {
   SUMMARY_ANNUAL_LEAVE_LABEL, SUMMARY_UNPAID_LEAVE_LABEL,
   SUMMARY_AL_SHOW_BALANCE,
 } from '../../../config/hrAttendance.config'
-import { getLeaveType, ABSENT_SYMBOL, BRANCHES } from '../../../config/hrLeave.config'
+import { getLeaveType, leaveApiError, ABSENT_SYMBOL, BRANCHES } from '../../../config/hrLeave.config'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared micro-components  (defined outside main component — stable references)
@@ -618,7 +618,7 @@ function SummaryTab({ initialDate, initialSearch = '', onOpenValueFrame }) {
         .then(d => { setAnnualLeaveDb(d?.balances || {}); setAnnualLeaveByName(d?.balances_by_name || {}) })
         .catch(() => {})
     } catch (err) {
-      setSyncMsg(`❌ Sync failed: ${err?.message || 'Unknown error'}`)
+      setSyncMsg(`❌ Sync failed: ${leaveApiError(err, err?.message || 'Unknown error')}`)
     } finally {
       setSyncUploading(false)
     }

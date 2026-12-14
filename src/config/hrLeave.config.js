@@ -168,14 +168,38 @@ export const BRANCHES = [
 /** Look up a branch by id (e.g. 'RAD') — returns null if not found. */
 export const getBranch = (id) => BRANCHES.find(b => b.id === id) || null
 
-/** Return today as ISO YYYY-MM-DD */
-export const todayISO = () => new Date().toISOString().slice(0, 10)
+/** Today in the UAE as ISO YYYY-MM-DD (the server uses the same calendar day). */
+export const todayISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' })
 
 /** Return tomorrow as ISO YYYY-MM-DD */
 export const tomorrowISO = () => {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
+  const d = new Date(`${todayISO()}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + 1)
   return d.toISOString().slice(0, 10)
+}
+
+/** Working days of a request that fall in the given year (a request may cross 31 December). */
+export const leaveDaysInYear = (request, year) => {
+  const days = Number(request.days_requested ?? request.duration_days ?? request.days ?? 0)
+  const start = String(request.start_date || '').slice(0, 10)
+  const end = String(request.end_date || start).slice(0, 10)
+  const first = `${year}-01-01`
+  const last = `${year}-12-31`
+  if (!start || (start >= first && end <= last)) return days
+  let count = 0
+  const stop = new Date(`${end < last ? end : last}T00:00:00Z`)
+  for (const day = new Date(`${start > first ? start : first}T00:00:00Z`); day <= stop; day.setUTCDate(day.getUTCDate() + 1)) {
+    if (![0, 6].includes(day.getUTCDay())) count += 1
+  }
+  return count
+}
+
+/** The server's own explanation of a refused leave action, or the fallback. */
+export const leaveApiError = (error, fallback) => {
+  const data = error?.response?.data
+  if (!data || typeof data === 'string') return fallback
+  const text = Object.values(data.error ? [data.error] : data).flat(Infinity).filter((value) => typeof value === 'string').join(' ')
+  return text || fallback
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

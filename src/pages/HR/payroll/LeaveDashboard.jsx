@@ -8,7 +8,7 @@ import { radaiConfirm } from '../../../services/radaiDialog'
  * Views:  Overview  ·  Employee Detail  ·  Reports
  * All config (thresholds, colours, columns) → hrLeave.config.js
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import OvertimeManagement from '../OvertimeManagement'
 import { createPortal } from 'react-dom'
@@ -19,7 +19,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts'
 import payrollService from '../../../services/payroll.service'
-import { BRANCHES, getBranch, LEAVE_YEAR, DEFAULT_ANNUAL_ENTITLEMENT, LEAVE_ENCASHMENT_WORKING_DAYS } from '../../../config/hrLeave.config'
+import { BRANCHES, getBranch, LEAVE_YEAR, DEFAULT_ANNUAL_ENTITLEMENT, LEAVE_ENCASHMENT_WORKING_DAYS, ESS_LEAVE_FORM_FIELDS, leaveApiError, leaveDaysInYear, todayISO } from '../../../config/hrLeave.config'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONFIG — all soft-coded constants
@@ -28,16 +28,14 @@ const YEAR = LEAVE_YEAR
 const ANNUAL_ENTITLEMENT = DEFAULT_ANNUAL_ENTITLEMENT
 
 const BALANCE_TIERS = [
-  { label: 'Surplus (> 5)',   min: 5,   max: Infinity, color: '#10b981', bg: 'bg-emerald-50',  text: 'text-emerald-700',  border: 'border-emerald-200' },
-  { label: 'Low (0 – 5)',     min: 0,   max: 5,        color: '#f59e0b', bg: 'bg-amber-50',    text: 'text-amber-700',    border: 'border-amber-200' },
+  { label: 'Surplus (5 or more)', min: 5,   max: Infinity, color: '#10b981', bg: 'bg-emerald-50',  text: 'text-emerald-700',  border: 'border-emerald-200' },
+  { label: 'Low (0 to under 5)', min: 0,   max: 5,        color: '#f59e0b', bg: 'bg-amber-50',    text: 'text-amber-700',    border: 'border-amber-200' },
   { label: 'Negative',        min: -Infinity, max: 0,  color: '#ef4444', bg: 'bg-rose-50',     text: 'text-rose-700',     border: 'border-rose-200' },
 ]
 
 const balanceTier = (balance) => {
   const b = Number(balance)
-  return BALANCE_TIERS.find(t => b > t.min || (b >= t.min && t.min === t.max)) ||
-         BALANCE_TIERS.find(t => b >= t.min && b < t.max) ||
-         (b >= 5 ? BALANCE_TIERS[0] : b >= 0 ? BALANCE_TIERS[1] : BALANCE_TIERS[2])
+  return BALANCE_TIERS.find(t => b >= t.min) || BALANCE_TIERS[2]
 }
 
 const MONTH_LABELS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
@@ -54,6 +52,12 @@ const LIST_COLS = [
   { id: 'encashed',label: 'Encashed',    accessor: r => Number(r.total_encashed).toFixed(2), cellType: 'number' },
   { id: 'balance', label: 'Balance',     accessor: r => Number(r.leave_balance).toFixed(2), cellType: 'balance' },
 ]
+
+const EMPTY_REQUEST_FORM = {
+  employee_name: '', employee_code: '', department: '',
+  leave_type: '', start_date: '', end_date: '', half_day: false, reason: '', attachment: null,
+}
+const OPEN_REQUEST_STATUSES = ['PENDING', 'RM_APPROVED']
 
 const PAGE_SIZE_OPTIONS = [12, 25, 50, 'All']
 const ALL_DEPTS = 'all'
@@ -134,10 +138,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
   const [requestError, setRequestError] = useState(null)
   const [requestReloadKey, setRequestReloadKey] = useState(0)
   const [reqNote,      setReqNote]      = useState('')       // reviewer note for approve/reject
-  const [formState,    setFormState]    = useState({
-    employee_name: '', employee_code: '', department: '',
-    leave_type: '', start_date: '', end_date: '', reason: '',
-  })
+  const [formState,    setFormState]    = useState(EMPTY_REQUEST_FORM)
   const [formBusy,     setFormBusy]     = useState(false)
   const [formMsg,      setFormMsg]      = useState(null)     // { type: 'ok'|'err', text }
   const [reviewBusy,   setReviewBusy]   = useState(null)     // UUID being reviewed
@@ -186,9 +187,11 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
       )
     }
     return [...d].sort((a, b) => {
-      let av = LIST_COLS.find(c => c.id === sortCol)?.accessor(a) ?? ''
-      let bv = LIST_COLS.find(c => c.id === sortCol)?.accessor(b) ?? ''
-      const cmp = String(av).localeCompare(String(bv), undefined, { numeric: true })
+      const column = LIST_COLS.find(c => c.id === sortCol)
+      const av = column?.accessor(a) ?? ''
+      const bv = column?.accessor(b) ?? ''
+      // Text comparison ignores the minus sign, so numbers are compared as numbers.
+      const cmp = column?.cellType ? Number(av) - Number(bv) : String(av).localeCompare(String(bv), undefined, { numeric: true })
       return sortAsc ? cmp : -cmp
     })
   }, [records, deptFilter, search, sortCol, sortAsc])
@@ -243,8 +246,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
       // one call needed to bring every other Leave Balance view up to date.
       loadRecords()
     } catch (e) {
-      const msg = e?.response?.data?.error || e?.response?.data?.detail || e?.message || 'Failed to update carry forward.'
-      setCfMsg({ type: 'err', text: msg })
+      setCfMsg({ type: 'err', text: leaveApiError(e, 'Failed to update carry forward.') })
     } finally {
       setCfSaving(false)
     }
@@ -302,8 +304,28 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     if (e < s) return null
     let d = 0; let c = new Date(s)
     while (c <= e) { if (c.getDay() !== 0 && c.getDay() !== 6) d++; c = new Date(c.getFullYear(), c.getMonth(), c.getDate() + 1) }
-    return d
-  }, [formState.start_date, formState.end_date])
+    return formState.half_day && d === 1 && formState.start_date === formState.end_date ? 0.5 : d
+  }, [formState.start_date, formState.end_date, formState.half_day])
+
+  // Messages belong to the screen that produced them.
+  useEffect(() => { setFormMsg(null) }, [view, reqTab])
+
+  // The employee code decides whose leave this is, so name and code must always agree.
+  const formNameMatches = records.filter((record) => record.employee_name === formState.employee_name)
+  const formLeaveType = leaveTypes.find((type) => String(type.id) === String(formState.leave_type))
+  const changeFormEmployeeName = (name) => {
+    const matches = records.filter((record) => record.employee_name === name)
+    const match = matches.length === 1 ? matches[0] : null
+    setFormState((state) => ({ ...state, employee_name: name, employee_code: match?.employee_code ?? '', department: match?.department ?? '' }))
+  }
+  const changeFormEmployeeCode = (code) => {
+    const match = records.find((record) => String(record.employee_code).toLowerCase() === code.trim().toLowerCase())
+    setFormState((state) => {
+      if (match) return { ...state, employee_code: match.employee_code, employee_name: match.employee_name, department: match.department || '' }
+      const nameBelongsToAnotherCode = records.filter((record) => record.employee_name === state.employee_name).length === 1
+      return { ...state, employee_code: code, ...(nameBelongsToAnotherCode ? { employee_name: '', department: '' } : {}) }
+    })
+  }
 
   // ── Submit new leave request ───────────────────────────────────────────────
   const submitRequest = async () => {
@@ -311,41 +333,67 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
       setFormMsg({ type: 'err', text: 'Please fill in all required fields.' })
       return
     }
+    if (!formState.employee_code.trim()) {
+      setFormMsg({ type: 'err', text: formNameMatches.length > 1 ? 'More than one employee has this name. Enter the employee code.' : 'Choose an employee from the list, or enter the employee code.' })
+      return
+    }
+    if (formLeaveType?.requires_document && !formState.attachment) {
+      setFormMsg({ type: 'err', text: `${formLeaveType.name} needs a supporting document.` })
+      return
+    }
     setFormBusy(true)
     setFormMsg(null)
     try {
-      await payrollService.createLeaveRequest({
+      const payload = {
         employee_name: formState.employee_name,
-        employee_code: formState.employee_code || undefined,
+        employee_code: formState.employee_code.trim(),
         department:    formState.department    || undefined,
         leave_type:    Number(formState.leave_type),
         start_date:    formState.start_date,
         end_date:      formState.end_date,
+        half_day:      formState.half_day,
         reason:        formState.reason,
-      })
+      }
+      let body = payload
+      if (formState.attachment) {
+        body = new FormData()
+        Object.entries({ ...payload, attachment: formState.attachment }).forEach(([key, value]) => { if (value !== undefined) body.append(key, value) })
+      }
+      await payrollService.createLeaveRequest(body)
       setFormMsg({ type: 'ok', text: 'Leave request submitted successfully.' })
-      setFormState({ employee_name: '', employee_code: '', department: '', leave_type: '', start_date: '', end_date: '', reason: '' })
-    } catch {
-      setFormMsg({ type: 'err', text: 'Failed to submit request. Please try again.' })
+      setFormState(EMPTY_REQUEST_FORM)
+    } catch (error) {
+      setFormMsg({ type: 'err', text: leaveApiError(error, 'Failed to submit request. Please try again.') })
     } finally {
       setFormBusy(false)
     }
   }
 
   // ── Approve / Reject helper ────────────────────────────────────────────────
-  const reviewRequest = async (id, action) => {
+  // Replace the changed request, then reload so counts and balances match the server.
+  const applyRequestUpdate = (id, updated, message) => {
+    setRequests((previous) => updated?.id ? previous.map((item) => (item.id === id ? updated : item)) : previous.filter((item) => item.id !== id))
+    setFormMsg({ type: 'ok', text: message })
+    setRequestReloadKey((key) => key + 1)
+    loadRecords()
+  }
+
+  const reviewRequest = async (request, action) => {
+    const { id } = request
     setReviewBusy(id)
+    setFormMsg(null)
     try {
-      if (action === 'rm_approve') await payrollService.rmApproveLeaveRequest(id, reqNote)
-      else if (action === 'rm_reject') await payrollService.rmRejectLeaveRequest(id, reqNote)
-      else if (action === 'approve')   await payrollService.approveLeaveRequest(id, reqNote)
-      else                             await payrollService.rejectLeaveRequest(id, reqNote)
-      setRequests(prev => prev.filter(r => r.id !== id))
+      const send = {
+        rm_approve: payrollService.rmApproveLeaveRequest, rm_reject: payrollService.rmRejectLeaveRequest,
+        approve: payrollService.approveLeaveRequest, reject: payrollService.rejectLeaveRequest,
+      }[action]
+      const updated = await send(id, reqNote)
+      applyRequestUpdate(id, updated, `${request.employee_name}: request ${action.endsWith('approve') ? 'approved' : 'rejected'}.`)
+      setReqNote('')
     } catch (e) {
-      const msg = e?.response?.data?.error || e?.message || 'Action failed'
-      setFormMsg({ type: 'err', text: msg })
+      setFormMsg({ type: 'err', text: leaveApiError(e, 'Action failed. Please try again.') })
     }
-    finally { setReviewBusy(null); setReqNote('') }
+    finally { setReviewBusy(null) }
   }
 
   const openRequestReferral = async (request) => {
@@ -373,19 +421,22 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
       setSelectedRequestId(request.id)
       setShowReferral(false)
     } catch (error) {
-      setFormMsg({ type: 'err', text: error?.response?.data?.error || 'The clarification request could not be routed.' })
+      setFormMsg({ type: 'err', text: leaveApiError(error, 'The clarification request could not be routed.') })
     } finally {
       setReferralBusy(false)
     }
   }
 
-  const cancelRequest = async (id) => {
+  const cancelRequest = async (request) => {
+    const { id } = request
+    if (!(await radaiConfirm(`Cancel this leave request for ${request.employee_name}? This cannot be undone.`, { confirmLabel: 'Cancel request', cancelLabel: 'Keep request' }))) return
     setReviewBusy(id)
+    setFormMsg(null)
     try {
-      await payrollService.cancelLeaveRequest(id)
-      setRequests(prev => prev.filter(r => r.id !== id))
-    } catch {
-      // The list remains unchanged when cancellation fails.
+      const updated = await payrollService.cancelLeaveRequest(id)
+      applyRequestUpdate(id, updated, `${request.employee_name}: request cancelled.`)
+    } catch (e) {
+      setFormMsg({ type: 'err', text: leaveApiError(e, 'The request could not be cancelled. Please try again.') })
     }
     finally { setReviewBusy(null) }
   }
@@ -476,7 +527,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
   )
 
   const upcomingRequests = useMemo(() => [...requests]
-    .filter((request) => ['APPROVED', 'RM_APPROVED'].includes(request.status) && String(request.end_date || '') >= new Date().toISOString().slice(0, 10))
+    .filter((request) => ['APPROVED', 'RM_APPROVED'].includes(request.status) && String(request.end_date || '') >= todayISO())
     .sort((a, b) => String(a.start_date || '').localeCompare(String(b.start_date || '')))
     .slice(0, 3), [requests])
 
@@ -486,7 +537,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     const monthNumber = trendStartMonth + index
     return {
       month,
-      days: records.reduce((total, record) => total + Number(record.monthly_breakdown?.find((item) => Number(item.month) === monthNumber)?.taken || 0), 0),
+      days: records.reduce((total, record) => total + Number(record.taken_by_month?.[monthNumber - 1] || 0), 0),
     }
   }), [records, trendStartMonth, currentMonth])
 
@@ -525,7 +576,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     const overviewPages = Math.max(1, Math.ceil(filtered.length / overviewPageSize))
     const overviewPage = Math.min(page, overviewPages)
     const overviewRows = filtered.slice((overviewPage - 1) * overviewPageSize, overviewPage * overviewPageSize)
-    const todayDate = new Date().toISOString().slice(0, 10)
+    const todayDate = todayISO()
 
     return (
       <div className="leave-overview-layout">
@@ -539,7 +590,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                 { label: 'Pending requests', value: requests.filter((request) => ['PENDING', 'RM_APPROVED'].includes(request.status)).length, icon: 'DocumentTextIcon', color: 'amber' },
                 { label: 'On leave today', value: requests.filter((request) => request.status === 'APPROVED' && request.start_date <= todayDate && request.end_date >= todayDate).length, icon: 'CalendarDaysIcon', color: 'blue' },
                 { label: 'Low balances', value: kpis.low + kpis.negative, icon: 'ExclamationTriangleIcon', color: 'red' },
-              ].map((item) => { const Icon = HeroIcons[item.icon] || HeroIcons.UsersIcon; return <div key={item.label} className={`leave-kpi leave-kpi-${item.color}`}><Icon aria-hidden="true" /><span className="leave-kpi-copy"><strong>{loading ? '?' : item.value}</strong><span>{item.label}</span></span></div> })}
+              ].map((item) => { const Icon = HeroIcons[item.icon] || HeroIcons.UsersIcon; return <div key={item.label} className={`leave-kpi leave-kpi-${item.color}`}><Icon aria-hidden="true" /><span className="leave-kpi-copy"><strong>{loading ? '…' : item.value}</strong><span>{item.label}</span></span></div> })}
             </div>
             <div className="leave-filter-grid">
               <label className="leave-field-label">Search employee<div className="leave-search-field"><HeroIcons.MagnifyingGlassIcon aria-hidden="true" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1) }} placeholder="Name, code, or title" /></div></label>
@@ -550,7 +601,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
               <colgroup><col className="leave-col-employee" /><col className="leave-col-department" /><col className="leave-col-number" /><col className="leave-col-number" /><col className="leave-col-number" /><col className="leave-col-number" /><col className="leave-col-actions" /></colgroup>
               <thead><tr><th scope="col">Employee</th><th scope="col">Department</th><th scope="col" className="is-numeric">Earned</th><th scope="col" className="is-numeric">Taken</th><th scope="col" className="is-numeric">Encashed</th><th scope="col" className="is-numeric">Balance</th><th scope="col" className="is-actions">Actions</th></tr></thead>
               <tbody>
-                {loading ? <tr><td colSpan={7} className="leave-table-message"><Spinner /> Loading employee balances?</td></tr>
+                {loading ? <tr><td colSpan={7} className="leave-table-message"><Spinner /> Loading employee balances…</td></tr>
                   : recordsError ? <tr><td colSpan={7} className="leave-table-message">Employee balances are unavailable. Retry to load them.</td></tr>
                   : !overviewRows.length ? <tr><td colSpan={7} className="leave-table-message">{records.length ? 'No employees match the selected filters.' : 'No employee leave records are available.'}</td></tr>
                   : overviewRows.map((record) => {
@@ -558,7 +609,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                     const tier = balanceTier(balance)
                     const lowBalance = balance < BALANCE_TIERS[1].max
                     return <tr key={record.id}>
-                      <td><button type="button" onClick={() => loadDetail(record)} className="leave-employee-link"><span className="leave-avatar">{String(record.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span className="leave-employee-copy"><strong title={record.employee_name}>{record.employee_name}</strong><span title={`${record.employee_code || ''} ? ${record.job_title || 'Employee'}`}>{record.employee_code || '?'} ? {record.job_title || 'Employee'}</span></span></button></td>
+                      <td><button type="button" onClick={() => loadDetail(record)} className="leave-employee-link"><span className="leave-avatar">{String(record.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span className="leave-employee-copy"><strong title={record.employee_name}>{record.employee_name}</strong><span title={`${record.employee_code || '—'} · ${record.job_title || 'Employee'}`}>{record.employee_code || '—'} · {record.job_title || 'Employee'}</span></span></button></td>
                       <td className="leave-department-cell" title={record.department || 'Unassigned'}>{record.department || 'Unassigned'}</td>
                       <td className="is-numeric">{Number(record.total_earned || 0).toFixed(2)}</td><td className="is-numeric">{Number(record.total_taken || 0).toFixed(2)}</td><td className="is-numeric">{Number(record.total_encashed || 0).toFixed(2)}</td>
                       <td className={`is-numeric leave-balance-value ${lowBalance ? 'is-low' : 'is-healthy'}`}><span className="sr-only">{tier.label}: </span>{balance.toFixed(2)}</td>
@@ -567,7 +618,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                   })}
               </tbody>
             </table></div>
-            <div className="leave-pagination"><span>{filtered.length ? `${(overviewPage - 1) * overviewPageSize + 1}?${Math.min(overviewPage * overviewPageSize, filtered.length)} of ${filtered.length} employees` : '0 employees'}</span><div><button type="button" aria-label="Previous page" disabled={overviewPage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}><HeroIcons.ChevronLeftIcon aria-hidden="true" /></button><span className="leave-page-number" aria-current="page">{overviewPage}</span><button type="button" aria-label="Next page" disabled={overviewPage >= overviewPages} onClick={() => setPage((current) => Math.min(overviewPages, current + 1))}><HeroIcons.ChevronRightIcon aria-hidden="true" /></button></div></div>
+            <div className="leave-pagination"><span>{filtered.length ? `${(overviewPage - 1) * overviewPageSize + 1}–${Math.min(overviewPage * overviewPageSize, filtered.length)} of ${filtered.length} employees` : '0 employees'}</span><div><button type="button" aria-label="Previous page" disabled={overviewPage <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}><HeroIcons.ChevronLeftIcon aria-hidden="true" /></button><span className="leave-page-number" aria-current="page">{overviewPage}</span><button type="button" aria-label="Next page" disabled={overviewPage >= overviewPages} onClick={() => setPage((current) => Math.min(overviewPages, current + 1))}><HeroIcons.ChevronRightIcon aria-hidden="true" /></button></div></div>
           </section>
         </div>
         <aside className="leave-insights">
@@ -581,13 +632,13 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
           </section>
           <section className="leave-panel leave-trend-panel">
             <div className="leave-insight-heading"><h2>Leave trend</h2><label className="sr-only" htmlFor="leave-trend-period">Trend period</label><select id="leave-trend-period" value={trendPeriod} onChange={(event) => setTrendPeriod(Number(event.target.value))}><option value={6}>Last 6 months</option><option value={12}>Last 12 months</option></select></div>
-            <div className="leave-trend-chart" role="img" aria-label={`Leave days taken per month for the last ${trendPeriod} months.`}><ResponsiveContainer width="100%" height="100%"><BarChart data={leaveTrend} margin={{ top: 8, right: 4, bottom: 0, left: -18 }}><CartesianGrid stroke="#e8edf5" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" tick={{ fontSize: 9, fill: '#58709A' }} axisLine={{ stroke: '#dfe6f1' }} tickLine={false} /><YAxis tick={{ fontSize: 9, fill: '#58709A' }} axisLine={false} tickLine={false} width={34} label={{ value: 'Days', angle: -90, position: 'insideLeft', style: { fill: '#58709A', fontSize: 9 } }} /><Tooltip formatter={(value) => [`${Number(value).toFixed(2)} days`, 'Leave taken']} contentStyle={{ borderRadius: 4, borderColor: '#dfe6f1', fontSize: 11 }} /><Bar dataKey="days" name="Leave taken" fill="#075BFF" radius={[3, 3, 0, 0]} maxBarSize={28} /></BarChart></ResponsiveContainer></div>
+            <div className="leave-trend-chart" role="img" aria-label={`Leave days taken per month for the last ${trendPeriod} months.`}><ResponsiveContainer width="100%" height="100%"><BarChart data={leaveTrend} margin={{ top: 8, right: 4, bottom: 0, left: 0 }}><CartesianGrid stroke="#e8edf5" strokeDasharray="3 3" vertical={false} /><XAxis dataKey="month" tick={{ fontSize: 9, fill: '#58709A' }} axisLine={{ stroke: '#dfe6f1' }} tickLine={false} /><YAxis tick={{ fontSize: 9, fill: '#58709A' }} axisLine={false} tickLine={false} width={34} label={{ value: 'Days', angle: -90, position: 'insideLeft', style: { fill: '#58709A', fontSize: 9 } }} /><Tooltip formatter={(value) => [`${Number(value).toFixed(2)} days`, 'Leave taken']} contentStyle={{ borderRadius: 4, borderColor: '#dfe6f1', fontSize: 11 }} /><Bar dataKey="days" name="Leave taken" fill="#075BFF" radius={[3, 3, 0, 0]} maxBarSize={28} /></BarChart></ResponsiveContainer></div>
           </section>
           <section className="leave-panel leave-upcoming-panel">
             <div className="leave-insight-heading"><h2>Upcoming leave</h2><button type="button" className="leave-text-action" onClick={() => { setReqTab('history'); setView('requests') }}>View all</button></div>
-            <div className="leave-upcoming-list">{reqLoading ? <p className="leave-empty-state">Loading upcoming leave?</p> : upcomingRequests.length ? upcomingRequests.map((request) => {
+            <div className="leave-upcoming-list">{reqLoading ? <p className="leave-empty-state">Loading upcoming leave…</p> : upcomingRequests.length ? upcomingRequests.map((request) => {
               const employee = records.find((record) => String(record.employee_code) === String(request.employee_code))
-              return <div key={request.id} className="leave-upcoming-row"><span className="leave-avatar">{String(request.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span className="leave-upcoming-copy"><strong>{request.employee_name}</strong><span>{request.job_title || employee?.job_title || 'Employee'}</span><span>{request.start_date} ? {request.end_date}</span></span><span className={`leave-status ${String(request.status).toLowerCase()}`}>{request.status_display || request.status}</span></div>
+              return <div key={request.id} className="leave-upcoming-row"><span className="leave-avatar">{String(request.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><span className="leave-upcoming-copy"><strong>{request.employee_name}</strong><span>{request.job_title || employee?.job_title || 'Employee'}</span><span>{request.start_date} – {request.end_date}</span></span><span className={`leave-status ${String(request.status).toLowerCase()}`}>{request.status_display || request.status}</span></div>
             }) : <p className="leave-empty-state">No upcoming or active leave.</p>}</div>
           </section>
         </aside>
@@ -880,6 +931,10 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     return statusMatches && departmentMatches && leaveTypeMatches && searchMatches && dateMatches
   })
   const selectedRequest = visibleRequests.find((request) => String(request.id) === String(selectedRequestId)) || visibleRequests[0] || null
+  const selectedRequestKey = selectedRequest?.id
+  // A note or clarification started for one request must never be sent with another.
+  useEffect(() => { setReqNote(''); setShowReferral(false) }, [selectedRequestKey])
+  const selectRequest = (id) => { setFormMsg(null); setSelectedRequestId(id) }
   const requestDepartments = [...new Set(requests.map((request) => request.department).filter(Boolean))].sort()
   const requestTotalPages = Math.max(1, Math.ceil(visibleRequests.length / 6))
 
@@ -896,23 +951,29 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
   const [encPage, setEncPage] = useState(1)
   const [selectedEncashmentCode, setSelectedEncashmentCode] = useState(null)
 
+  // A slow answer for a previously chosen month must not replace the current one.
+  const encStatusCall = useRef(0)
+  const encPreviewCall = useRef(0)
+
   const loadEncashmentStatus = (yr, mo) => {
-    setEncLoading(true)
+    const call = ++encStatusCall.current
+    const current = () => call === encStatusCall.current
     setEncStatus(null)
     payrollService.getLeaveEncashmentStatus({ year: yr, month: mo })
-      .then(d => setEncStatus(d?.status === 'not_run' ? 'not_run' : d))
-      .catch(() => setEncMsg({ type: 'err', text: 'Unable to load encashment status. Please try again.' }))
-      .finally(() => setEncLoading(false))
+      .then(d => { if (current()) setEncStatus(d?.status === 'not_run' ? 'not_run' : d) })
+      .catch((e) => { if (current()) setEncMsg({ type: 'err', text: leaveApiError(e, 'Unable to load encashment status. Please try again.') }) })
   }
 
   const loadPreview = () => {
+    const call = ++encPreviewCall.current
+    const current = () => call === encPreviewCall.current
     setEncLoading(true)
     setEncPreview(null)
     setEncMsg(null)
     payrollService.previewLeaveEncashment({ year: encYear, month: encMonth })
-      .then(d => setEncPreview(d?.preview || []))
-      .catch(() => setEncMsg({ type: 'err', text: 'Failed to load preview.' }))
-      .finally(() => setEncLoading(false))
+      .then(d => { if (current()) setEncPreview(d?.preview || []) })
+      .catch((e) => { if (current()) setEncMsg({ type: 'err', text: leaveApiError(e, 'Failed to load preview.') }) })
+      .finally(() => { if (current()) setEncLoading(false) })
   }
 
   const handleRunEncashment = async () => {
@@ -933,9 +994,10 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
         triggered_by: 'You',
       })
       setEncMsg({ type: 'ok', text: `Encashment completed. ${result?.records_processed} employees processed.` })
+      loadRecords()
     } catch (e) {
-      const msg = e?.response?.data?.error || 'Encashment run failed.'
-      setEncMsg({ type: 'err', text: msg })
+      setEncMsg({ type: 'err', text: leaveApiError(e, 'Encashment run failed.') })
+      loadEncashmentStatus(encYear, encMonth)
     } finally {
       setEncRunning(false)
     }
@@ -1006,21 +1068,21 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
           <span id="encashment-run-controls" className="sr-only">Encashment run controls</span>
           </div>
           <aside className="leave-panel leave-encashment-details">
-            {encLoading ? <div className="leave-no-selection"><Spinner /><span>Loading encashment preview?</span></div> : encSelectedRow ? (() => {
+            {encLoading ? <div className="leave-no-selection"><Spinner /><span>Loading encashment preview…</span></div> : encSelectedRow ? (() => {
               const employeeRecord = records.find((record) => String(record.employee_code) === String(encSelectedRow.employee_code))
               const availableBalance = employeeRecord ? Number(employeeRecord.leave_balance || 0) : null
               const encashedDays = Number(encSelectedRow.days_encashed || 0)
               return <>
-                <div className="leave-detail-heading"><div><h2>Encashment details</h2><p>Employee ID <strong>{encSelectedRow.employee_code || encSelectedRow.employee_id || '?'}</strong></p></div><span className={`leave-status ${alreadyRun ? 'processed' : 'pending'}`}>{alreadyRun ? 'Run complete' : 'Preview'}</span></div>
+                <div className="leave-detail-heading"><div><h2>Encashment details</h2><p>Employee ID <strong>{encSelectedRow.employee_code || encSelectedRow.employee_id || '—'}</strong></p></div><span className={`leave-status ${alreadyRun ? 'processed' : 'pending'}`}>{alreadyRun ? 'Run complete' : 'Preview'}</span></div>
                 <div className="leave-detail-person"><span className="leave-avatar leave-avatar-large">{String(encSelectedRow.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0, 2).join('').toUpperCase()}</span><div><strong>{encSelectedRow.employee_name}</strong><span>{employeeRecord?.job_title || employeeRecord?.designation || 'Employee'}</span><span>{employeeRecord?.department || 'Department unavailable'}</span></div></div>
                 <section className="leave-detail-section"><h3>Balance and calculation</h3><dl>
-                  <div><dt>Available leave</dt><dd>{availableBalance === null ? 'Unavailable' : `${availableBalance.toFixed(2)} days`}</dd></div>
-                  <div><dt>Requested encashment</dt><dd>{encashedDays.toFixed(2)} days</dd></div>
-                  <div><dt>Projected remaining balance</dt><dd>{availableBalance === null ? 'Unavailable' : `${(availableBalance - encashedDays).toFixed(2)} days`}</dd></div>
+                  <div><dt>{alreadyRun ? 'Current leave balance' : 'Available leave'}</dt><dd>{availableBalance === null ? 'Unavailable' : `${availableBalance.toFixed(2)} days`}</dd></div>
+                  <div><dt>{alreadyRun ? 'Days encashed' : 'Days to encash'}</dt><dd>{encashedDays.toFixed(2)} days</dd></div>
+                  {!alreadyRun && <div><dt>Projected remaining balance</dt><dd>{availableBalance === null ? 'Unavailable' : `${(availableBalance - encashedDays).toFixed(2)} days`}</dd></div>}
                   <div><dt>Daily rate</dt><dd>AED {Number(encSelectedRow.daily_rate || 0).toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</dd></div>
                 </dl></section>
                 <div className="leave-payout-row"><span>Estimated payout</span><strong>AED {Number(encSelectedRow.encashment_pay || 0).toLocaleString('en-AE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
-                <p className="leave-detail-footnote">{encashedDays.toFixed(2)} days ? AED {Number(encSelectedRow.daily_rate || 0).toFixed(2)} daily rate. The configured daily rate uses monthly salary ? {LEAVE_ENCASHMENT_WORKING_DAYS} working days.</p>
+                <p className="leave-detail-footnote">{encashedDays.toFixed(2)} days × AED {Number(encSelectedRow.daily_rate || 0).toFixed(2)} daily rate. The configured daily rate uses monthly salary ÷ {LEAVE_ENCASHMENT_WORKING_DAYS} working days.</p>
                 <section className="leave-detail-section"><h3>Payroll and processing</h3><dl>
                   <div><dt>Payroll month</dt><dd>{periodLabel}</dd></div>
                   <div><dt>Run status</dt><dd>{alreadyRun ? 'Encashment run completed' : 'Preview only'}</dd></div>
@@ -1028,7 +1090,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                   <div><dt>Approval route</dt><dd>{encStatus?.triggered_by ? `Run initiated by ${encStatus.triggered_by}` : 'No per-request approval route is available'}</dd></div>
                 </dl></section>
                 <div className="leave-inline-message is-info"><HeroIcons.InformationCircleIcon aria-hidden="true" />{alreadyRun ? 'The period run is complete. Payment status is tracked outside this workflow.' : 'Preview only. The period action processes eligible balances; this panel does not approve or mark payment.'}</div>
-                {isHRManager && <button type="button" className="leave-primary-button leave-full-button" onClick={() => setEncConfirm(true)} disabled={alreadyRun || encRunning}>{encRunning ? 'Processing?' : alreadyRun ? 'Encashment completed' : `Run encashment for ${periodLabel}`}</button>}
+                {isHRManager && <button type="button" className="leave-primary-button leave-full-button" onClick={() => setEncConfirm(true)} disabled={alreadyRun || encRunning}>{encRunning ? 'Processing…' : alreadyRun ? 'Encashment completed' : `Run encashment for ${periodLabel}`}</button>}
                 <a href="#encashment-run-controls" onClick={() => setAnnualEncashmentOpen(true)} className="leave-detail-link">View run details</a>
               </>
             })() : <div className="leave-no-selection"><HeroIcons.BanknotesIcon aria-hidden="true" /><strong>No encashment row selected</strong><span>{encMsg?.text || (encPreview ? 'No employees match these filters.' : 'No encashment preview is available for this period.')}</span>{!encPreview && <button type="button" className="leave-secondary-button" onClick={loadPreview}>Retry preview</button>}</div>}
@@ -1056,25 +1118,25 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
             </select>
           </label>
           <button type="button" onClick={loadPreview} disabled={encLoading} className="inline-flex h-9 items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-            <HeroIcons.ArrowPathIcon className={`h-4 w-4 ${encLoading ? 'animate-spin' : ''}`} />{encLoading ? 'Loading preview?' : 'Refresh preview'}
+            <HeroIcons.ArrowPathIcon className={`h-4 w-4 ${encLoading ? 'animate-spin' : ''}`} />{encLoading ? 'Loading preview…' : 'Refresh preview'}
           </button>
         </section>
 
-        {encLoading && <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-5 text-xs text-slate-500"><Spinner /> Loading encashment status?</div>}
+        {encLoading && <div className="flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white py-5 text-xs text-slate-500"><Spinner /> Loading encashment status…</div>}
         {!encLoading && alreadyRun && (
           <section className={`rounded-lg border p-3 ${encStatus.status === 'success' ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'}`}>
             <div className="flex items-start gap-2"><HeroIcons.CheckCircleIcon className={`mt-0.5 h-4 w-4 shrink-0 ${encStatus.status === 'success' ? 'text-emerald-600' : 'text-amber-600'}`} /><div className="min-w-0 flex-1">
-              <h3 className="text-xs font-semibold text-slate-800">Encashment {encStatus.status === 'success' ? 'completed' : 'completed with warnings'} ? {periodLabel}</h3>
-              <dl className="mt-2 grid grid-cols-2 gap-3 text-[10px] sm:grid-cols-4"><div><dt className="text-slate-500">Employees</dt><dd className="font-semibold text-slate-800">{encStatus.records_processed ?? encPreviewRows.length}</dd></div><div><dt className="text-slate-500">Days encashed</dt><dd className="font-semibold text-slate-800">{Number(encStatus.total_days_encashed || 0).toFixed(2)}</dd></div><div><dt className="text-slate-500">Total pay (AED)</dt><dd className="font-semibold text-slate-800">{Number(encStatus.total_pay || 0).toLocaleString('en-AE', { minimumFractionDigits: 2 })}</dd></div><div><dt className="text-slate-500">Run by</dt><dd className="truncate font-semibold text-slate-800">{encStatus.triggered_by || '?'}</dd></div></dl>
+              <h3 className="text-xs font-semibold text-slate-800">Encashment {encStatus.status === 'success' ? 'completed' : 'completed with warnings'} — {periodLabel}</h3>
+              <dl className="mt-2 grid grid-cols-2 gap-3 text-[10px] sm:grid-cols-4"><div><dt className="text-slate-500">Employees</dt><dd className="font-semibold text-slate-800">{encStatus.records_processed ?? encPreviewRows.length}</dd></div><div><dt className="text-slate-500">Days encashed</dt><dd className="font-semibold text-slate-800">{Number(encStatus.total_days_encashed || 0).toFixed(2)}</dd></div><div><dt className="text-slate-500">Total pay (AED)</dt><dd className="font-semibold text-slate-800">{Number(encStatus.total_pay || 0).toLocaleString('en-AE', { minimumFractionDigits: 2 })}</dd></div><div><dt className="text-slate-500">Run by</dt><dd className="truncate font-semibold text-slate-800">{encStatus.triggered_by || '—'}</dd></div></dl>
               {encStatus.missing_salaries?.length > 0 && <details className="mt-2 text-[10px] text-amber-800"><summary className="cursor-pointer font-medium">{encStatus.missing_salaries.length} employees had no salary; payout was set to AED 0</summary><p className="mt-1 max-h-24 overflow-y-auto break-words rounded border border-amber-200 bg-white/70 p-2">{encStatus.missing_salaries.join(', ')}</p></details>}
             </div></div>
           </section>
         )}
-        {!encLoading && !alreadyRun && <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600"><HeroIcons.InformationCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><span>No encashment run found for {periodLabel}. Review the preview above before starting the run.</span></div>}
+        {!encLoading && encStatus === 'not_run' && <div className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600"><HeroIcons.InformationCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /><span>No encashment run found for {periodLabel}. Review the preview above before starting the run.</span></div>}
         {encMsg && <div role="status" className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${encMsg.type === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-rose-200 bg-rose-50 text-rose-700'}`}>
           {encMsg.type === 'ok' ? <HeroIcons.CheckCircleIcon className="h-4 w-4 shrink-0" /> : <HeroIcons.ExclamationCircleIcon className="h-4 w-4 shrink-0" />}{encMsg.text}
         </div>}
-        {isHRManager && <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3"><button type="button" disabled={alreadyRun || encRunning || encLoading} onClick={() => setEncConfirm(true)} className="inline-flex h-9 items-center gap-2 rounded-md bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"><HeroIcons.BanknotesIcon className="h-4 w-4" />{encRunning ? 'Running encashment?' : alreadyRun ? `Already run for ${periodLabel}` : `Run encashment for ${periodLabel}`}</button>{alreadyRun && <span className="text-[10px] text-slate-500">Completed {encStatus.executed_at ? new Date(encStatus.executed_at).toLocaleDateString() : ''}</span>}</div>}
+        {isHRManager && <div className="flex flex-wrap items-center gap-3 border-t border-slate-200 pt-3"><button type="button" disabled={alreadyRun || encRunning || encLoading} onClick={() => setEncConfirm(true)} className="inline-flex h-9 items-center gap-2 rounded-md bg-blue-700 px-4 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"><HeroIcons.BanknotesIcon className="h-4 w-4" />{encRunning ? 'Running encashment…' : alreadyRun ? `Already run for ${periodLabel}` : `Run encashment for ${periodLabel}`}</button>{alreadyRun && <span className="text-[10px] text-slate-500">Completed {encStatus.executed_at ? new Date(encStatus.executed_at).toLocaleDateString() : ''}</span>}</div>}
       </div>
     )
   }
@@ -1107,15 +1169,16 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
               {requestError && <div className="leave-error" role="alert"><span>{requestError}</span><button type="button" onClick={() => setRequestReloadKey((key) => key + 1)}>Retry</button></div>}
               <div className="mt-3 overflow-x-auto">
                 <table className="leave-requests-table w-full min-w-[760px] table-fixed border-collapse">
-                  <colgroup><col className="w-[5%]" /><col className="w-[32%]" /><col className="w-[18%]" /><col className="w-[22%]" /><col className="w-[8%]" /><col className="w-[10%]" /><col className="w-[5%]" /></colgroup>
+                  <colgroup><col className="w-[5%]" /><col className="w-[27%]" /><col className="w-[16%]" /><col className="w-[22%]" /><col className="w-[7%]" /><col className="w-[15%]" /><col className="w-[8%]" /></colgroup>
                   <thead className="bg-slate-50 text-[9px] font-semibold uppercase text-slate-600"><tr><th className="px-2 py-2 text-left"> </th><th className="px-2 py-2 text-left">Employee</th><th className="px-2 py-2 text-left">Leave type</th><th className="px-2 py-2 text-left">Dates</th><th className="px-2 py-2 text-center">Days</th><th className="px-2 py-2 text-left">Status</th><th className="px-2 py-2 text-right">Action</th></tr></thead>
-                  <tbody className="divide-y divide-slate-100">{reqLoading ? <tr><td colSpan={7} className="leave-table-message"><Spinner /> Loading requests…</td></tr> : requestError ? <tr><td colSpan={7} className="leave-table-message">Requests are unavailable. Retry to load them.</td></tr> : visibleRequests.length ? visibleRequests.slice((requestPage - 1) * 6, requestPage * 6).map((request) => { const employeeRecord = records.find((record) => String(record.employee_code) === String(request.employee_code)); const selectedRow = String(selectedRequest?.id) === String(request.id); return <tr key={request.id} aria-selected={selectedRow} onClick={() => setSelectedRequestId(request.id)} className={selectedRow ? 'is-selected' : ''}><td><button type="button" className="leave-selection-button" aria-label={`Select ${request.employee_name}`} aria-pressed={selectedRow} onClick={() => setSelectedRequestId(request.id)}><span className={selectedRow ? 'is-selected' : ''} /></button></td><td><span className="leave-employee-link"><span className="leave-avatar">{String(request.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0,2).join('').toUpperCase()}</span><span className="leave-employee-copy"><strong>{request.employee_name}</strong><span>{request.employee_code || '—'} · {request.job_title || employeeRecord?.job_title || employeeRecord?.designation || request.department || 'Employee'}</span></span></span></td><td className="leave-request-type">{request.leave_type_detail?.name || request.leave_type_detail?.code || 'Leave'}</td><td>{formatLeaveDate(request.start_date)} – {formatLeaveDate(request.end_date)}</td><td className="is-numeric">{Number(request.days_requested).toFixed(2)}</td><td><span className={`leave-status ${String(request.status).toLowerCase()}`}>{request.status_display || request.status}</span></td><td className="is-actions"><button type="button" onClick={(event) => { event.stopPropagation(); setSelectedRequestId(request.id) }} className="leave-view-action">{request.can_review ? 'Review' : 'View'}</button></td></tr> }) : <tr><td colSpan={7} className="leave-table-message">No requests match these filters.</td></tr>}</tbody>
+                  <tbody className="divide-y divide-slate-100">{reqLoading ? <tr><td colSpan={7} className="leave-table-message"><Spinner /> Loading requests…</td></tr> : requestError ? <tr><td colSpan={7} className="leave-table-message">Requests are unavailable. Retry to load them.</td></tr> : visibleRequests.length ? visibleRequests.slice((requestPage - 1) * 6, requestPage * 6).map((request) => { const employeeRecord = records.find((record) => String(record.employee_code) === String(request.employee_code)); const selectedRow = String(selectedRequest?.id) === String(request.id); return <tr key={request.id} aria-selected={selectedRow} onClick={() => selectRequest(request.id)} className={selectedRow ? 'is-selected' : ''}><td><button type="button" className="leave-selection-button" aria-label={`Select ${request.employee_name}`} aria-pressed={selectedRow} onClick={() => selectRequest(request.id)}><span className={selectedRow ? 'is-selected' : ''} /></button></td><td><span className="leave-employee-link"><span className="leave-avatar">{String(request.employee_name || '?').split(/\s+/).map((part) => part[0]).slice(0,2).join('').toUpperCase()}</span><span className="leave-employee-copy"><strong>{request.employee_name}</strong><span>{request.employee_code || '—'} · {request.job_title || employeeRecord?.job_title || employeeRecord?.designation || request.department || 'Employee'}</span></span></span></td><td className="leave-request-type">{request.leave_type_detail?.name || request.leave_type_detail?.code || 'Leave'}</td><td>{formatLeaveDate(request.start_date)} – {formatLeaveDate(request.end_date)}</td><td className="is-numeric">{Number(request.days_requested).toFixed(2)}</td><td><span className={`leave-status ${String(request.status).toLowerCase()}`}>{request.status_display || request.status}</span></td><td className="is-actions"><button type="button" onClick={(event) => { event.stopPropagation(); setSelectedRequestId(request.id) }} className="leave-view-action">{request.can_review ? 'Review' : 'View'}</button></td></tr> }) : <tr><td colSpan={7} className="leave-table-message">No requests match these filters.</td></tr>}</tbody>
                 </table>
               </div>
               <div className="leave-pagination mt-2 flex items-center justify-between text-[10px] text-slate-600"><span>{visibleRequests.length ? `${(requestPage - 1) * 6 + 1} - ${Math.min(requestPage * 6, visibleRequests.length)} of ${visibleRequests.length}` : 0} requests</span><div className="flex items-center gap-1"><button type="button" aria-label="Previous page" disabled={requestPage <= 1} onClick={() => setRequestPage((page) => Math.max(1, page - 1))} className="rounded border border-slate-200 px-2 py-1 disabled:opacity-40"><HeroIcons.ChevronLeftIcon className="h-3 w-3" /></button><span className="rounded bg-blue-600 px-2 py-1 text-white">{requestPage}</span><button type="button" aria-label="Next page" disabled={requestPage >= requestTotalPages} onClick={() => setRequestPage((page) => Math.min(requestTotalPages, page + 1))} className="rounded border border-slate-200 px-2 py-1 disabled:opacity-40"><HeroIcons.ChevronRightIcon className="h-3 w-3" /></button></div></div>
             </section>
           </div>
           <aside className="leave-panel leave-request-details">
+            {formMsg && <div role={formMsg.type === 'ok' ? 'status' : 'alert'} className={`leave-inline-message ${formMsg.type === 'ok' ? 'is-success' : 'is-error'}`}>{formMsg.text}</div>}
             {selectedRequest ? (() => {
               const employeeRecord = records.find((record) => String(record.employee_code) === String(selectedRequest.employee_code))
               const availableBalance = employeeRecord ? Number(employeeRecord.leave_balance || 0) : null
@@ -1123,7 +1186,12 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
               const approvalSteps = selectedRequest.approval_steps || []
               const activeStep = approvalSteps.find((step) => step.active)
               const attachment = selectedRequest.attachment
-              const dateLabel = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '?'
+              const dateLabel = (value) => value ? new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+              // Only an undecided annual request still has days to deduct from this year's balance.
+              const openRequest = OPEN_REQUEST_STATUSES.includes(selectedRequest.status)
+              const isAnnual = selectedRequest.leave_type_detail?.category === 'annual'
+              const daysThisYear = leaveDaysInYear(selectedRequest, YEAR)
+              const canCancel = openRequest && (isHRManager || String(selectedRequest.employee) === String(authUser?.user?.id))
               const managerStage = selectedRequest.review_stage === 'manager_review'
               const approveAction = managerStage ? 'rm_approve' : 'approve'
               const rejectAction = managerStage ? 'rm_reject' : 'reject'
@@ -1135,15 +1203,15 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                   <div><dt>Start date</dt><dd>{dateLabel(selectedRequest.start_date)}</dd></div>
                   <div><dt>End date</dt><dd>{dateLabel(selectedRequest.end_date)}</dd></div>
                   <div><dt>Duration</dt><dd>{duration.toFixed(2)} working days</dd></div>
-                  <div><dt>Available balance</dt><dd>{availableBalance === null ? 'Unavailable' : `${availableBalance.toFixed(2)} days`}</dd></div>
-                  <div><dt>After approval</dt><dd>{availableBalance === null ? 'Calculated on approval' : `${(availableBalance - duration).toFixed(2)} days*`}</dd></div>
-                </dl>{availableBalance !== null && <p className="leave-detail-footnote">*Projection uses the displayed leave balance and requested duration.</p>}</section>
+                  <div><dt>Annual leave balance</dt><dd>{availableBalance === null ? 'Unavailable' : `${availableBalance.toFixed(2)} days`}</dd></div>
+                  {openRequest && isAnnual && <div><dt>After approval</dt><dd>{availableBalance === null ? 'Calculated on approval' : `${(availableBalance - daysThisYear).toFixed(2)} days*`}</dd></div>}
+                </dl>{availableBalance !== null && openRequest && isAnnual && <p className="leave-detail-footnote">*{YEAR} balance less the {daysThisYear.toFixed(2)} requested days that fall in {YEAR}.</p>}{!isAnnual && <p className="leave-detail-footnote">This leave type does not reduce the annual leave balance.</p>}</section>
                 <section className="leave-detail-section"><h3>Reason</h3><p className="leave-detail-reason">{selectedRequest.reason || 'No reason provided.'}</p></section>
                 {attachment && <section className="leave-detail-section"><h3>Attachment</h3><a className="leave-attachment-link" href={attachment} target="_blank" rel="noreferrer"><HeroIcons.DocumentIcon aria-hidden="true" />View supporting document</a></section>}
-                <section className="leave-detail-section"><h3>Approval route</h3>{approvalSteps.length ? <ol className="leave-approval-route">{approvalSteps.map((step, index) => <li key={step.code || index} className={step.active ? 'is-current' : step.complete ? 'is-complete' : ''}><span className="leave-approval-marker">{step.complete ? <HeroIcons.CheckIcon aria-hidden="true" /> : index + 1}</span><span><strong>{step.title}</strong><span>{step.active ? `Current stage${selectedRequest.line_manager_name ? ` ? ${selectedRequest.line_manager_name}` : ''}` : step.complete ? (step.detail || 'Complete') : step.rejected ? 'Rejected' : 'Awaiting review'}</span>{step.note && <small>{step.note}</small>}</span></li>)}</ol> : <p className="leave-detail-muted">{selectedRequest.status_display || selectedRequest.status}{activeStep?.title ? ` ? ${activeStep.title}` : ''}{selectedRequest.line_manager_name ? ` ? ${selectedRequest.line_manager_name}` : ''}</p>}{selectedRequest.referral_history?.length > 0 && <p className="leave-detail-muted">Last routed to {selectedRequest.referral_history.at(-1).approver}</p>}</section>
-                {selectedRequest.can_review && <div className="leave-detail-actions"><div className="leave-review-note"><label htmlFor="leave-review-note">Review note</label><textarea id="leave-review-note" rows="2" value={reqNote} onChange={(event) => setReqNote(event.target.value)} placeholder="Optional note" /></div><div className="leave-detail-action-row"><button type="button" className="leave-primary-button" disabled={reviewBusy === selectedRequest.id} onClick={() => reviewRequest(selectedRequest.id, approveAction)}>Approve</button><button type="button" className="leave-danger-button" disabled={reviewBusy === selectedRequest.id} onClick={() => reviewRequest(selectedRequest.id, rejectAction)}>Reject</button></div>{selectedRequest.can_refer && <button type="button" className="leave-secondary-button leave-full-button" onClick={() => openRequestReferral(selectedRequest)}>Request clarification</button>}</div>}
-                {formMsg && <div role="alert" className={`leave-inline-message ${formMsg.type === 'ok' ? 'is-success' : 'is-error'}`}>{formMsg.text}</div>}
-                {showReferral && <div className="leave-referral-form"><label className="leave-field-label">Authorized reviewer<select value={referralApproverId} onChange={(event) => setReferralApproverId(event.target.value)} disabled={!referralOptions.length}><option value="">{referralOptions.length ? 'Select reviewer' : 'No eligible reviewer'}</option>{referralOptions.map((option) => <option key={option.id} value={option.id}>{option.name}{option.employee_code ? ` ? ${option.employee_code}` : ''}</option>)}</select></label><label className="leave-field-label">Clarification note<textarea rows="2" value={referralNote} onChange={(event) => setReferralNote(event.target.value)} placeholder="Add context for the reviewer" /></label><div className="leave-detail-action-row"><button type="button" className="leave-primary-button" disabled={!referralApproverId || referralBusy} onClick={() => submitRequestReferral(selectedRequest)}>{referralBusy ? 'Sending?' : 'Send request'}</button><button type="button" className="leave-secondary-button" disabled={referralBusy} onClick={() => setShowReferral(false)}>Cancel</button></div></div>}
+                <section className="leave-detail-section"><h3>Approval route</h3>{approvalSteps.length ? <ol className="leave-approval-route">{approvalSteps.map((step, index) => <li key={step.code || index} className={step.active ? 'is-current' : step.complete ? 'is-complete' : ''}><span className="leave-approval-marker">{step.complete ? <HeroIcons.CheckIcon aria-hidden="true" /> : index + 1}</span><span><strong>{step.title}</strong><span>{step.active ? `Current stage${selectedRequest.line_manager_name ? ` · ${selectedRequest.line_manager_name}` : ''}` : step.complete ? (step.detail || 'Complete') : step.rejected ? 'Rejected' : 'Awaiting review'}</span>{step.note && <small>{step.note}</small>}</span></li>)}</ol> : <p className="leave-detail-muted">{selectedRequest.status_display || selectedRequest.status}{activeStep?.title ? ` · ${activeStep.title}` : ''}{selectedRequest.line_manager_name ? ` · ${selectedRequest.line_manager_name}` : ''}</p>}{selectedRequest.referral_history?.length > 0 && <p className="leave-detail-muted">Last routed to {selectedRequest.referral_history.at(-1).approver}</p>}</section>
+                {selectedRequest.can_review && <div className="leave-detail-actions"><div className="leave-review-note"><label htmlFor="leave-review-note">Review note</label><textarea id="leave-review-note" rows="2" value={reqNote} onChange={(event) => setReqNote(event.target.value)} placeholder="Optional note" /></div><div className="leave-detail-action-row"><button type="button" className="leave-primary-button" disabled={reviewBusy === selectedRequest.id} onClick={() => reviewRequest(selectedRequest, approveAction)}>Approve</button><button type="button" className="leave-danger-button" disabled={reviewBusy === selectedRequest.id} onClick={() => reviewRequest(selectedRequest, rejectAction)}>Reject</button></div>{selectedRequest.can_refer && <button type="button" className="leave-secondary-button leave-full-button" onClick={() => openRequestReferral(selectedRequest)}>Request clarification</button>}</div>}
+                {canCancel && <button type="button" className="leave-secondary-button leave-full-button" disabled={reviewBusy === selectedRequest.id} onClick={() => cancelRequest(selectedRequest)}>Cancel request</button>}
+                {showReferral && <div className="leave-referral-form"><label className="leave-field-label">Authorized reviewer<select value={referralApproverId} onChange={(event) => setReferralApproverId(event.target.value)} disabled={!referralOptions.length}><option value="">{referralOptions.length ? 'Select reviewer' : 'No eligible reviewer'}</option>{referralOptions.map((option) => <option key={option.id} value={option.id}>{option.name}{option.employee_code ? ` · ${option.employee_code}` : ''}</option>)}</select></label><label className="leave-field-label">Clarification note<textarea rows="2" value={referralNote} onChange={(event) => setReferralNote(event.target.value)} placeholder="Add context for the reviewer" /></label><div className="leave-detail-action-row"><button type="button" className="leave-primary-button" disabled={!referralApproverId || referralBusy} onClick={() => submitRequestReferral(selectedRequest)}>{referralBusy ? 'Sending…' : 'Send request'}</button><button type="button" className="leave-secondary-button" disabled={referralBusy} onClick={() => setShowReferral(false)}>Cancel</button></div></div>}
               </>
             })() : <div className="leave-no-selection"><HeroIcons.DocumentMagnifyingGlassIcon aria-hidden="true" /><strong>No request selected</strong><span>Select a request to see its details and available actions.</span></div>}
           </aside>
@@ -1161,30 +1229,24 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* Employee name with datalist */}
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-600 mb-1">Employee Name <span className="text-rose-500">*</span></label>
+              <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="leave-form-name">Employee Name <span className="text-rose-500">*</span></label>
               <input
+                id="leave-form-name"
                 list="leave-emp-list"
                 value={formState.employee_name}
-                onChange={e => {
-                  const val = e.target.value
-                  const match = records.find(r => r.employee_name === val)
-                  setFormState(s => ({
-                    ...s, employee_name: val,
-                    employee_code: match?.employee_code ?? s.employee_code,
-                    department:    match?.department    ?? s.department,
-                  }))
-                }}
+                onChange={e => changeFormEmployeeName(e.target.value)}
                 placeholder="Search or type employee name…"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500"
               />
               <datalist id="leave-emp-list">
-                {records.map(r => <option key={r.id} value={r.employee_name} />)}
+                {records.map(r => <option key={r.id} value={r.employee_name}>{r.employee_code}</option>)}
               </datalist>
+              {formNameMatches.length > 1 && !formState.employee_code && <p className="mt-1 text-xs text-amber-700">{formNameMatches.length} employees have this name. Enter the employee code.</p>}
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Employee Code</label>
-              <input value={formState.employee_code}
-                onChange={e => setFormState(s => ({ ...s, employee_code: e.target.value }))}
+              <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="leave-form-code">Employee Code <span className="text-rose-500">*</span></label>
+              <input id="leave-form-code" value={formState.employee_code}
+                onChange={e => changeFormEmployeeCode(e.target.value)}
                 placeholder="e.g. EMP-001"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" />
             </div>
@@ -1196,8 +1258,8 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Leave Type <span className="text-rose-500">*</span></label>
-              <select value={formState.leave_type}
+              <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="leave-form-type">Leave Type <span className="text-rose-500">*</span></label>
+              <select id="leave-form-type" value={formState.leave_type}
                 onChange={e => setFormState(s => ({ ...s, leave_type: e.target.value }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500">
                 <option value="">— Select leave type —</option>
@@ -1207,6 +1269,8 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
               </select>
             </div>
             <div className="flex flex-col justify-end">
+              <label><input type="checkbox" checked={formState.half_day} className="mr-2 align-middle"
+                onChange={e => setFormState(s => ({ ...s, half_day: e.target.checked, end_date: e.target.checked ? s.start_date : s.end_date }))} />Half day (one working day only)</label>
               {formWorkDays !== null && (
                 <div className="text-xs bg-blue-50 border border-blue-200 text-blue-700 rounded-lg px-3 py-2">
                   <span className="font-bold">{formWorkDays}</span> working day{formWorkDays !== 1 ? 's' : ''} requested
@@ -1214,14 +1278,14 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
               )}
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">Start Date <span className="text-rose-500">*</span></label>
-              <input type="date" value={formState.start_date}
-                onChange={e => setFormState(s => ({ ...s, start_date: e.target.value }))}
+              <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="leave-form-start">Start Date <span className="text-rose-500">*</span></label>
+              <input id="leave-form-start" type="date" value={formState.start_date}
+                onChange={e => setFormState(s => ({ ...s, start_date: e.target.value, end_date: s.half_day ? e.target.value : s.end_date }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">End Date <span className="text-rose-500">*</span></label>
-              <input type="date" value={formState.end_date} min={formState.start_date}
+              <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="leave-form-end">End Date <span className="text-rose-500">*</span></label>
+              <input id="leave-form-end" type="date" value={formState.end_date} min={formState.start_date} disabled={formState.half_day}
                 onChange={e => setFormState(s => ({ ...s, end_date: e.target.value }))}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500" />
             </div>
@@ -1232,9 +1296,23 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
                 placeholder="Optional reason / notes…"
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm resize-none focus:ring-2 focus:ring-indigo-500" />
             </div>
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-slate-600 mb-1" htmlFor="leave-form-attachment">Supporting document {formLeaveType?.requires_document && <span className="text-rose-500">*</span>}</label>
+              <input id="leave-form-attachment" key={formState.attachment ? 'chosen' : 'empty'} type="file" accept={ESS_LEAVE_FORM_FIELDS.attachment.accept} className="hidden"
+                onChange={e => {
+                  const file = e.target.files?.[0] || null
+                  if (file && file.size > ESS_LEAVE_FORM_FIELDS.attachment.maxSize) { setFormMsg({ type: 'err', text: `The document must be smaller than ${ESS_LEAVE_FORM_FIELDS.attachment.maxSize / 1048576} MB.` }); return }
+                  setFormState(s => ({ ...s, attachment: file }))
+                }} />
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+                <button type="button" onClick={() => document.getElementById('leave-form-attachment')?.click()} className="border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">{formState.attachment ? 'Change file' : 'Choose file'}</button>
+                <span className="min-w-0 break-all">{formState.attachment?.name || (formLeaveType?.requires_document ? 'Required for this leave type' : 'Optional')}</span>
+                {formState.attachment && <button type="button" onClick={() => setFormState(s => ({ ...s, attachment: null }))} className="text-slate-600 hover:bg-slate-100">Remove</button>}
+              </div>
+            </div>
           </div>
           {formMsg && (
-            <div className={`mt-3 px-4 py-2.5 rounded-lg text-sm ${formMsg.type === 'ok' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
+            <div role={formMsg.type === 'ok' ? 'status' : 'alert'} className={`mt-3 px-4 py-2.5 rounded-lg text-sm ${formMsg.type === 'ok' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`}>
               {formMsg.text}
             </div>
           )}
@@ -1244,7 +1322,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
               {formBusy ? <Spinner /> : <HeroIcons.PaperAirplaneIcon className="w-4 h-4" />}
               {formBusy ? 'Submitting…' : 'Submit Request'}
             </button>
-            <button type="button" onClick={() => { setFormState({ employee_name: '', employee_code: '', department: '', leave_type: '', start_date: '', end_date: '', reason: '' }); setFormMsg(null) }}
+            <button type="button" onClick={() => { setFormState(EMPTY_REQUEST_FORM); setFormMsg(null) }}
               className="px-4 py-2 text-slate-600 rounded-lg text-sm hover:bg-slate-100 transition">
               Reset
             </button>
@@ -1268,11 +1346,26 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     return m
   }, [records])
 
+  // Export what the open tab shows.
+  const exportCsv = () => {
+    const [name, rows] = view === 'encashment'
+      ? [`leave-encashment-${encYear}-${String(encMonth).padStart(2, '0')}`, [['Employee', 'Employee ID', 'Days', 'Daily rate (AED)', 'Amount (AED)'], ...encFilteredRows.map((row) => [row.employee_name, row.employee_code, row.days_encashed, row.daily_rate, row.encashment_pay])]]
+      : view === 'requests'
+        ? ['leave-requests', [['Employee', 'Code', 'Department', 'Leave type', 'Start date', 'End date', 'Days', 'Status'], ...visibleRequests.map((request) => [request.employee_name, request.employee_code, request.department, request.leave_type_detail?.name, request.start_date, request.end_date, request.days_requested, request.status_display || request.status])]]
+        : [`leave-balances-${YEAR}`, [LIST_COLS.map((column) => column.label), ...filtered.map((record) => LIST_COLS.map((column) => column.accessor(record)))]]
+    const csv = rows.map((row) => row.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    link.download = `${name}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
   const branchSelector = (
     <div className="flex items-end gap-2">
       <label className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Year<select aria-label="Year" value={view === 'encashment' ? encYear : YEAR} onChange={event => { if (view === 'encashment') { setEncYear(Number(event.target.value)); setEncPage(1) } }} className="mt-1 block w-28 rounded border border-slate-200 bg-white px-2 py-2 text-xs font-normal normal-case text-slate-800">{(view === 'encashment' ? [encYear - 1, encYear, encYear + 1] : [YEAR]).map(year => <option key={year} value={year}>{year}</option>)}</select></label>
       <label className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Branch<select aria-label="Branch" value={branch || ''} onChange={event => { setBranch(event.target.value || null); setPage(1) }} className="mt-1 block w-44 rounded border border-slate-200 bg-white px-2 py-2 text-xs font-normal normal-case text-slate-800"><option value="">All branches ({branchCounts.ALL})</option>{BRANCHES.map(item => <option key={item.id} value={item.id}>{item.label} ({branchCounts[item.id] ?? 0})</option>)}</select></label>
-      <button type="button" onClick={() => { const rows = view === 'encashment' ? encFilteredRows.map((row) => [row.employee_name, row.employee_code, row.days_encashed, row.daily_rate, row.encashment_pay]) : [LIST_COLS.map(column => column.label), ...filtered.map(record => LIST_COLS.map(column => column.accessor(record)))]; const csv = (view === 'encashment' ? [['Employee', 'Employee ID', 'Days', 'Daily rate (AED)', 'Amount (AED)'], ...rows] : rows).map(row => row.map(value => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n'); const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); link.download = view === 'encashment' ? `leave-encashment-${encYear}-${String(encMonth).padStart(2, '0')}.csv` : `leave-balances-${YEAR}.csv`; link.click(); URL.revokeObjectURL(link.href) }} className="inline-flex items-center gap-2 rounded border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"><HeroIcons.ArrowDownTrayIcon className="h-4 w-4" />Export</button>
+      <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"><HeroIcons.ArrowDownTrayIcon className="h-4 w-4" />Export</button>
       {view === 'requests' && <button type="button" onClick={() => setReqTab('new')} className="inline-flex items-center gap-2 rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><HeroIcons.PlusIcon className="h-4 w-4" />New request</button>}
       {view === 'encashment' && <button type="button" disabled={!isHRManager} onClick={() => setEncConfirm(true)} className="inline-flex items-center gap-2 rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"><HeroIcons.PlusIcon className="h-4 w-4" />New encashment</button>}
     </div>
