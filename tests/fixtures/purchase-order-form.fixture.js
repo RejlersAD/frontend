@@ -206,6 +206,7 @@ export async function orderFormHarness(page, options = {}) {
       state.acceptedWrites.push({ path, method, body })
       return reply(route, state.record, method === 'POST' ? 201 : 200)
     }
+    if (path === '/api/v1/ai-workspaces/access/') return reply(route, { visible: false })
     state.unknown.push({ path, method })
     return reply(route, { detail: 'Unexpected isolated purchase order form test request.' }, 400)
   })

@@ -189,6 +189,7 @@ export async function recommendationFormHarness(page, options = {}) {
       state.records = [state.record]
       return reply(route, state.record)
     }
+    if (path === '/api/v1/ai-workspaces/access/') return reply(route, { visible: false })
     state.unknown.push({ path, method })
     return reply(route, { detail: 'Unexpected isolated form test request.' }, 400)
   })
