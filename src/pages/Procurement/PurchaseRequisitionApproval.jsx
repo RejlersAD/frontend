@@ -17,6 +17,7 @@ import apiClient from '../../services/api.service';
 import { downloadPurchaseRequisitionDocument, fetchPurchaseRequisitionWord, purchaseRequisitionDocumentError } from '../../services/purchaseRequisitionDocuments';
 import PdfDocumentPreview from '../../components/Common/PdfDocumentPreview';
 import PurchaseRequisitionDocumentPreview from './PurchaseRequisitionDocumentPreview';
+import RequisitionFormattedText from './RequisitionFormattedText';
 import { buildGeneratedRequisitionPdf } from './generatedRequisitionPdf';
 import RecommendationSourceDocument from './RecommendationSourceDocument';
 import RejectedRequisitionRevision, { RequisitionRevisionHistory } from './RejectedRequisitionRevision';
@@ -355,7 +356,10 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
     ? ['create', 'update'].every(action => (moduleActions[module] || []).includes(action))
     : isSuperAdmin;
 
-  const canEditSourceApprovers = (isCurrentUserIssuer || isSuperAdmin)
+  // Colleagues whose role grants requisition updates may correct and submit too.
+  const canMaintainRequisition = isCurrentUserIssuer || isSuperAdmin
+    || Boolean(moduleActions?.procurement_requisitions?.includes('update'));
+  const canEditSourceApprovers = canMaintainRequisition
     && (!moduleActions || Boolean(moduleActions.procurement_requisitions?.includes('update')));
   const canActOnCurrentStage = !submissionConflict && !editingSourceApproval && canDecideProcurement(requisition, currentUser);
 
@@ -407,7 +411,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
   const hasAnyApprovalCapability = Object.values(APPROVER_CONFIG).some(config => config.canApprove);
 
   const handleSubmitForApproval = async () => {
-    if (submissionConflict || loading || editingSourceApproval || !isDraft || (!isCurrentUserIssuer && !isSuperAdmin)) return;
+    if (submissionConflict || loading || editingSourceApproval || !isDraft || !canMaintainRequisition) return;
     setLoading(true);
     try {
       const response = await apiClient.post(`/procurement/requisitions/${requisition.id}/submit/`, {
@@ -768,7 +772,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                   <ArrowDownTrayIcon className="h-4 w-4" />
                 </button>
                 </>}
-                {isDraft && (isCurrentUserIssuer || isSuperAdmin) && (
+                {isDraft && canMaintainRequisition && (
                   <button type="button" onClick={() => navigate(`/procurement/requisitions/${requisition.id}/edit`)} className="inline-flex h-9 items-center rounded-lg bg-indigo-600 px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                     <PencilSquareIcon className="mr-2 h-4 w-4" /> Edit
                   </button>
@@ -833,7 +837,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
 
                 <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
                   <h2 className="text-base font-semibold text-slate-900">Purchase Recommendation</h2>
-                  <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{requisition.purchase_recommendation || requisition.description_reason || 'No recommendation notes recorded.'}</p>
+                  <RequisitionFormattedText className="mt-3 text-sm leading-6 text-slate-700" value={requisition.purchase_recommendation || requisition.description_reason} fallback="No recommendation notes recorded." />
                 </section>
                 <div className="hidden">
                 <div className="bg-gray-50 rounded-lg p-6 border border-gray-200">
@@ -896,7 +900,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                     </div>
                     <div>
                       <p className="text-sm text-gray-500 mb-1">Purchase Description</p>
-                      <p className="text-sm text-gray-900 whitespace-pre-wrap">{requisition.description_reason}</p>
+                      <RequisitionFormattedText className="text-sm text-gray-900" value={requisition.description_reason} fallback="" />
                     </div>
                   </div>
                 </div>
@@ -943,7 +947,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                     </div>
                     <div>
                       <p className="text-gray-500">Purchase Recommendation</p>
-                      <p className="whitespace-pre-wrap text-gray-900">{requisition.purchase_recommendation || '—'}</p>
+                      <RequisitionFormattedText className="text-gray-900" value={requisition.purchase_recommendation} />
                     </div>
                     {requisition.requires_management_approval && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
@@ -1009,7 +1013,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                   </div>
                 </section>
                 
-                {(hasMissingApprovalEvidence || isEvidenceRecoveryActive || (isRejected && (isCurrentUserIssuer || isSuperAdmin))) && (
+                {(hasMissingApprovalEvidence || isEvidenceRecoveryActive || (isRejected && canMaintainRequisition)) && (
                 <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm" aria-label="Approval notices">
                     {hasMissingApprovalEvidence && (
                       <div className="rounded-lg border border-slate-300 bg-slate-50 p-3 text-xs text-slate-700">
@@ -1032,7 +1036,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                         Approval recovery is active. The current approver has been notified and can record a decision from the Approvals tab.
                       </div>
                     )}
-                  {isRejected && (isCurrentUserIssuer || isSuperAdmin) && (
+                  {isRejected && canMaintainRequisition && (
                     <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4">
                       <p className="text-sm font-semibold text-indigo-900">Discussion / Resolution Referral</p>
                       {requisition.resolution_referral?.status === 'open' ? (
@@ -1065,13 +1069,13 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                         <p className="mt-1 text-xs leading-relaxed text-blue-800">
                           {nameOnly(currentStage.user_name) || currentStageLabel} is assigned and pending, but this requisition is still a draft. Approve and Reject become available only after submission.
                         </p>
-                        {(isCurrentUserIssuer || isSuperAdmin) ? (
+                        {canMaintainRequisition ? (
                           <button type="button" onClick={handleSubmitForApproval} disabled={loading || editingSourceApproval || Boolean(submissionConflict)} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50">
                             <PaperAirplaneIcon className="h-4 w-4" />
                             {loading ? 'Submitting...' : 'Submit for Approval'}
                           </button>
                         ) : (
-                          <p className="mt-3 text-xs font-semibold text-blue-900">The requisition issuer must submit this draft.</p>
+                          <p className="mt-3 text-xs font-semibold text-blue-900">The requisition issuer or a colleague with update access must submit this draft.</p>
                         )}
                       </div>
                     </div>

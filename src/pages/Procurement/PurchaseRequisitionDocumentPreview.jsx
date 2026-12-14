@@ -4,6 +4,8 @@ import { ArrowTopRightOnSquareIcon, CheckBadgeIcon } from '@heroicons/react/24/o
 import { PROCUREMENT_DOCUMENT_BRANDING } from '../../config/procurementDocumentBranding.config';
 import { convertToAed } from '../../config/procurement.config';
 import { displayApprovalWorkflow, nameOnly } from '../../utils/employeeDisplayName';
+import RequisitionFormattedText from './RequisitionFormattedText';
+import { recommendationBudget } from './recommendationBudget';
 import { recommendationVat } from './recommendationVat';
 import { recommendationIcv } from './recommendationIcv';
 import { approvalSignatureEvidence } from '../../utils/procurementApproval';
@@ -52,6 +54,10 @@ const PurchaseRequisitionDocumentPreview = ({ requisition, live = false, documen
   const metadata = requisition.price_remarks_data || {};
   const { netAmount, totalAmount } = recommendationVat(requisition);
   const recommendationTotal = totalAmount ?? netAmount;
+  // The form hides this field once several suppliers are shortlisted but keeps
+  // the saved text, so an outdated explanation must not reach the document.
+  const isCompetitive = (requisition.selected_vendors || []).length > 1 && metadata.selection_type !== 'single_source';
+  const singleSourceJustification = isCompetitive ? '' : String(requisition.single_source_justification || '').trim();
   const negotiationRemarks = requisition.price_remarks || metadata.negotiation_remarks;
   const signedDocument = (requisition.attachments || []).find((item) => (
     item?.type === 'signed_purchase_requisition_pdf'
@@ -62,7 +68,8 @@ const PurchaseRequisitionDocumentPreview = ({ requisition, live = false, documen
     ? requisition.items
     : (metadata.price_lines || []);
   const icv = recommendationIcv(requisition);
-  const budget = metadata.budget_in_aed || requisition.estimated_budget;
+  const budget = recommendationBudget(requisition);
+  const budgetRemark = budget.amount !== null ? `Budget → ${money(budget.amount, budget.currency)}` : requisition.price_remarks;
   const calculatedTotalAed = convertToAed(recommendationTotal, requisition.currency);
   const totalAed = recommendationTotal === netAmount
     && metadata.net_total_aed !== null && metadata.net_total_aed !== undefined && metadata.net_total_aed !== ''
@@ -152,7 +159,7 @@ const PurchaseRequisitionDocumentPreview = ({ requisition, live = false, documen
 
         <section className="min-h-[92px] border-b border-gray-700 px-2 py-2">
           <h4 className="font-bold">1. Description and Reason for Purchase:</h4>
-          <p className="mt-5 whitespace-pre-wrap">{valueOrDash(requisition.description_reason)}</p>
+          <RequisitionFormattedText className="mt-5" value={requisition.description_reason} />
         </section>
 
         <section className="border-b border-gray-700 px-2 py-3">
@@ -170,13 +177,13 @@ const PurchaseRequisitionDocumentPreview = ({ requisition, live = false, documen
             <div key={`${item.description || item.name}-${index}`} className="grid grid-cols-[2fr_0.8fr_1.3fr] border-b border-gray-300 last:border-b-0">
               <div className="px-2 py-2">{valueOrDash(item.description || item.name)}</div>
               <div className="border-x border-gray-700 px-2 py-2 text-right font-medium">{money(item.total ?? item.total_price ?? item.amount, item.currency || requisition.currency)}</div>
-              <div className="px-2 py-2">{index === 0 ? valueOrDash(item.remarks || (budget ? `Budget → AED ${Number(budget).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : requisition.price_remarks)) : valueOrDash(item.remarks)}</div>
+              <div className="px-2 py-2">{index === 0 ? valueOrDash(item.remarks || budgetRemark) : valueOrDash(item.remarks)}</div>
             </div>
           )) : (
             <div className="grid grid-cols-[2fr_0.8fr_1.3fr]">
               <div className="px-2 py-2">{valueOrDash(requisition.price_description)}</div>
               <div className="border-x border-gray-700 px-2 py-2 text-right">{money(recommendationTotal, requisition.currency)}</div>
-              <div className="px-2 py-2">{valueOrDash(requisition.price_remarks)}</div>
+              <div className="px-2 py-2">{valueOrDash(budgetRemark)}</div>
             </div>
           )}
           <div className="grid grid-cols-[2fr_0.8fr_1.3fr] border-t border-gray-700 font-bold">
@@ -198,9 +205,14 @@ const PurchaseRequisitionDocumentPreview = ({ requisition, live = false, documen
 
         <section className="min-h-[150px] border-b border-gray-700 px-2 py-2">
           <h4 className="font-bold">Purchase recommendation</h4>
-          <p className="mt-5 whitespace-pre-wrap">{valueOrDash(requisition.purchase_recommendation || requisition.notes)}</p>
+          <RequisitionFormattedText className="mt-5" value={requisition.purchase_recommendation || requisition.notes} />
           {metadata.attachment_reference && <p className="mt-4 font-medium underline">➜ {metadata.attachment_reference}</p>}
         </section>
+
+        {singleSourceJustification && <section className="border-b border-gray-700 px-2 py-2">
+          <h4 className="font-bold">Single source justification</h4>
+          <p className="mt-2 whitespace-pre-wrap">{singleSourceJustification}</p>
+        </section>}
 
         <section>
           <h4 className="border-b border-gray-700 py-1 text-center font-bold">APPROVALS</h4>

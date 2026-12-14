@@ -9,6 +9,8 @@ import './RecommendationSupplierPricing.css';
 import { confirmedRecommendationVat, recommendationEnteredAmount, recommendationVat, recommendationLineDiscount } from './recommendationVat';
 import { calculateProcurementVat, procurementLineNet } from '../../utils/procurementVat';
 import { selectedRecommendationVendor } from './recommendationIcv';
+import { recommendationBudget } from './recommendationBudget';
+import { convertToAed } from '../../config/procurement.config';
 
 const vendorId = (vendor) => String(vendor?.vendor_id || vendor?.id || '');
 const number = (value) => value === '' || value === null || value === undefined || !Number.isFinite(Number(value)) ? null : Number(value);
@@ -42,7 +44,15 @@ export default function RecommendationSupplierPricing({
   const vatConfirmed = confirmedRecommendationVat(formData.vat_basis);
   const enteredAmount = recommendationEnteredAmount(formData);
   const { totalAmount: gross } = recommendationVat(formData);
-  const budget = number(formData.estimated_budget);
+  const { amount: budget, currency: budgetCurrency, importedAed } = recommendationBudget(formData);
+  // Keep an imported budget in AED while its amount is being retyped.
+  const [budgetEnteredInAed] = useState(importedAed);
+  const estimatedBudgetInAed = importedAed || budgetEnteredInAed;
+  const updateEstimatedBudget = (value) => setFormData((previous) => ({ ...previous, estimated_budget: value,
+    ...(estimatedBudgetInAed ? { price_remarks_data: { ...(previous.price_remarks_data || {}), budget_in_aed: value } } : {}) }));
+  // Compare like with like: an AED budget against the total converted to AED.
+  const comparedTotal = budgetCurrency === currency ? gross : convertToAed(gross, currency);
+  const remainingBudget = budget === null || comparedTotal === null ? null : budget - comparedTotal;
   const icv = number(selectedDetails.icv_percentage) ?? number(selectedDetails.icv_value);
   const icvExpired = selectedDetails.icv_expiry_date && selectedDetails.icv_expiry_date < new Date().toISOString().slice(0, 10);
   const active = selectedDetails.status === 'active' || selectedDetails.is_active === true;
@@ -160,14 +170,14 @@ export default function RecommendationSupplierPricing({
       {showAdvancedPricing && <div className="prf-sp-advanced">
         <label className="prf-sp-field prf-sp-full-width">Pricing description<textarea name="price_description" rows={2} value={formData.price_description || ''} onChange={(event) => onPriceDescriptionChange ? onPriceDescriptionChange(event.target.value) : updateField('price_description', event.target.value)} placeholder="Description to show on the purchase recommendation" /></label><FieldError value={errors.price_description} />
         {[['budget_allocation', 'Budget allocation'], ['cost_center', 'Cost center'], ['payment_terms', 'Payment terms']].map(([field, label]) => <label className="prf-sp-field" key={field}>{label}<input value={metadata[field] || ''} onChange={(event) => updateMetadata(field, event.target.value)} /></label>)}
-        {items.length === 0 && <label className="prf-sp-field">Estimated budget ({currency})<input type="number" min="0" step="0.01" name="estimated_budget" value={formData.estimated_budget ?? ''} onChange={(event) => updateField('estimated_budget', event.target.value)} placeholder="Not provided" /></label>}
+        {items.length === 0 && <label className="prf-sp-field">Estimated budget ({estimatedBudgetInAed ? 'AED' : currency})<input type="number" min="0" step="0.01" name="estimated_budget" value={importedAed ? formData.price_remarks_data.budget_in_aed : formData.estimated_budget ?? ''} onChange={(event) => updateEstimatedBudget(event.target.value)} placeholder="Not provided" /></label>}
         {items.map((item, index) => <label className="prf-sp-field" key={index}>Line {index + 1} budget ({currency})<input type="number" min="0" step="0.01" value={item.budget ?? ''} onChange={(event) => onUpdateLineItem(index, 'budget', event.target.value)} aria-label={`Line item ${index + 1} budget`} placeholder="Not provided" /></label>)}
       </div>}
       <div className="prf-sp-budget-heading">Budget check <InformationCircleIcon aria-hidden="true" /></div>
       <div className={`prf-sp-budget ${budget === null ? 'is-unavailable' : ''}`}>
-        <div><span className="prf-sp-budget-icon"><BanknotesIcon aria-hidden="true" /></span><span><small>Entered budget</small><strong>{budget === null ? 'Not provided' : `${money(budget)} ${currency}`}</strong></span></div>
-        <div><span className="prf-sp-budget-icon"><CalculatorIcon aria-hidden="true" /></span><span><small>Recommendation total</small><strong>{money(gross)} {currency}</strong></span></div>
-        <div><span className="prf-sp-budget-icon"><BanknotesIcon aria-hidden="true" /></span><span><small>Remaining against entered budget</small><strong className={budget !== null && budget < gross ? 'prf-sp-error' : ''}>{budget === null ? 'Not available' : `${money(budget - gross)} ${currency}`}</strong></span></div>
+        <div><span className="prf-sp-budget-icon"><BanknotesIcon aria-hidden="true" /></span><span><small>Entered budget</small><strong>{budget === null ? 'Not provided' : `${money(budget)} ${budgetCurrency}`}</strong></span></div>
+        <div><span className="prf-sp-budget-icon"><CalculatorIcon aria-hidden="true" /></span><span><small>Recommendation total</small><strong>{money(gross)} {currency}</strong>{budgetCurrency !== currency && comparedTotal !== null && <small>{money(comparedTotal)} {budgetCurrency}</small>}</span></div>
+        <div><span className="prf-sp-budget-icon"><BanknotesIcon aria-hidden="true" /></span><span><small>Remaining against entered budget</small><strong className={remainingBudget !== null && remainingBudget < 0 ? 'prf-sp-error' : ''}>{remainingBudget === null ? 'Not available' : `${money(remainingBudget)} ${budgetCurrency}`}</strong></span></div>
       </div>
       <p className="prf-sp-budget-note">{budget === null ? 'Add the approved budget in advanced pricing details to compare this recommendation.' : 'Based on the entered budget. Available project funding has not been verified.'}</p>
     </section>

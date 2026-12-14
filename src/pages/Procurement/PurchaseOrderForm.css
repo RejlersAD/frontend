@@ -1921,3 +1921,25 @@
   padding: 4px 8px;
   line-height: 20px;
 }
+
+/* Keep these labels level with the other field labels so paired boxes line up. */
+.purchase-order-form-workspace
+  .pof-section-panel
+  .pof-buyer-reference
+  > div
+  > span {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.purchase-order-form-workspace .pof-pr-row > label {
+  margin-bottom: -8px;
+}
+.purchase-order-form-workspace .pof-pr-row > div.relative {
+  padding-top: 0;
+}
+.purchase-order-form-workspace .pof-pr-row > div:not(.relative) {
+  min-height: 32px;
+  padding: 4px 8px;
+  line-height: 20px;
+}

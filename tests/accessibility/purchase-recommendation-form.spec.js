@@ -157,7 +157,7 @@ test('edit keeps saved request fields, supplier changes update the document and 
   expect(Number(state.record.items[0].total)).toBe(3000)
   expect(saves(state).every(({ method }) => method === 'PATCH')).toBeTruthy()
   await gotoStep(page, 'Business justification')
-  await expect(page.getByRole('textbox', { name: 'Purchase description', exact: true })).toHaveValue('Value engineering for the approved EPC design package.')
+  await expect(page.getByRole('textbox', { name: 'Purchase description', exact: true })).toHaveText('Value engineering for the approved EPC design package.')
   await gotoStep(page, 'Supplier & pricing')
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByRole('button', { name: 'Open sidebar', exact: true })).toBeVisible()

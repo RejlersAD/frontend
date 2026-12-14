@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import React from 'react';
+import { richTextToPlain } from '../../pages/Procurement/requisitionPlainText';
 import {
   ArrowRightIcon, BanknotesIcon, CheckCircleIcon, ChevronRightIcon, ClipboardDocumentCheckIcon,
   ClockIcon, DocumentTextIcon, InformationCircleIcon, MinusCircleIcon, ShieldCheckIcon, XCircleIcon, XMarkIcon,
@@ -21,7 +22,7 @@ export default function ApprovalDecisionSummary({ item, details = {}, onClose, o
   const timestamp = approvalDecisionTimestamp(item, details);
   const priority = details.priority || { code: 'unknown', label: 'Priority not reported' };
   const priorityCode = ['normal', 'high', 'urgent', 'critical', 'low'].includes(priority.code) ? priority.code : 'unknown';
-  const justification = [item?.description_reason, item?.reason, item?.justification, item?.purpose]
+  const justification = [richTextToPlain(item?.description_reason), item?.reason, item?.justification, item?.purpose]
     .find(value => typeof value === 'string' && value.trim());
   const review = () => onReview?.(item);
 

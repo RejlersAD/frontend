@@ -21,6 +21,7 @@ import { pendingPurchaseOrderDocument } from './procurementRegisterModel';
 import PurchaseRecommendations from './PurchaseRecommendations';
 import { getOriginalRecommendationDocuments, getOriginalRecommendationUrl } from './recommendationSourceDocuments';
 import { procurementVatExportValue } from './procurementVatExport';
+import { recommendationBudgetInAed } from './recommendationBudget';
 
 const PR_REGISTER_COLUMNS = [
   ['SN', 8],
@@ -120,7 +121,7 @@ const getPRRegisterValue = (requisition, column, rowIndex = 0) => {
     'PO Amount w/o VAT': requisition?.total_price,
     'PO Currency': requisition?.currency,
     'Amount Excl VAT in AED': requisition?.price_remarks_data?.amount_excl_vat_aed,
-    'Budget in AED': requisition?.estimated_budget || requisition?.price_remarks_data?.budget_in_aed,
+    'Budget in AED': recommendationBudgetInAed(requisition) ?? '',
     'Country (of Vendor/SC)': requisition?.price_remarks_data?.vendor_country,
     'PO Status': requisition?.price_remarks_data?.source_po_status || requisition?.status,
     ICV: requisition?.price_remarks_data?.icv,

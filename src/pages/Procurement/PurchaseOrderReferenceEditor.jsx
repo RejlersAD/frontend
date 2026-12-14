@@ -59,7 +59,7 @@ export default function PurchaseOrderReferenceEditor({ order, editor }) {
   const projects = <Card title="Scope & projects" icon={Folder} className="pof-ref-wide">
     <div className="pof-ref-fields pof-ref-projects">
       <Field label="Title / Description" value={order.title} />
-      <Field label="Vendor Summary" value={order.summary || contacts.purchase_summary} />
+      <Field label="Purchase Summary" value={order.summary || contacts.purchase_summary} />
       <Field label="Project Name and Number" value={[order.enterprise_project_code || order.project_number, order.enterprise_project_name || order.project_name].filter(Boolean).join('  ')} wide />
       <div className="pof-ref-project-numbers pof-ref-wide">
         <Field label="Project Number" value={order.project_number} />

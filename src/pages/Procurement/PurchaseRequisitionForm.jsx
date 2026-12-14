@@ -19,6 +19,9 @@ import { useSelector } from 'react-redux';
 import apiClient from '../../services/api.service';
 import { uploadSignedRequisitionPdf, validateSignedRequisitionPdf } from './PurchaseRequisitionPdfImport';
 import RecommendationPreviewPane from './RecommendationPreviewPane';
+import { withoutImportedBudget } from './recommendationBudget';
+import RequisitionTextEditor from './RequisitionTextEditor';
+import { richTextToPlain } from './requisitionPlainText';
 import RecommendationSupplierPricing from './RecommendationSupplierPricing';
 import RecordedApprovalHistory from './RecordedApprovalHistory';
 import PendingApprovalAssignments, { approvalReassignmentCommands, retainCurrentApprovalAssignments } from './PendingApprovalAssignments';
@@ -206,7 +209,7 @@ const buildInitialFormData = (editData) => {
   project: references.project,
   description_reason: editData?.description_reason || '',
   preferred_supplier_if_any: editData?.preferred_supplier_if_any || '',
-  price_description: editData?.price_description || editData?.description_reason || '',
+  price_description: editData?.price_description || richTextToPlain(editData?.description_reason),
   total_price: editData?.total_price ?? '',
   vat_basis: confirmedRecommendationVat(editData?.vat_basis) ? editData.vat_basis : 'unconfirmed',
   _vatPricingChanged: false,
@@ -1166,7 +1169,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
   useEffect(() => {
     if (priceDescriptionEditedRef.current) return;
     setFormDataState(prev => {
-      const purchaseDescription = prev.description_reason || '';
+      const purchaseDescription = richTextToPlain(prev.description_reason);
       if (prev.price_description === purchaseDescription) return prev;
       return { ...prev, price_description: purchaseDescription };
     });
@@ -1360,7 +1363,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
         }
         return updated;
       });
-      return { ...prev, items, ...(['quantity', 'unit_price'].includes(field) ? { _vatPricingChanged: true, _vatEnteredAmount: '' } : {}), ...(field === 'budget' ? { estimated_budget: items.some(item => item.budget !== '' && item.budget != null) ? sumProcurementMoney(items.map(item => item.budget || 0)).toFixed(2) : '' } : {}), price_remarks_data: { ...prev.price_remarks_data,
+      return { ...prev, items, ...(['quantity', 'unit_price'].includes(field) ? { _vatPricingChanged: true, _vatEnteredAmount: '' } : {}), ...(field === 'budget' ? { estimated_budget: items.some(item => item.budget !== '' && item.budget != null) ? sumProcurementMoney(items.map(item => item.budget || 0)).toFixed(2) : '' } : {}), price_remarks_data: { ...(field === 'budget' ? withoutImportedBudget(prev.price_remarks_data) : prev.price_remarks_data),
         line_details: items.map((item, itemIndex) => ({
           ...(prev.price_remarks_data?.line_details?.[itemIndex] || {}),
           ...Object.fromEntries(['vat_rate', 'vendor_id', 'budget'].filter(key => item[key] !== undefined).map(key => [key, item[key]])),
@@ -1375,13 +1378,14 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     setFormData(prev => {
       const items = prev.items.filter((_, itemIndex) => itemIndex !== index);
       const removedBudget = prev.items[index]?.budget;
-      const clearedLastBudget = removedBudget !== '' && removedBudget != null
+      const hadBudget = removedBudget !== '' && removedBudget != null;
+      const clearedLastBudget = hadBudget
         && !items.some(item => item.budget !== '' && item.budget != null);
       return {
         ...prev, items, _vatPricingChanged: true,
         ...(clearedLastBudget ? { estimated_budget: '' } : {}),
         ...(items.length === 0 ? { total_price: '', net_total_excl_vat: '', estimated_budget: '', _vatEnteredAmount: '' } : {}),
-        price_remarks_data: { ...prev.price_remarks_data,
+        price_remarks_data: { ...(hadBudget || items.length === 0 ? withoutImportedBudget(prev.price_remarks_data) : prev.price_remarks_data),
           line_details: prev.items.flatMap((item, itemIndex) => itemIndex === index ? [] : [
             prev.price_remarks_data?.line_details?.[itemIndex] || Object.fromEntries(['vat_rate', 'vendor_id', 'budget'].filter(key => item[key] !== undefined).map(key => [key, item[key]])),
           ]),
@@ -2131,14 +2135,11 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
                 Purchase Description
                 <span className="ml-2 text-xs font-normal text-gray-500">Describe the scope and purchase reason</span>
               </label>
-              <textarea
-                name="description_reason" aria-label="Purchase description"
+              <RequisitionTextEditor
+                name="description_reason" label="Purchase description"
                 value={formData.description_reason}
-                onChange={handleChange}
-                rows={3}
-                className={`w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
-                  errors.description_reason ? 'border-red-500' : 'border-gray-300'
-                }`}
+                onChange={value => handleChange({ target: { name: 'description_reason', value } })}
+                invalid={Boolean(errors.description_reason)}
                 placeholder="Value Engineering Services -Package 1 &2 for 5900927 project"
               />
               {errors.description_reason && (
@@ -2154,12 +2155,11 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
               <label className="block text-sm font-medium text-gray-700 mb-2">
                 Purchase Recommendation
               </label>
-              <textarea
-                name="purchase_recommendation" aria-label="Purchase recommendation"
+              <RequisitionTextEditor
+                name="purchase_recommendation" label="Purchase recommendation"
                 value={formData.purchase_recommendation}
-                onChange={handleChange}
-                rows={2}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                onChange={value => handleChange({ target: { name: 'purchase_recommendation', value } })}
+                invalid={Boolean(errors.purchase_recommendation)}
                 placeholder="Any special requirements or notes..."
               />
               {errors.purchase_recommendation && <p className="mt-1 text-sm text-red-600">{errors.purchase_recommendation}</p>}

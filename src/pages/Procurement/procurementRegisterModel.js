@@ -1,4 +1,5 @@
 import { recommendationSourceApprovals } from './recommendationApprovalEvidence.js';
+import { richTextToPlain } from './requisitionPlainText.js';
 import { isPurchaseOrderIssued, purchaseOrderPhaseStatus } from './purchaseOrderPhase.js';
 
 const DAY = 86400000;
@@ -198,7 +199,7 @@ function recommendationFields(record, currentUserId, now) {
     decisionSummary: {
       supplierCount: supplierIdentities.size || null, quoteCount: quotes.length || null,
       shortlistedSuppliers: shortlisted, comparativePrices: quotes,
-      justification: text(raw.single_source_justification), recommendation: text(raw.purchase_recommendation),
+      justification: text(raw.single_source_justification), recommendation: richTextToPlain(text(raw.purchase_recommendation)),
       vendorSelectionReason: text(raw.vendor_selection_reason), negotiationRemarks: text(raw.price_remarks),
       budgetAmount: number(raw.estimated_budget), budgetCurrency: null,
       managementApproval: typeof raw.management_approval === 'boolean' ? raw.management_approval : null,
@@ -313,7 +314,7 @@ export function filterRegisterRecords(records, filters = {}, currentUserId, now 
   const today = dayValue(now);
   const query = text(filters.search).toLowerCase();
   return records.filter(record => {
-    if (query && ![record.number, record.title, record.supplier, record.project, record.buyer, record.requester, record.currentOwner, record.raw.pr_number, record.raw.description, record.raw.description_reason, record.raw.po_number_reference].join(' ').toLowerCase().includes(query)) return false;
+    if (query && ![record.number, record.title, record.supplier, record.project, record.buyer, record.requester, record.currentOwner, record.raw.pr_number, record.raw.description, richTextToPlain(record.raw.description_reason), record.raw.po_number_reference].join(' ').toLowerCase().includes(query)) return false;
     if (!matchesStatus(record, filters.status)) return false;
     for (const key of ['supplier', 'project', 'buyer', 'requester']) {
       const value = text(filters[key]);

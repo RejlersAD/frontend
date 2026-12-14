@@ -1,4 +1,6 @@
 import PurchaseOrderNarrativeEditor from "./PurchaseOrderNarrativeEditor";
+import { isRichText, richTextToPlain } from "./requisitionPlainText";
+import { cleanRichHtml } from "./requisitionRichHtml";
 /**
  * Purchase Order Form Component
  * Aligned with RAD-PRJ-PUR-0014 Template (7-page format)
@@ -47,6 +49,10 @@ import {
   sumProcurementMoney,
 } from "../../utils/procurementVat";
 import { purchaseOrderLineNet, purchaseOrderVat } from "./purchaseOrderVat";
+import {
+  applyVendorSellerDetails,
+  vendorSellerDetails,
+} from "./purchaseOrderSellerDetails";
 import {
   purchaseOrderProjectSelections,
   withPurchaseOrderProjects,
@@ -326,6 +332,7 @@ const PurchaseOrderForm = ({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [vendors, setVendors] = useState([]);
   const [selectedVendor, setSelectedVendor] = useState(null);
+  const vendorDetailsRef = useRef({});
   const [projects, setProjects] = useState([]);
   const [projectsLoading, setProjectsLoading] = useState(false);
   const [projectLoadError, setProjectLoadError] = useState("");
@@ -387,7 +394,9 @@ const PurchaseOrderForm = ({
 
     // Purchase Details
     title: prReference?.product_service || editData?.title || "",
-    description: prReference?.description_reason || editData?.description || "",
+    description: isRichText(prReference?.description_reason)
+      ? cleanRichHtml(prReference.description_reason)
+      : prReference?.description_reason || editData?.description || "",
     category: editData?.category || "engineering_services",
 
     // Financial
@@ -1220,13 +1229,22 @@ const PurchaseOrderForm = ({
   };
 
   useEffect(() => {
-    if (formData.vendor && vendors.length) {
-      const vendor = vendors.find(
-        (v) => String(v.id) === String(formData.vendor),
-      );
-      if (vendor) setSelectedVendor(vendor);
-    }
-  }, [vendors, formData.vendor]);
+    if (!vendors.length) return;
+    const vendor = vendors.find(
+      (v) => String(v.id) === String(formData.vendor),
+    );
+    if (vendor) setSelectedVendor(vendor);
+    // A purchase recommendation sets the seller without going through the
+    // seller list, so copy the recorded seller details here as well. Opening an
+    // existing PO must not rewrite the details saved with it.
+    if (editData) return;
+    const previousDetails = vendorDetailsRef.current;
+    const details = vendorSellerDetails(vendor);
+    vendorDetailsRef.current = details;
+    setFormData((previous) =>
+      applyVendorSellerDetails(previous, details, previousDetails),
+    );
+  }, [vendors, formData.vendor, editData]);
 
   const handleAutoSave = async () => {
     const persistedOrderId =
@@ -1433,7 +1451,9 @@ const PurchaseOrderForm = ({
         requisition.issued_by_name || requisition.requested_by_name || "",
       vendor: requisition.vendor || "",
       title,
-      description: requisition.description_reason || prev.description,
+      description: isRichText(requisition.description_reason)
+        ? cleanRichHtml(requisition.description_reason)
+        : requisition.description_reason || prev.description,
       summary: prev.summary || title,
       category: requisition.category || prev.category,
       total_amount: totalAmount,
@@ -1471,9 +1491,11 @@ const PurchaseOrderForm = ({
       expected_delivery: requisition.required_date || prev.expected_delivery,
       items: normalizedItems,
       scope_of_services:
-        requisition.description_reason || prev.scope_of_services,
+        richTextToPlain(requisition.description_reason) ||
+        prev.scope_of_services,
       final_approver_notes:
-        requisition.purchase_recommendation || prev.final_approver_notes,
+        richTextToPlain(requisition.purchase_recommendation) ||
+        prev.final_approver_notes,
     }));
     setErrors((prev) => ({ ...prev, pr_reference: null }));
     setPopupError("");
@@ -2373,7 +2395,10 @@ const PurchaseOrderForm = ({
       <div className="pof-card-body">
         <div className="pof-field-grid">
           <div className="pof-field-row pof-pr-row">
-            <label htmlFor="po-pr-search">
+            <label
+              htmlFor="po-pr-search"
+              className="block text-sm font-medium text-gray-700"
+            >
               PR Number <span className="pof-required">*</span>
             </label>
             {isNewOrder || !editData.pr_reference ? (
@@ -2852,9 +2877,15 @@ const PurchaseOrderForm = ({
               className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 read-only:bg-gray-100"
             />
           </div>
-          <label className="pof-field-row">
-            Price basis
+          <div className="pof-field-row">
+            <label
+              htmlFor="po-vat-basis"
+              className="block text-sm font-medium text-gray-700"
+            >
+              Price basis
+            </label>
             <select
+              id="po-vat-basis"
               name="vat_basis"
               aria-label="Price basis"
               value={pricingConfirmed ? formData.vat_basis : "unconfirmed"}
@@ -2873,7 +2904,7 @@ const PurchaseOrderForm = ({
                 {errors.vat_basis}
               </span>
             )}
-          </label>
+          </div>
           <div className="pof-field-row">
             <label className="block text-sm font-medium text-gray-700">
               Total Amount *
@@ -3009,11 +3040,11 @@ const PurchaseOrderForm = ({
           </div>
           <div className="pof-field-row">
             <label className="block text-sm font-medium text-gray-700">
-              Vendor Summary *
+              Purchase Summary *
             </label>
             <textarea
               name="summary"
-              aria-label="Vendor Summary"
+              aria-label="Purchase Summary"
               value={formData.summary}
               onChange={handleChange}
               rows={1}

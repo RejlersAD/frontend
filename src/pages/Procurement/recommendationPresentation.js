@@ -1,4 +1,5 @@
 import { formatRegisterMoney } from './procurementRegisterModel.js';
+import { richTextToPlain } from './requisitionPlainText.js';
 
 const DAY = 86400000;
 const NOT_RECORDED = 'Not recorded';
@@ -126,7 +127,7 @@ export function recommendationPresentation(record = {}) {
   const justification = text(raw.single_source_justification);
   const linkedSupplier = Boolean(raw.vendor || object(raw.vendor_details).id);
   const supplier = first(raw.vendor_name, object(raw.vendor_details).name, raw.supplier_name, raw.preferred_supplier_if_any);
-  const need = first(raw.description_reason, raw.product_service, raw.title);
+  const need = first(richTextToPlain(raw.description_reason), raw.product_service, raw.title);
   const items = rows(raw.items);
   const validItems = items.length > 0 && items.every(item => first(item.description, item.item, item.name)
     && number(item.quantity ?? item.qty) !== null && number(item.quantity ?? item.qty) > 0);
@@ -147,7 +148,7 @@ export function recommendationPresentation(record = {}) {
       ['Selected supplier', supplier ? linkedSupplier ? supplier : `Proposed: ${supplier}` : NOT_RECORDED],
     ],
     decisionRight: [
-      ['Selection reason', first(raw.vendor_selection_reason, raw.purchase_recommendation, justification) || NOT_RECORDED],
+      ['Selection reason', first(raw.vendor_selection_reason, richTextToPlain(raw.purchase_recommendation), justification) || NOT_RECORDED],
       ['Savings vs budget', recordedSavings(pricing)],
       ['Budget code', text(pricing.budget_allocation) || NOT_RECORDED],
       ['Funding status', NOT_RECORDED],
