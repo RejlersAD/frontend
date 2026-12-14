@@ -86,7 +86,7 @@ const FINDINGS = {
   }),
   REQUIREMENT_NOT_ADDRESSED: (message) => ({
     title: message.split(";")[0],
-    detail: "Check them in the compliance matrix at the end of the proposal.",
+    detail: "Check them in the internal compliance matrix.",
   }),
   REVIEW_NOT_ATTACHED: () => ({
     title: "The PDF was not attached to the review canvas",
@@ -164,7 +164,15 @@ const FINDINGS = {
     title: "Word master preview unavailable",
     detail: "The Word file was still created.",
   }),
+  AI_PROVIDER_BILLING: () => ({ title: AI_BILLING_ERROR, detail: AI_BILLING_ACTION }),
 };
+
+// The AI provider refused because its account has no credit (provider_billing).
+export const AI_BILLING_ERROR = "Error: AI provider account has insufficient credit.";
+export const AI_BILLING_ACTION = "Action: Contact your administrator to add credits, then retry generation.";
+export const AI_BILLING_MESSAGE = `${AI_BILLING_ERROR} ${AI_BILLING_ACTION}`;
+export const billingIncomplete = (content) =>
+  content?.build_meta?.ai_incomplete?.reason === "provider_billing";
 
 // A section the writing service failed to draft ("<label>: could not be drafted (<error_code>)").
 // The user cannot fix it by editing documents; retrying generation is the remedy.
@@ -184,7 +192,10 @@ export function presentFinding(finding) {
     return {
       tone: "system",
       title: `${failure.section} was not drafted`,
-      detail: "The writing service did not respond. Retry generation.",
+      detail:
+        failure.code === "provider_billing"
+          ? AI_BILLING_MESSAGE
+          : "The writing service did not respond. Retry generation.",
       code: failure.code,
       section: failure.section,
     };
@@ -323,6 +334,9 @@ export function reviewSections(content) {
     return {
       key: section.key,
       title: section.title,
+      parent: section.parent || null,
+      depth: section.depth || 1,
+      rft: section.rft || null,
       kind: section.kind || "authored",
       kindLabel: kindLabel(section.kind || "authored"),
       attachments: Array.isArray(section.attachments)
@@ -369,11 +383,16 @@ const JOB_ERRORS = {
     "The proposal could not be built after several attempts. Contact support.",
   ai_provider_unavailable:
     "The AI service rejected every request, so no new version was saved and the current proposal is unchanged. An administrator should check the AI credential and credit (Admin › AI providers), then generate again, or generate without AI.",
+  ai_provider_billing: `${AI_BILLING_MESSAGE} No new version was saved; the current proposal is unchanged.`,
 };
 
 export function presentJob(job) {
   if (!job) return null;
-  const state = JOB_STATES[job.status] || JOB_STATES.queued;
+  // Saved, but the AI provider ran out of credit part-way: some sections are still to be drafted.
+  const incomplete = job.status === "succeeded" && job.error_code === "ai_provider_billing";
+  const state = incomplete
+    ? { label: "Proposal generated incomplete", busy: false }
+    : JOB_STATES[job.status] || JOB_STATES.queued;
   return {
     ...state,
     status: job.status,
@@ -381,6 +400,7 @@ export function presentJob(job) {
       job.status === "failed"
         ? JOB_ERRORS[job.error_code] || JOB_ERRORS.build_failed
         : "",
+    incomplete: incomplete ? AI_BILLING_MESSAGE : "",
     retrying: job.status === "running" && job.attempts > 1,
     section: job.section_key || null,
     version: job.result_version || null,
@@ -419,8 +439,9 @@ export function proposalStatus(content, job) {
     ...sections.flatMap((section) => section.system.map((item) => item.title)),
   ]).size;
   const blockers = found.blockers.length;
-  const base = { approved, total: sections.length, blockers, system };
-  if (system) return { ...base, key: "failed", label: "Draft incomplete" };
+  const billing = billingIncomplete(content);
+  const base = { approved, total: sections.length, blockers, system, billing };
+  if (system || billing) return { ...base, key: "failed", label: "Draft incomplete" };
   if (content.publication_validation?.ready)
     return { ...base, key: "ready", label: "All sections approved" };
   if (blockers) return { ...base, key: "attention", label: "Issues to fix" };

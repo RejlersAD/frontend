@@ -215,6 +215,20 @@ function DocumentDetails({
       if (alive.current) setDownloading(false);
     }
   };
+  const [supportSaving, setSupportSaving] = useState(false);
+  const [supportError, setSupportError] = useState("");
+  const changeProposalInclusion = async (included) => {
+    setSupportSaving(true);
+    setSupportError("");
+    try {
+      const updated = await salesService.setProposalSupportingDocument(recordId, file.id, included, detail.head_token);
+      if (alive.current) setDetail((previous) => previous && { ...previous, proposal_support: updated.proposal_support });
+    } catch (failure) {
+      if (alive.current) setSupportError(workspaceError(failure, "Proposal inclusion could not be saved. Refresh and retry."));
+    } finally {
+      if (alive.current) setSupportSaving(false);
+    }
+  };
   const removeVersion = async (version = null) => {
     if (!detail?.can_delete || deleting) return;
     const targetLabel = version ? `version ${version.id}` : "this document";
@@ -362,6 +376,19 @@ function DocumentDetails({
                     <dt>Version</dt>
                     <dd>{detail.version || "Not available"}</dd>
                   </div>
+                  {detail.proposal_support && (
+                    <div>
+                      <dt>Technical Proposal</dt>
+                      <dd>
+                        {detail.proposal_support.formatting_reference ? "Formatting reference" : (
+                          <label><input type="checkbox" checked={detail.proposal_support.included}
+                            disabled={supportSaving || !detail.can_upload_version || detail.is_current === false}
+                            onChange={(event) => changeProposalInclusion(event.target.checked)} /> Include when applicable</label>
+                        )}
+                        {supportError && <p role="alert">{supportError}</p>}
+                      </dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Folder</dt>
                     <dd>{folder.name}</dd>

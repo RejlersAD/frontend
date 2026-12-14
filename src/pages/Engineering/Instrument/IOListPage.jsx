@@ -44,6 +44,7 @@ import {
 } from "../../../services/ioListProjectsService";
 import { getApiBaseUrl } from "../../../config/environment.config";
 import { STORAGE_KEYS } from "../../../config/app.config";
+import { downloadWithAuth } from "../../../utils/authenticatedDownload";
 
 // ─── Soft-coded UI configuration ─────────────────────────────────────────────
 const PAGE_CONFIG = {
@@ -1680,26 +1681,18 @@ export default function IOListPage() {
                       <button
                         type="button"
                         onClick={() => {
-                          const token = localStorage.getItem(
-                            STORAGE_KEYS.ACCESS_TOKEN,
-                          );
                           const base = API_BASE.replace(/\/api\/v1\/?$/, "");
-                          let fullUrl = `${base}${pidIndexResult.excel_url}`;
-                          if (token)
-                            fullUrl +=
-                              (fullUrl.includes("?") ? "&" : "?") +
-                              `token=${encodeURIComponent(token)}`;
                           const safeName = (
                             pidIndexResult?.drawing_info?.drawing_number ||
                             pidNo ||
                             "export"
                           ).replace(/[^a-zA-Z0-9_-]/g, "_");
-                          const a = document.createElement("a");
-                          a.href = fullUrl;
-                          a.download = `instrument_index_${safeName}.xlsx`;
-                          document.body.appendChild(a);
-                          a.click();
-                          document.body.removeChild(a);
+                          downloadWithAuth(
+                            `${base}${pidIndexResult.excel_url}`,
+                            `instrument_index_${safeName}.xlsx`,
+                          ).catch(() =>
+                            toast.error("Excel download failed. Please retry."),
+                          );
                         }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-semibold text-white shadow-sm bg-gradient-to-r from-violet-600 to-indigo-600 hover:shadow-md transition-all"
                       >

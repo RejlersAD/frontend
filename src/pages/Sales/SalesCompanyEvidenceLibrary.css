@@ -1,0 +1,32 @@
+/* Company Evidence Library (DEC-TP-003); colours come from the .spg-page tokens. */
+.cel-page { overflow: auto; gap: 12px; }
+.cel-intro { max-width: 900px; padding: 0 4px; color: var(--spg-muted); }
+.cel-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--spg-muted); }
+.cel-card { padding: 16px; border: 1px solid var(--spg-line); border-radius: 6px; background: #fff; }
+.cel-card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
+.cel-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cel-form h2, .cel-wide { grid-column: 1 / -1; }
+.cel-form label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+.cel-form input, .cel-form select, .cel-form textarea, .cel-table input, .cel-retire input {
+  min-height: 36px; padding: 6px 8px; border: 1px solid #d0dcf0; border-radius: 5px; background: #fff; color: var(--spg-ink);
+}
+.cel-muted { display: block; color: var(--spg-muted); font-size: 12px; }
+.cel-alert { padding: 10px 12px; border-radius: 5px; background: var(--spg-danger-soft); color: var(--spg-danger); }
+.cel-table-wrap { overflow-x: auto; }
+.cel-table { width: 100%; border-collapse: collapse; }
+.cel-table th { padding: 8px; border-bottom: 1px solid var(--spg-line); color: var(--spg-muted); font-size: 12px; font-weight: 600; text-align: left; }
+.cel-table td { padding: 10px 8px; border-bottom: 1px solid var(--spg-line); vertical-align: top; }
+.cel-table td > span { display: block; }
+.cel-retired { opacity: .65; }
+.cel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.cel-retire { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cel-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+.cel-status-draft { background: var(--spg-warn-soft); color: var(--spg-warn); }
+.cel-status-approved, .cel-ok { background: var(--spg-ok-soft); color: var(--spg-ok); }
+.cel-status-retired { background: #eef1f6; color: var(--spg-muted); }
+.cel-warn { background: var(--spg-warn-soft); color: var(--spg-warn); }
+.cel-danger { background: var(--spg-danger-soft); color: var(--spg-danger); }
+.cel-spin { animation: cel-spin 1s linear infinite; }
+@keyframes cel-spin { to { transform: rotate(360deg); } }
+.cel-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 900px) { .cel-form { grid-template-columns: minmax(0, 1fr); } .cel-actions { justify-content: flex-start; } }

@@ -5,7 +5,6 @@
 
 import apiClient from "./api.service";
 import { API_TIMEOUT_UPLOAD, API_BASE_URL } from "../config/api.config";
-import { STORAGE_KEYS } from "../config/app.config";
 import { responseFilename } from "../utils/downloadFilename";
 
 const BASE_URL = "/sales";
@@ -392,6 +391,15 @@ class SalesService {
     const response = await apiClient.delete(
       `${BASE_URL}/deals/${encodeURIComponent(dealId)}/workspace/folders/${encodeURIComponent(folderKey)}/files/${encodeURIComponent(fileId)}/`,
       { ...EMAIL_REQUEST_OPTIONS, signal },
+    );
+    return response.data;
+  }
+
+  async setProposalSupportingDocument(dealId, fileId, included, headToken) {
+    const response = await apiClient.patch(
+      `${BASE_URL}/deals/${encodeURIComponent(dealId)}/workspace/folders/proposal/files/${encodeURIComponent(fileId)}/`,
+      { proposal_included: included, expected_token: headToken },
+      EMAIL_REQUEST_OPTIONS,
     );
     return response.data;
   }
@@ -1004,15 +1012,18 @@ class SalesService {
     }
     let response;
     try {
-      response = await fetch(url, { method: "GET" });
+      response = await apiClient.get(url, {
+        responseType: "blob",
+        validateStatus: () => true,
+      });
     } catch (e) {
       report.error = `Network error fetching preview: ${e.message}`;
       return report;
     }
     report.status = response.status;
-    report.contentType = response.headers.get("content-type");
-    report.contentLength = response.headers.get("content-length");
-    const blob = await response.blob().catch(() => null);
+    report.contentType = response.headers?.["content-type"] || null;
+    report.contentLength = response.headers?.["content-length"] || null;
+    const blob = response.data || null;
     if (response.status !== 200) {
       // Capture backend validation body for 400 diagnosis.
       try {
@@ -1044,21 +1055,33 @@ class SalesService {
   }
 
   /**
-   * Preview URL for the inline PDF iframe, based on the backend-returned
-   * `pdf_preview_url` — used unchanged so the iframe always loads the real
-   * PDF endpoint, never a React route. The JWT goes in the query string
-   * (iframes cannot send the Authorization header; QueryParamJWTAuthentication
-   * validates it), and `cacheBuster` changes after regeneration.
-   *
+   * Backend preview endpoint URL, from the backend-returned `pdf_preview_url`
+   * (never a React route). It carries no credential: access tokens must not
+   * appear in URLs. `cacheBuster` changes after regeneration.
    */
   buildLetterPreviewUrl(letter, cacheBuster = 0) {
     const returned = letter?.pdf_preview_url || "";
-    const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
-    if (!returned || !token) return "";
+    if (!returned) return "";
     const url = new URL(this.toBackendAbsoluteUrl(returned));
-    url.searchParams.set("token", token);
     url.searchParams.set("v", String(cacheBuster || Date.now()));
     return url.toString();
+  }
+
+  /**
+   * Fetch the letter preview PDF with the normal Authorization header and
+   * return a same-origin object URL for the iframe. The caller revokes it.
+   */
+  async fetchLetterPreviewObjectUrl(letter, cacheBuster = 0, signal) {
+    const url = this.buildLetterPreviewUrl(letter, cacheBuster);
+    if (!url) return "";
+    const response = await apiClient.get(url, { responseType: "blob", signal });
+    const contentType = String(response.headers?.["content-type"] || "")
+      .split(";")[0].trim().toLowerCase();
+    if (contentType !== "application/pdf") {
+      throw new Error(`Preview returned ${contentType || "no Content-Type"} instead of application/pdf.`);
+    }
+    const blob = new Blob([response.data], { type: "application/pdf" });
+    return URL.createObjectURL(blob);
   }
 
   async regenerateLetterPdf(dealId, letterId, payload = {}) {
@@ -1349,11 +1372,16 @@ class SalesService {
     )).data;
   }
 
-  /** `options.author`: "deterministic" drafts without AI (approved company text and quoted tender clauses). */
+  /** `options.author`: "deterministic" drafts without AI (approved company text and quoted tender clauses).
+   *  `options.retryIncomplete`: re-draft only the sections the AI provider left incomplete for lack of
+   *  credit; the other sections keep their text and approvals. */
   async generateTechnicalProposalWorkspace(quoteId, options = {}) {
     return (await apiClient.post(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/generate/`,
-      options.author ? { author: options.author } : {},
+      {
+        ...(options.author ? { author: options.author } : {}),
+        ...(options.retryIncomplete ? { retry_incomplete: true } : {}),
+      },
       EMAIL_REQUEST_OPTIONS,
     )).data;
   }
@@ -1411,6 +1439,58 @@ class SalesService {
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/evidence/${encodeURIComponent(sectionKey)}/${encodeURIComponent(fileId)}/`,
       EMAIL_REQUEST_OPTIONS,
     )).data;
+  }
+
+  // Company Evidence Library (DEC-TP-003): company documents approved once, reused by every proposal.
+  async getCompanyEvidence(includeRetired = false) {
+    return (await apiClient.get(`${BASE_URL}/company-evidence/`, {
+      ...EMAIL_REQUEST_OPTIONS,
+      params: includeRetired ? { include_retired: 1 } : {},
+    })).data;
+  }
+
+  async uploadCompanyEvidence(fields, file, options = {}) {
+    const body = new FormData();
+    body.append("file", file);
+    Object.entries(fields).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") body.append(key, value);
+    });
+    return (await apiClient.post(`${BASE_URL}/company-evidence/`, body, {
+      ...EMAIL_REQUEST_OPTIONS,
+      timeout: API_TIMEOUT_UPLOAD,
+      onUploadProgress: options.onUploadProgress,
+    })).data;
+  }
+
+  async updateCompanyEvidence(id, fields) {
+    return (await apiClient.patch(
+      `${BASE_URL}/company-evidence/${encodeURIComponent(id)}/`, fields, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async approveCompanyEvidence(id) {
+    return (await apiClient.post(
+      `${BASE_URL}/company-evidence/${encodeURIComponent(id)}/approve/`, {}, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async retireCompanyEvidence(id, reason) {
+    return (await apiClient.post(
+      `${BASE_URL}/company-evidence/${encodeURIComponent(id)}/retire/`, { reason }, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async deleteCompanyEvidence(id) {
+    await apiClient.delete(`${BASE_URL}/company-evidence/${encodeURIComponent(id)}/`, EMAIL_REQUEST_OPTIONS);
+  }
+
+  async downloadCompanyEvidence(id) {
+    const response = await apiClient.get(`${BASE_URL}/company-evidence/${encodeURIComponent(id)}/download/`, {
+      ...EMAIL_REQUEST_OPTIONS,
+      responseType: "blob",
+      timeout: API_TIMEOUT_UPLOAD,
+    });
+    return { blob: response.data, filename: responseFilename(response.headers?.["content-disposition"]) };
   }
 
   // File the section's evidence in its Technical Proposal folder and refresh the document analysis.

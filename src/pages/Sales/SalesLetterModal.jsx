@@ -162,12 +162,41 @@ export default function SalesLetterModal({
     };
   }, [open, deal, selectedType]);
 
-  const pdfUrl = useMemo(() => {
-    if (!open || !deal || !generatedLetter) return null;
-    return salesService.buildLetterPreviewUrl(generatedLetter, previewEpoch) || null;
+  // The preview PDF is fetched with the Authorization header and shown from a
+  // local object URL, so no access token is ever placed in a URL.
+  const [pdfUrl, setPdfUrl] = useState(null);
+  const [pdfUrlLoading, setPdfUrlLoading] = useState(false);
+  useEffect(() => {
+    setPdfUrl(null);
+    if (!open || !deal || !generatedLetter?.pdf_preview_url) return undefined;
+    const controller = new AbortController();
+    let objectUrl = "";
+    setPdfUrlLoading(true);
+    salesService
+      .fetchLetterPreviewObjectUrl(generatedLetter, previewEpoch, controller.signal)
+      .then((url) => {
+        objectUrl = url;
+        if (controller.signal.aborted) {
+          if (url) URL.revokeObjectURL(url);
+          return;
+        }
+        setPdfUrl(url || null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setPdfError(extractApiError(err, "Unable to load PDF preview. You can still download the document."));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPdfUrlLoading(false);
+      });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
   }, [open, deal, generatedLetter, previewEpoch]);
-  const previewError = pdfError || (generatedLetter && !pdfUrl
-    ? "PDF preview URL or access token is missing. Please sign in again or regenerate the letter."
+  const previewError = pdfError || (generatedLetter && !pdfUrlLoading && !pdfUrl && !generatedLetter.pdf_preview_url
+    ? "PDF preview URL is missing. Please regenerate the letter."
     : null);
 
   const availableTypes = useMemo(() => {
@@ -509,7 +538,7 @@ export default function SalesLetterModal({
         onRegenerate={handleRegeneratePdf}
         onEdit={handleEdit}
         fullscreen={previewFullscreen}
-        loading={loading}
+        loading={loading || pdfUrlLoading}
         regenerating={regenerating}
         error={previewError}
         previewKey={previewEpoch}
@@ -522,7 +551,7 @@ export default function SalesLetterModal({
       key={`${generatedLetter?.id}-${generatedLetter?.custom_data?.letterhead?.rev ?? 0}`}
       letter={generatedLetter}
       pdfUrl={pdfUrl}
-      previewLoading={false}
+      previewLoading={pdfUrlLoading}
       previewError={previewError}
       onRefreshPreview={handleRefreshPreview}
       onPreviewError={setPdfError}

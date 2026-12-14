@@ -96,6 +96,7 @@ import InternalSalesDashboard from "./pages/Sales/EnterpriseSalesWorkspace";
 import SalesLifecycleArea from "./pages/Sales/SalesLifecycleArea";
 import SalesProposalPreviewPage from "./pages/Sales/SalesProposalPreviewPage";
 import SalesEmailIntake from "./pages/Sales/SalesEmailIntake";
+import SalesCompanyEvidenceLibrary from "./pages/Sales/SalesCompanyEvidenceLibrary";
 import AdminDashboard from "./pages/AdminDashboard";
 import UserManagement from "./pages/UserManagement";
 import UserDetail from "./pages/UserDetail";
@@ -709,9 +710,11 @@ function App() {
             <Route
               path="usage-analytics"
               element={
-                <ProtectedRoute>
+                // System-wide analytics: same admin_dashboard grant the
+                // backend enforces on /usage/ (V-03).
+                <ModuleProtectedRoute moduleCode="admin_dashboard">
                   <UsageDashboard />
-                </ProtectedRoute>
+                </ModuleProtectedRoute>
               }
             />
             {/* SOFT-CODED: /pid/upload disabled — replaced by /engineering/process/pid-verification */}
@@ -1028,6 +1031,14 @@ function App() {
               element={
                 <ModuleProtectedRoute moduleCode="sales">
                   <SalesEmailIntake />
+                </ModuleProtectedRoute>
+              }
+            />
+            <Route
+              path="sales/company-evidence"
+              element={
+                <ModuleProtectedRoute moduleCode="sales">
+                  <SalesCompanyEvidenceLibrary />
                 </ModuleProtectedRoute>
               }
             />

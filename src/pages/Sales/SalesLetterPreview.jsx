@@ -60,6 +60,11 @@ export default function SalesLetterPreview({
     setVerifiedPreview(null);
 
     if (!pdfUrl) return;
+    if (pdfUrl.startsWith("blob:")) {
+      // Already fetched with the Authorization header and checked as a PDF.
+      setVerifiedPreview(currentPreview);
+      return;
+    }
 
     let cancelled = false;
     let timedOut = false;

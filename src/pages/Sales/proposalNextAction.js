@@ -27,6 +27,8 @@ export function proposalNextAction({ record, actions = [], technical = null }) {
   if (technical) {
     if (technical.key === 'generating')
       return { key: 'generating', tone: 'busy', title: 'Generating the draft', text: 'This usually takes a few minutes. You can leave this page; generation continues.', label: '', target: '' };
+    if (technical.key === 'failed' && technical.billing)
+      return { key: 'retry', tone: 'error', title: 'Error: AI provider account has insufficient credit.', text: 'Action: Contact your administrator to add credits, then retry generation. Drafted sections are kept.', label: 'Retry incomplete sections', target: 'generate' };
     if (technical.key === 'failed')
       return technical.system
         ? { key: 'retry', tone: 'error', title: `${plural(technical.system, 'section')} could not be drafted`, text: 'The writing service did not respond. Your documents and selections are kept.', label: 'Retry generation', target: 'generate' }
