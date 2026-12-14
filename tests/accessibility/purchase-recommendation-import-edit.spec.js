@@ -42,14 +42,14 @@ test('partial line details save and submit without changing recorded amounts', a
   await expect(page.getByRole('spinbutton', { name: 'Line item 1 quantity', exact: true })).toHaveValue('');
   await expect(page.getByRole('spinbutton', { name: 'Line item 1 unit price', exact: true })).toHaveValue('');
   await expect(page.locator('.prf-sp-line-total')).toHaveText('2,052.00');
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect.poll(() => saves(state).length).toBe(1);
   expect(state.record.items[0]).toEqual(item);
   expect(Number(state.record.total_price)).toBe(2052);
-  await page.getByRole('button', { name: 'Review & submit', exact: true }).click();
+  await step(page, 'Approval');
   await expect(page.getByText(/Project workflow:|Internal workflow:|Select any active RADAI employee as a Level 1 approver/)).toHaveCount(0);
-  await expect(page.locator('.prf-required')).toHaveText('Ready for review');
-  await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
+  await expect(page.locator('.prf-required')).toHaveText('Ready to send for approval');
+  await page.getByRole('button', { name: 'Send for Approval', exact: true }).first().click();
   await expect.poll(() => state.submissions.length).toBe(1);
   expect(state.record.items[0]).toEqual(item);
   expect(Number(state.record.total_price)).toBe(2052);
@@ -66,7 +66,7 @@ test('clearing quantity preserves amounts until explicitly saved and zero quanti
   await quantity.fill('');
   await page.clock.runFor(1500);
   expect(saves(state)).toEqual([]);
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect.poll(() => saves(state).length).toBe(1);
   expect(saves(state)[0].body.vat_basis).toBe('none');
   expect(saves(state)[0].body.entered_amount).toBe(1050);
@@ -75,12 +75,11 @@ test('clearing quantity preserves amounts until explicitly saved and zero quanti
   await expect(page.locator('.prf-sp-grand-total')).toContainText('1,050.00');
   await quantity.fill('0');
   await page.getByRole('textbox', { name: 'Line item 1 description', exact: true }).fill('');
-  await page.getByRole('combobox', { name: 'VAT price basis' }).selectOption('none');
   await expect(quantity).toHaveAttribute('min', '0');
   await expect(page.locator('.prf-sp-grand-total')).toContainText('50.00');
-  await page.getByRole('button', { name: 'Review & submit', exact: true }).click();
-  await expect(page.locator('.prf-required')).toHaveText('Ready for review');
-  await page.getByRole('button', { name: 'Submit for approval', exact: true }).click();
+  await step(page, 'Approval');
+  await expect(page.locator('.prf-required')).toHaveText('Ready to send for approval');
+  await page.getByRole('button', { name: 'Send for Approval', exact: true }).first().click();
   await expect.poll(() => state.submissions.length).toBe(1);
   expect(state.record.items[0]).toMatchObject({ description: '', quantity: '0', total: '0.00' });
   expect(Number(state.record.total_price)).toBe(50);
@@ -98,7 +97,7 @@ test('editing an incomplete price explicitly saves confirmed VAT and preserves t
   await expect(page.locator('.prf-sp-grand-total')).toContainText('105.00');
   await page.clock.runFor(35000);
   expect(saves(state)).toEqual([]);
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect.poll(() => saves(state).length).toBe(1);
   expect(saves(state)[0].body).toMatchObject({
     vat_basis: 'exclusive', entered_amount: 110, total_price: 105, net_total_excl_vat: 100,
@@ -124,7 +123,7 @@ test('an incomplete row retained by metadata prevents pricing edits from replaci
   await expect(page.locator('.prf-sp-grand-total')).toContainText('105.00');
   await page.clock.runFor(35000);
   expect(saves(state)).toEqual([]);
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect.poll(() => saves(state).length).toBe(1);
   expect(saves(state)[0].body).toMatchObject({
     vat_basis: 'exclusive', entered_amount: 100, total_price: 105, net_total_excl_vat: 100,
@@ -149,7 +148,7 @@ test('clearing the final optional line keeps recorded header money instead of to
   await expect(page.locator('.prf-sp-grand-total')).toContainText('105.00');
   await page.clock.runFor(35000);
   expect(saves(state)).toEqual([]);
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect.poll(() => saves(state).length).toBe(1);
   expect(saves(state)[0].body).toMatchObject({
     vat_basis: 'exclusive', entered_amount: 110, total_price: 105, net_total_excl_vat: 100, items: [],
@@ -169,7 +168,7 @@ for (const status of ['draft', 'approved']) {
     await page.clock.runFor(35000);
     expect(saves(state)).toEqual([]);
     await expect(page.locator('.prf-save-state')).toHaveText('Existing recommendation');
-    await expect(page.locator('.prf-required')).toHaveText('Ready for review');
+    await expect(page.locator('.prf-required')).toHaveText('Ready to send for approval');
     await step(page, 'Supplier & pricing');
     await expect(page.locator('.prf-sp-selected-supplier .prf-sp-supplier-name')).toHaveText(record.supplier_name);
     await expect(page.getByRole('combobox', { name: /^Preferred supplier/ })).toHaveValue('');
@@ -188,9 +187,9 @@ for (const status of ['draft', 'approved']) {
     await expect(history).toContainText('Recorded Engineering Manager');
     await expect(history).toContainText(status === 'draft' ? 'not recorded' : 'approved');
     await expect(page.getByRole('textbox', { name: 'Add Level 1 approver', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Submit for approval', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Send for Approval', exact: true })).toHaveCount(0);
     if (status === 'approved') await page.screenshot({ path: '../artifacts/pr-imported-edit-approval-history.png' });
-    await page.getByRole('button', { name: 'Save changes', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click();
     await expect.poll(() => saves(state).length).toBe(1);
     expect(saves(state)[0].body).not.toHaveProperty('approval_workflow_config');
     await expect(page.locator('.prf-save-state')).toHaveText('Changes saved');
@@ -219,10 +218,9 @@ test('a draft preserves financial values until VAT is confirmed and explicitly s
   expect(saves(state)).toEqual([]);
   await step(page, 'Supplier & pricing');
   await page.getByRole('spinbutton', { name: 'Line item 1 quantity', exact: true }).fill('2');
-  await page.getByRole('combobox', { name: 'VAT price basis' }).selectOption('none');
   await page.clock.runFor(1500);
   expect(saves(state)).toEqual([]);
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await expect.poll(() => saves(state).length).toBe(1);
   expect(Number(state.record.total_price)).toBe(800000);
   expect(Number(state.record.items[0].total)).toBe(800000);
@@ -239,8 +237,7 @@ test('inconsistent saved line arithmetic stays visible and is never autosaved un
   expect(saves(state)).toEqual([]);
   await expect(page.locator('.prf-error-banner')).toContainText('Line item 1 total must equal quantity multiplied by unit price.');
   await page.getByRole('spinbutton', { name: 'Line item 1 unit price', exact: true }).fill('1026');
-  await page.getByRole('combobox', { name: 'VAT price basis' }).selectOption('none');
-  await page.getByRole('button', { name: 'Save draft', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
   await page.clock.runFor(1500);
   await expect.poll(() => saves(state).length).toBe(1);
   expect(Number(state.record.total_price)).toBe(2052);

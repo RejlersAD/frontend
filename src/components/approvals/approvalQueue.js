@@ -1,5 +1,7 @@
 // Queue adapters retain the server's scope and never infer decision permission
 // from a request's age, an amount, or the user's displayed role.
+import { recommendationBudget } from '../../pages/Procurement/recommendationBudget.js'
+
 export const QUEUE_LABELS = {
   leave: 'Leave', payroll: 'Payroll', procurement: 'Procurement',
   purchase_order: 'Purchase orders', invoice: 'Invoices', profile_document: 'ID verification',
@@ -39,7 +41,10 @@ export function approvalDetails(item, now = Date.now()) {
     ? first(item.total_price, item.estimated_budget, item.total_estimated_cost)
     : type === 'purchase_order' ? first(item.total_amount, item.amount) : null
   const amount = rawAmount !== null && rawAmount !== undefined && String(rawAmount).trim() !== '' && Number.isFinite(Number(rawAmount)) ? Number(rawAmount) : null
-  const currency = typeof item.currency === 'string' ? item.currency.trim().toUpperCase() || null : null
+  // Without a price the amount is the PR budget, which is in AED.
+  const usesBudget = type === 'procurement' && first(item.total_price) === undefined && first(item.estimated_budget) !== undefined
+  const currency = usesBudget ? recommendationBudget(item).currency
+    : typeof item.currency === 'string' ? item.currency.trim().toUpperCase() || null : null
   const amountText = amount === null ? '—' : `${currency || 'Currency not recorded'} ${amount.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   // These are approval deadlines, not delivery dates, leave dates or ID expiry.
   const dueAt = type === 'procurement' ? item.review_due_at : null

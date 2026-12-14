@@ -48,6 +48,7 @@ import {
   PROCUREMENT_VAT_OPTIONS,
   sumProcurementMoney,
 } from "../../utils/procurementVat";
+import { budgetAsPrice, recommendationBudget } from "./recommendationBudget";
 import { purchaseOrderLineNet, purchaseOrderVat } from "./purchaseOrderVat";
 import {
   applyVendorSellerDetails,
@@ -243,7 +244,7 @@ const normalizeRequisitionItems = (requisition) => {
       : requisition?.total_price) ||
       requisition?.total_price ||
       requisition?.net_total_excl_vat ||
-      requisition?.estimated_budget ||
+      budgetAsPrice(requisition) ||
       0,
   );
   const sourceItems = Array.isArray(requisition?.items)
@@ -1198,6 +1199,7 @@ const PurchaseOrderForm = ({
             total_price: requisition.total_price,
             net_total_excl_vat: requisition.net_total_excl_vat,
             estimated_budget: requisition.estimated_budget,
+            budget_currency: recommendationBudget(requisition).currency,
             currency: requisition.currency,
             issued_by_name: requisition.issued_by_name,
             requested_by_name: requisition.requested_by_name,
@@ -1412,7 +1414,7 @@ const PurchaseOrderForm = ({
     const totalAmount =
       requisition.total_price ||
       requisition.net_total_excl_vat ||
-      requisition.estimated_budget ||
+      budgetAsPrice(requisition) ||
       "";
     const title = requisition.product_service || requisition.title || "";
     const normalizedItems = normalizeRequisitionItems(requisition);

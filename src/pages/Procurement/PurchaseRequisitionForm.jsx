@@ -19,7 +19,7 @@ import { useSelector } from 'react-redux';
 import apiClient from '../../services/api.service';
 import { uploadSignedRequisitionPdf, validateSignedRequisitionPdf } from './PurchaseRequisitionPdfImport';
 import RecommendationPreviewPane from './RecommendationPreviewPane';
-import { withoutImportedBudget } from './recommendationBudget';
+import { recommendationBudget, withAedBudget, withRecordedBudgetCurrency } from './recommendationBudget';
 import RequisitionTextEditor from './RequisitionTextEditor';
 import { richTextToPlain } from './requisitionPlainText';
 import RecommendationSupplierPricing from './RecommendationSupplierPricing';
@@ -196,6 +196,9 @@ ActiveEmployeePicker.propTypes = {
   onTableSuffixChange: PropTypes.func,
   hideLabel: PropTypes.bool,
 };
+
+const lineBudgetTotal = (items) => items.some(item => item.budget !== '' && item.budget != null)
+  ? sumProcurementMoney(items.map(item => item.budget || 0)).toFixed(2) : '';
 
 const buildInitialFormData = (editData) => {
   const references = hydrateRecommendationReferences(editData || {});
@@ -1186,12 +1189,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     const amounts = confirmedRecommendationVat(formData.vat_basis)
       ? calculateProcurementVat(itemsTotal, formData.price_remarks_data?.discount_amount ?? 0, { basis: formData.vat_basis })
       : { netAmount: itemsTotal, totalAmount: itemsTotal };
-    const itemsBudget = formData.items.reduce(
-      (sum, item) => sum + (parseFloat(item.budget) || 0),
-      0
-    ).toFixed(2);
-    const hasLineBudgets = formData.items.some(item => item.budget !== '' && item.budget != null);
-    setFormDataState(prev => ({ ...prev, _vatPricingChanged: true, _vatEnteredAmount: itemsTotal, net_total_excl_vat: amounts.netAmount.toFixed(2), total_price: amounts.totalAmount.toFixed(2), ...(hasLineBudgets ? { estimated_budget: itemsBudget } : {}) }));
+    setFormDataState(prev => ({ ...prev, _vatPricingChanged: true, _vatEnteredAmount: itemsTotal, net_total_excl_vat: amounts.netAmount.toFixed(2), total_price: amounts.totalAmount.toFixed(2) }));
   }, [formData.items, formData.vat_basis, formData.price_remarks_data?.discount_amount, formData.price_remarks_data?.line_details]);
 
   useEffect(() => {
@@ -1355,15 +1353,19 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
   const updateLineItem = (index, field, value) => {
     if (['quantity', 'unit_price'].includes(field)) linePricingEditedRef.current = true;
     setFormData(prev => {
+      // A first AED line budget replaces budgets saved in an older currency;
+      // the two must never be added together.
+      const replacesOldBudget = field === 'budget' && recommendationBudget(prev).needsAed;
       const items = prev.items.map((item, itemIndex) => {
-        if (itemIndex !== index) return item;
+        if (itemIndex !== index) return replacesOldBudget ? { ...item, budget: '' } : item;
         const updated = { ...item, [field]: value };
         if ((field === 'quantity' || field === 'unit_price') && hasCompleteRecommendationPricing(updated)) {
           updated.total = procurementLineNet(updated.quantity, updated.unit_price, recommendationLineDiscount(updated)).toFixed(2);
         }
         return updated;
       });
-      return { ...prev, items, ...(['quantity', 'unit_price'].includes(field) ? { _vatPricingChanged: true, _vatEnteredAmount: '' } : {}), ...(field === 'budget' ? { estimated_budget: items.some(item => item.budget !== '' && item.budget != null) ? sumProcurementMoney(items.map(item => item.budget || 0)).toFixed(2) : '' } : {}), price_remarks_data: { ...(field === 'budget' ? withoutImportedBudget(prev.price_remarks_data) : prev.price_remarks_data),
+      const budget = field === 'budget' ? lineBudgetTotal(items) : null;
+      return { ...prev, items, ...(['quantity', 'unit_price'].includes(field) ? { _vatPricingChanged: true, _vatEnteredAmount: '' } : {}), ...(budget !== null ? { estimated_budget: budget } : {}), price_remarks_data: { ...(budget !== null ? withAedBudget(prev.price_remarks_data, budget) : prev.price_remarks_data),
         line_details: items.map((item, itemIndex) => ({
           ...(prev.price_remarks_data?.line_details?.[itemIndex] || {}),
           ...Object.fromEntries(['vat_rate', 'vendor_id', 'budget'].filter(key => item[key] !== undefined).map(key => [key, item[key]])),
@@ -1379,13 +1381,16 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
       const items = prev.items.filter((_, itemIndex) => itemIndex !== index);
       const removedBudget = prev.items[index]?.budget;
       const hadBudget = removedBudget !== '' && removedBudget != null;
-      const clearedLastBudget = hadBudget
-        && !items.some(item => item.budget !== '' && item.budget != null);
+      const budgetChanged = hadBudget || items.length === 0;
+      const budget = lineBudgetTotal(items);
+      const budgetMetadata = !budgetChanged ? prev.price_remarks_data
+        : budget && recommendationBudget(prev).needsAed ? withRecordedBudgetCurrency(prev)
+          : withAedBudget(prev.price_remarks_data, budget);
       return {
         ...prev, items, _vatPricingChanged: true,
-        ...(clearedLastBudget ? { estimated_budget: '' } : {}),
-        ...(items.length === 0 ? { total_price: '', net_total_excl_vat: '', estimated_budget: '', _vatEnteredAmount: '' } : {}),
-        price_remarks_data: { ...(hadBudget || items.length === 0 ? withoutImportedBudget(prev.price_remarks_data) : prev.price_remarks_data),
+        ...(budgetChanged ? { estimated_budget: budget } : {}),
+        ...(items.length === 0 ? { total_price: '', net_total_excl_vat: '', _vatEnteredAmount: '' } : {}),
+        price_remarks_data: { ...budgetMetadata,
           line_details: prev.items.flatMap((item, itemIndex) => itemIndex === index ? [] : [
             prev.price_remarks_data?.line_details?.[itemIndex] || Object.fromEntries(['vat_rate', 'vendor_id', 'budget'].filter(key => item[key] !== undefined).map(key => [key, item[key]])),
           ]),

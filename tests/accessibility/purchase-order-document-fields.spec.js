@@ -112,7 +112,8 @@ test('the first PO document page shows pending CEO identity but no signature, st
   const requests = [], errors = []
   const signature = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aDCEAAAAASUVORK5CYII='
   const po = {
-    id: orderFormId, po_number: orderFormNumber, status: 'draft', seller_reference: 'Vinoth', seller_contact_person: '',
+    id: orderFormId, po_number: orderFormNumber, status: 'draft', seller_reference: 'Vinoth', seller_contact_person: 'Saved Contact', vendor_name: 'Sample Seller LLC',
+    seller_email: 'supplier.commercial.department.contract.administration@example.invalid', seller_phone: '+971 1 234 5678', seller_fax: '+971 1 234 5679',
     project_number: projectText, title: 'Pending CEO document identity', currency: 'AED', total_amount: '100.00', net_amount: '100.00', tax_amount: '0.00', vat_basis: 'none', items: [],
     approved_by_name: 'Jarmo Suominen', approved_by_title: 'Sr. Vice President, Middle East\nCEO, Rejlers Abu Dhabi',
     // Stale saved evidence must not turn a pending assignment into an approval.
@@ -127,9 +128,15 @@ test('the first PO document page shows pending CEO identity but no signature, st
   await expect(firstPage.getByText('Jarmo Suominen', { exact: true })).toBeVisible()
   await expect(firstPage.getByText('Sr. Vice President, Middle East CEO, Rejlers Abu Dhabi', { exact: true })).toBeVisible()
   await expect(firstPage.getByText('Project:', { exact: true }).locator('..')).toHaveText(`Project:${projectText}`)
-  await expect(firstPage.getByText('Seller Reference:', { exact: true }).locator('..')).toHaveText('Seller Reference:Vinoth')
+  await expect(firstPage.getByText('Seller Reference:', { exact: true }).locator('..')).toHaveText('Seller Reference:Vinoth\nsupplier.commercial.department.contract.administration@example.invalid')
+  const emailValue = firstPage.getByText('Seller Reference:', { exact: true }).locator('..').locator('span')
+  expect(await emailValue.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
   const confirmation = firstPage.locator('section').filter({ has: page.getByText('Order Confirmation:', { exact: true }) })
-  await expect(confirmation.getByText('Contact Person:', { exact: true }).locator('..').locator('span')).toBeEmpty()
+  // The seller completes this block by hand; only the seller name is filled.
+  await expect(confirmation.getByText('Seller Name:', { exact: true }).locator('..')).toHaveText('Seller Name:Sample Seller LLC')
+  for (const label of ['Date', 'Seller Ref. no', 'Contact Person', 'Phone Number', 'Fax', 'Email']) {
+    await expect(confirmation.getByText(`${label}:`, { exact: true }).locator('..').locator('span')).toBeEmpty()
+  }
   await expect(firstPage.getByText('Approval pending:', { exact: true })).toBeVisible()
   await expect(firstPage.getByText('Approved by:', { exact: true })).toHaveCount(0)
   const signatory = firstPage.locator('section').filter({ has: page.getByText('Approval pending:', { exact: true }) })
