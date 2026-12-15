@@ -443,15 +443,26 @@ const NotificationPanel = () => {
       })
       .catch((requestError) => {
         if (cancelled) return;
+        console.error(
+          "[NotificationPanel] Failed to load linked purchase order:",
+          linkedPoId,
+          requestError,
+        );
         const status = requestError.response?.status;
+        const serverMessage =
+          requestError.response?.data?.detail ||
+          requestError.response?.data?.error ||
+          requestError.response?.data?.message;
+        const fallback =
+          status === 403
+            ? "Your account is not permitted to view the linked Purchase Order."
+            : status === 404
+              ? "The linked Purchase Order record was not found. It may have been removed or replaced."
+              : "The linked Purchase Order preview could not be loaded.";
         setLinkedPoPreview((current) => ({
           ...current,
           loading: false,
-          error:
-            status === 403 || status === 404
-              ? "You do not have access to the linked Purchase Order, or it is no longer available."
-              : requestError.response?.data?.detail ||
-                "The linked Purchase Order preview could not be loaded.",
+          error: `${serverMessage || fallback}${status ? ` (HTTP ${status})` : ""}`,
         }));
       });
     return () => {
@@ -462,6 +473,7 @@ const NotificationPanel = () => {
     linkedPoId,
     linkedPoPreview.active,
     linkedPoPreview.data?.id,
+    linkedPoPreview.retry,
   ]);
 
   const renderPurchaseOrderPreview = (order) => (
@@ -1675,6 +1687,31 @@ const NotificationPanel = () => {
                         <p className="mt-3 text-sm font-bold text-rose-800">
                           {linkedPoPreview.error}
                         </p>
+                        <div className="mt-4 flex flex-wrap justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLinkedPoPreview((current) => ({
+                                ...current,
+                                loading: true,
+                                error: "",
+                                retry: (current.retry || 0) + 1,
+                              }))
+                            }
+                            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                          >
+                            Retry
+                          </button>
+                          <a
+                            href={`/procurement/orders/${encodeURIComponent(linkedPoId)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                          >
+                            <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
+                            Open Purchase Order
+                          </a>
+                        </div>
                       </div>
                     ) : (
                       <div className="flex min-h-[420px] items-center justify-center">
