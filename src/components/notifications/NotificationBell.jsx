@@ -70,6 +70,7 @@ const NotificationBell = () => {
   const notificationsRef = useRef(notifications)
   const openRef = useRef(showDropdown)
   const salesPopupRef = useRef(salesPopupNotification)
+  const salesPopupBusyRef = useRef(false)
   const sessionRef = useRef(0)
   const revisionRef = useRef(0)
   const busyRef = useRef(new Set())
@@ -103,22 +104,31 @@ const NotificationBell = () => {
     return 'Sales Workflow'
   }, [])
 
+  // Always revalidate against the server so a popup read elsewhere (panel, drawer, other tab) closes.
   const fetchSalesPopupCandidate = useCallback(async () => {
-    const current = salesPopupRef.current
-    if (current && !current.is_read && isSalesPersistentPopup(current)) return
+    if (salesPopupBusyRef.current) return
+    const session = sessionRef.current
+    const revision = revisionRef.current
     try {
       const data = await notificationService.getNotifications(
         { status: 'unread', ordering: '-created_at', page_size: 20 },
         { silentTimeout: true },
       )
+      if (salesPopupBusyRef.current || session !== sessionRef.current || revision !== revisionRef.current) return
       const items = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []
-      const candidate = items.find(isSalesPersistentPopup) || null
+      const current = salesPopupRef.current
+      const candidate = (current && items.find(item => item.id === current.id && isSalesPersistentPopup(item)))
+        || items.find(isSalesPersistentPopup) || null
+      if (candidate?.id !== current?.id) setSalesPopupError('')
       setSalesPopupNotification(candidate)
-      if (!candidate) setSalesPopupError('')
     } catch {
       // Keep the existing popup state when refresh fails.
     }
   }, [isSalesPersistentPopup])
+
+  const announceChange = useCallback(() => {
+    window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { source: 'bell' } }))
+  }, [])
 
   const updateCount = useCallback((count) => {
     const next = Math.max(0, Number(count) || 0)
@@ -168,13 +178,14 @@ const NotificationBell = () => {
     try {
       const count = await notificationService.getUnreadCount({ signal: controller.signal })
       if (controller.signal.aborted || session !== sessionRef.current || revision !== revisionRef.current) return
-      if (lastUnreadCountRef.current !== null && count > lastUnreadCountRef.current) {
+      const previous = lastUnreadCountRef.current
+      if (previous !== null && count > previous) {
         notificationAlertService.play()
         window.dispatchEvent(new CustomEvent('radai:new-notification', {
-          detail: { count: count - lastUnreadCountRef.current },
+          detail: { count: count - previous },
         }))
-        if (openRef.current) void fetchNotifications()
       }
+      if (previous !== null && count !== previous && openRef.current) void fetchNotifications()
       updateCount(count)
       if (count > 0) void fetchSalesPopupCandidate()
       else {
@@ -226,6 +237,7 @@ const NotificationBell = () => {
     setDecisionMessage('')
     setDecisionLoadingId(null)
     setSalesPopupNotification(null)
+    salesPopupBusyRef.current = false
     setSalesPopupBusy(false)
     setSalesPopupError('')
     setHasMore(false)
@@ -250,10 +262,14 @@ const NotificationBell = () => {
 
   useEffect(() => {
     if (!isAuthenticated) return undefined
-    const refreshNotifications = () => void fetchUnreadCount()
+    const refreshNotifications = (event) => {
+      if (event?.detail?.source === 'bell') return
+      void fetchUnreadCount()
+      if (openRef.current) void fetchNotifications()
+    }
     window.addEventListener('notifications-updated', refreshNotifications)
     return () => window.removeEventListener('notifications-updated', refreshNotifications)
-  }, [fetchUnreadCount, isAuthenticated])
+  }, [fetchNotifications, fetchUnreadCount, isAuthenticated])
 
   // Portal avoids clipping inside sticky headers. Keep keyboard focus in the drawer.
   useEffect(() => {
@@ -332,7 +348,12 @@ const NotificationBell = () => {
       setNotifications(items => operation === 'read'
         ? items.map(item => item.id === notificationId ? { ...item, is_read: true } : item)
         : items.filter(item => item.id !== notificationId))
+      if (salesPopupRef.current?.id === notificationId) {
+        setSalesPopupNotification(null)
+        setSalesPopupError('')
+      }
       if (!notification.is_read) updateCount((lastUnreadCountRef.current || 0) - 1)
+      announceChange()
     } catch (error) {
       if (session === sessionRef.current) {
         setErrorMessage(notificationError(error, operation === 'read' ? 'mark this notification as read' : 'delete this notification'))
@@ -350,61 +371,43 @@ const NotificationBell = () => {
   const handleMarkAsRead = (notificationId) => mutateNotification(notificationId, 'read')
   const handleDelete = (notificationId) => mutateNotification(notificationId, 'delete')
 
-  const handleSalesPopupMarkAsRead = async () => {
+  // Mark the popup notification read and mirror it into the drawer and other notification views.
+  const runSalesPopupAction = async (failureAction, afterRead) => {
     const notification = salesPopupRef.current
-    if (!notification || salesPopupBusy) return
+    if (!notification || salesPopupBusyRef.current) return
+    const session = sessionRef.current
+    salesPopupBusyRef.current = true
     setSalesPopupBusy(true)
     setSalesPopupError('')
+    invalidatePendingReads()
     try {
       await notificationService.markAsRead(notification.id)
+      if (session !== sessionRef.current) return
       setSalesPopupNotification(null)
-      await fetchUnreadCount()
+      setNotifications(items => items.map(item => item.id === notification.id ? { ...item, is_read: true } : item))
+      announceChange()
+      afterRead?.(notification)
     } catch (error) {
-      setSalesPopupError(notificationError(error, 'mark this notification as read'))
+      if (session === sessionRef.current) setSalesPopupError(notificationError(error, failureAction))
     } finally {
-      setSalesPopupBusy(false)
-    }
-  }
-
-  const handleSalesPopupActNow = async () => {
-    const notification = salesPopupRef.current
-    if (!notification || salesPopupBusy) return
-    setSalesPopupBusy(true)
-    setSalesPopupError('')
-    try {
-      await notificationService.markAsRead(notification.id)
-      setSalesPopupNotification(null)
-      await fetchUnreadCount()
-      const target = resolveNotificationTarget(notification)
-      if (!target) return
-      if (target.isExternal) {
-        window.location.assign(target.href)
-      } else {
-        navigate(target.href)
+      if (session === sessionRef.current) {
+        salesPopupBusyRef.current = false
+        setSalesPopupBusy(false)
+        void fetchUnreadCount()
       }
-    } catch (error) {
-      setSalesPopupError(notificationError(error, 'open this notification'))
-    } finally {
-      setSalesPopupBusy(false)
     }
   }
 
-  const handleSalesPopupNavigate = async (path) => {
-    const notification = salesPopupRef.current
-    if (!notification || salesPopupBusy) return
-    setSalesPopupBusy(true)
-    setSalesPopupError('')
-    try {
-      await notificationService.markAsRead(notification.id)
-      setSalesPopupNotification(null)
-      await fetchUnreadCount()
-      navigate(path)
-    } catch (error) {
-      setSalesPopupError(notificationError(error, 'open this panel'))
-    } finally {
-      setSalesPopupBusy(false)
-    }
-  }
+  const handleSalesPopupMarkAsRead = () => runSalesPopupAction('mark this notification as read')
+
+  const handleSalesPopupActNow = () => runSalesPopupAction('open this notification', (notification) => {
+    const target = resolveNotificationTarget(notification)
+    if (!target) return
+    if (target.isExternal) window.location.assign(target.href)
+    else navigate(target.href)
+  })
+
+  const handleSalesPopupNavigate = (path) => runSalesPopupAction('open this panel', () => navigate(path))
 
   const handleMarkAllAsRead = async () => {
     if (bulkBusyRef.current || busyRef.current.size) return
@@ -418,6 +421,9 @@ const NotificationBell = () => {
       if (session !== sessionRef.current) return
       setNotifications(items => items.map(item => ({ ...item, is_read: true })))
       updateCount(0)
+      setSalesPopupNotification(null)
+      setSalesPopupError('')
+      announceChange()
     } catch (error) {
       if (session === sessionRef.current) setErrorMessage(notificationError(error, 'mark all notifications as read'))
     } finally {
@@ -497,6 +503,7 @@ const NotificationBell = () => {
           : item
       )))
       setDecisionMessage(`Exit process ${result.decision} successfully.`)
+      announceChange()
       await fetchUnreadCount()
     } catch (error) {
       if (session !== sessionRef.current) return
