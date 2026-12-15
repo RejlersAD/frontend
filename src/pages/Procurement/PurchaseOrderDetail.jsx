@@ -27,6 +27,9 @@ import { getStatusConfig } from "../../config/procurement.config";
 import { purchaseOrderPhaseStatus } from "./purchaseOrderPhase";
 import { BRANDING_CONFIG } from "../../config/branding.config";
 import PurchaseOrderForm from "./PurchaseOrderForm";
+import PurchaseOrderRevision, {
+  PurchaseOrderRevisionHistory,
+} from "./PurchaseOrderRevision";
 import PurchaseOrderNumberEditor from "./PurchaseOrderNumberEditor";
 import UploadedPurchaseOrderPreview from "./UploadedPurchaseOrderPreview";
 import useUploadedPurchaseOrderSources from "./useUploadedPurchaseOrderSources";
@@ -38,6 +41,7 @@ import {
 import { purchaseOrderLineNet, purchaseOrderVat } from "./purchaseOrderVat";
 import {
   canDecideProcurement,
+  procurementErrorText,
   purchaseOrderSignatureEvidence,
   purchaseOrderLifecycleBlockReason,
 } from "../../utils/procurementApproval";
@@ -347,7 +351,9 @@ const PurchaseOrderDetail = () => {
         {
           approval_stage: order.current_approval?.stage,
           note: approvalComment.trim(),
+          expected_updated_at: order.updated_at,
         },
+        { suppressErrorToast: true },
       );
       if (activeOrderId.current !== id) return;
       if (String(response.data?.purchase_order?.id) !== String(id))
@@ -363,10 +369,24 @@ const PurchaseOrderDetail = () => {
     } catch (decisionError) {
       if (activeOrderId.current !== id) return;
       toast.error(
-        decisionError.response?.data?.detail ||
-          decisionError.response?.data?.error ||
+        procurementErrorText(
+          decisionError,
           `Failed to ${decision} Purchase Order.`,
+        ),
       );
+      if (decisionError.response?.status === 409) {
+        // Show what changed; the approver must review it and decide again.
+        try {
+          const latest = await apiClient.get(`/procurement/orders/${id}/`, {
+            params: { _fresh: Date.now() },
+            suppressErrorToast: true,
+          });
+          if (activeOrderId.current === id && String(latest.data?.id) === String(id))
+            setOrder(latest.data);
+        } catch {
+          // The message above already asks for a reload.
+        }
+      }
     } finally {
       if (activeOrderId.current === id) setActionLoading(false);
     }
@@ -1125,6 +1145,23 @@ const PurchaseOrderDetail = () => {
                   {purchaseOrderLifecycleBlockReason(order)}
                 </p>
               )}
+
+            <PurchaseOrderRevision
+              order={order}
+              canUpdate={canUpdate}
+              onReopened={(reopened) => {
+                setOrder(reopened);
+                setShowEditForm(true);
+              }}
+              onSaved={(saved, command) => {
+                setOrder(saved);
+                if (command === "submit") {
+                  window.dispatchEvent(new Event("procurement-approval-updated"));
+                  toast.success("Purchase Order sent for approval.");
+                }
+              }}
+            />
+            <PurchaseOrderRevisionHistory order={order} />
 
             {canDecideProcurement(order, accessProfile, "po") && (
               <section className="mb-6 rounded-xl border-2 border-amber-300 bg-amber-50 p-5 shadow-sm">

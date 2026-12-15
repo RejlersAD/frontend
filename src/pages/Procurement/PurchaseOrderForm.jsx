@@ -2615,8 +2615,15 @@ const PurchaseOrderForm = ({
                 <option value="">Select Vendor</option>
                 {Array.isArray(vendors) &&
                   vendors.map((vendor) => (
-                    <option key={vendor.id} value={vendor.id}>
+                    <option
+                      key={vendor.id}
+                      value={vendor.id}
+                      disabled={Boolean(vendor.status) && vendor.status !== "active"}
+                    >
                       {vendor.name} ({vendor.vendor_code})
+                      {vendor.status && vendor.status !== "active"
+                        ? ` — ${vendor.status}`
+                        : ""}
                     </option>
                   ))}
               </select>

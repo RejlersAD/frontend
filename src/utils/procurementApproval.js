@@ -3,6 +3,22 @@ const email = value => text(value).toLowerCase()
 const pending = row => ['pending', 'in_review', 'under_review'].includes(text(row?.status || 'pending').toLowerCase())
 export const isSourceApproval = row => Boolean(row?.evidence_document_id) || (row?.external === true && ['signed_purchase_requisition_pdf', 'signed_purchase_order_pdf', 'purchase_requisition'].includes(row.source))
 
+const errorText = value => {
+  if (typeof value === 'string') return value.trim()
+  if (Array.isArray(value)) return value.map(errorText).filter(Boolean).join(' ')
+  return value && typeof value === 'object' ? Object.values(value).map(errorText).filter(Boolean).join(' ') : ''
+}
+
+// The API reports refusals as {error}, {detail}, {field: [...]} or a bare list.
+export const procurementErrorText = (problem, fallback) => {
+  const data = problem?.response?.data
+  // An HTML or plain-text body is a server failure page, not a message.
+  if (data && typeof data === 'object') {
+    return errorText(data.detail) || errorText(data.error) || errorText(Number(problem.response.status) < 500 ? data : '') || fallback
+  }
+  return (!problem?.response && problem?.message) || fallback
+}
+
 export const purchaseOrderLifecycleBlockReason = order => order?.lifecycle_block_reason
   || 'Sending or completing this purchase order requires confirmed approvals. Refresh the order to check its approval status.'
 

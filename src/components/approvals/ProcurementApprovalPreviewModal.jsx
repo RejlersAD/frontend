@@ -12,7 +12,7 @@ import {
 import apiClient from '../../services/api.service'
 import PurchaseOrderLivePreview from '../../pages/Procurement/PurchaseOrderLivePreview'
 import PurchaseRequisitionDocumentPreview from '../../pages/Procurement/PurchaseRequisitionDocumentPreview'
-import { canDecideProcurement } from '../../utils/procurementApproval'
+import { canDecideProcurement, procurementErrorText } from '../../utils/procurementApproval'
 
 const emptyDecision = { loading: false, reloading: false, stale: false, mode: null, reason: '', message: '', error: '' }
 const emptyPdfPreview = { loading: false, url: '', error: '' }
@@ -39,8 +39,9 @@ const ProcurementApprovalPreviewModal = ({ isOpen, type, recordId, onClose, onDe
   const [linkedPoRetryKey, setLinkedPoRetryKey] = useState(0)
   const contextRef = useRef('')
   contextRef.current = `${isOpen}:${type}:${recordId}`
+  const noun = type === 'po' ? 'purchase order' : 'recommendation'
   const decisionAllowed = canDecide && canDecideProcurement(record.data, null, type)
-  const needsReload = type === 'pr' && (decision.stale || (record.data && !record.data.updated_at))
+  const needsReload = Boolean(decision.stale || (record.data && !record.data.updated_at))
 
   useEffect(() => {
     if (!isOpen || !['po', 'pr'].includes(type) || !recordId) {
@@ -127,17 +128,17 @@ const ProcurementApprovalPreviewModal = ({ isOpen, type, recordId, onClose, onDe
   }, [decision.loading, isOpen, onClose])
 
   const reloadRecord = async () => {
-    if (decision.loading || decision.reloading || type !== 'pr') return
+    if (decision.loading || decision.reloading) return
     const context = contextRef.current
     setDecision(current => ({ ...current, reloading: true, error: '' }))
     try {
-      const { data } = await apiClient.get(`/procurement/requisitions/${recordId}/`, { params: { _fresh: Date.now() }, suppressErrorToast: true })
+      const { data } = await apiClient.get(`/procurement/${type === 'po' ? 'orders' : 'requisitions'}/${recordId}/`, { params: { _fresh: Date.now() }, suppressErrorToast: true })
       if (contextRef.current !== context) return
-      if (String(data?.id) !== String(recordId) || !data.updated_at) throw new Error('The current recommendation version could not be confirmed. Please retry.')
+      if (String(data?.id) !== String(recordId) || !data.updated_at) throw new Error(`The current ${noun} version could not be confirmed. Please retry.`)
       setRecord({ loading: false, data, error: '' })
       setDecision(current => ({ ...current, stale: false, reloading: false, error: '', message: '' }))
     } catch (error) {
-      if (contextRef.current === context) setDecision(current => ({ ...current, reloading: false, stale: true, error: error.response?.data?.detail || error.message || 'The latest recommendation could not be loaded.' }))
+      if (contextRef.current === context) setDecision(current => ({ ...current, reloading: false, stale: true, error: procurementErrorText(error, `The latest ${noun} could not be loaded.`) }))
     }
   }
 
@@ -160,6 +161,7 @@ const ProcurementApprovalPreviewModal = ({ isOpen, type, recordId, onClose, onDe
             approval_stage: record.data.current_approval?.stage || approvalStage || record.data.approval_stage,
             note: reason,
             reason,
+            expected_updated_at: record.data.updated_at,
           }
         : action === 'approve'
           ? { signature: '', expected_updated_at: record.data.updated_at }
@@ -178,8 +180,8 @@ const ProcurementApprovalPreviewModal = ({ isOpen, type, recordId, onClose, onDe
       setDecision((current) => ({
         ...current,
         loading: false,
-        stale: type === 'pr' && requestError.response?.status === 409,
-        error: requestError.response?.data?.detail || requestError.response?.data?.error || `Unable to ${action} this request.`,
+        stale: requestError.response?.status === 409,
+        error: procurementErrorText(requestError, `Unable to ${action} this request.`),
         message: '',
       }))
     }
@@ -265,7 +267,7 @@ const ProcurementApprovalPreviewModal = ({ isOpen, type, recordId, onClose, onDe
             )}
 
             {decision.error && <div role="alert" className="mb-3 flex items-center gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700"><ExclamationTriangleIcon className="h-4 w-4 flex-none" />{decision.error}</div>}
-            {needsReload && <div className="mb-3 text-sm text-amber-900"><p>Reload and review the latest recommendation before recording a decision. Your rejection reason is retained.</p><button type="button" onClick={reloadRecord} disabled={decision.reloading} className="mt-2 font-semibold underline">{decision.reloading ? 'Reloading...' : 'Reload latest version'}</button></div>}
+            {needsReload && <div className="mb-3 text-sm text-amber-900"><p>Reload and review the latest {noun} before recording a decision. Your rejection reason is retained.</p><button type="button" onClick={reloadRecord} disabled={decision.reloading} className="mt-2 font-semibold underline">{decision.reloading ? 'Reloading...' : 'Reload latest version'}</button></div>}
             {decision.message && <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-700"><CheckCircleIcon className="h-4 w-4 flex-none" />{decision.message}</div>}
 
             {decisionAllowed && !decision.message && (

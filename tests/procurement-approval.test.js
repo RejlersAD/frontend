@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { activeApprovalStages, isAssignedApprover, canDecideProcurement, approvalSignatureEvidence, purchaseOrderSignatureEvidence } from '../src/utils/procurementApproval.js'
+import { activeApprovalStages, isAssignedApprover, canDecideProcurement, approvalSignatureEvidence, purchaseOrderSignatureEvidence, procurementErrorText } from '../src/utils/procurementApproval.js'
 import { normalizeApproval } from '../src/components/approvals/approvalQueue.js'
 import { canConfigurePurchaseOrderRoute } from '../src/pages/Procurement/purchaseOrderApprovalRouting.js'
 import { displayApprovalWorkflow } from '../src/utils/employeeDisplayName.js'
@@ -8,6 +8,17 @@ import { displayApprovalWorkflow } from '../src/utils/employeeDisplayName.js'
 const assigned = { level: 0, user_id: 12, user_email: 'assigned@example.test', user_name: 'Assigned User', status: 'pending' }
 const ceo = { level: 5, user_id: 99, user_email: 'ceo@example.test', role: 'CEO', status: 'pending' }
 const signed = { ...assigned, status: 'approved', approved_by_id: 12, approved_by_email: assigned.user_email, signature_user_id: 12, signature: '/verified-signature.png' }
+
+test('approval refusals show the server reason whatever shape it has', () => {
+  const text = (data, status = 400) => procurementErrorText({ response: { status, data } }, 'Fallback')
+  assert.equal(text(['Add your signature first.']), 'Add your signature first.')
+  assert.equal(text({ error: ['Vendor is blacklisted.'] }), 'Vendor is blacklisted.')
+  assert.equal(text({ detail: 'Not assigned.' }, 403), 'Not assigned.')
+  assert.equal(text({ expected_updated_at: ['Reload first.'] }), 'Reload first.')
+  assert.equal(text('<html>Server error</html>', 500), 'Fallback')
+  assert.equal(text({}), 'Fallback')
+  assert.equal(procurementErrorText(new Error('Network Error'), 'Fallback'), 'Network Error')
+})
 
 test('linked PR previews retain a required pending CEO with an explicit no-PO route choice', () => {
   const workflow = [signed, ceo]
