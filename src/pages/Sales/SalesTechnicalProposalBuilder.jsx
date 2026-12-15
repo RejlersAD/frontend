@@ -131,7 +131,8 @@ function LegacyTechnicalProposalBuilder({ quoteId, dealId, onPrepared }) {
         section_key: section.key,
         approved,
         reason: reason.trim(),
-        compliance_matrix: current.compliance_matrix || [],
+        ...(current.requirement_coverage?.schema !== 'tender_intelligence_v1'
+          ? { compliance_matrix: current.compliance_matrix || [] } : {}),
       }),
     );
   const regenerateSection = (section) =>

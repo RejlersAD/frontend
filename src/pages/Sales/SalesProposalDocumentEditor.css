@@ -45,24 +45,56 @@
 @keyframes spde-spin { to { transform: rotate(360deg); } }
 
 .spde-stage { flex: 1; min-height: 0; overflow: auto; padding: 22px 24px 32px; background: #eef1f6; scrollbar-gutter: stable; }
-.spde-sheet { position: relative; width: 794px; margin: 0 auto; color: #1b1b1b; font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size: 14.5px; line-height: 1.5; }
+/* Body text as in the Rejlers template: Arial 11 pt, single line spacing (1.15 of the font size). */
+.spde-sheet { position: relative; width: 794px; margin: 0 auto; color: #000; font-family: Arial, 'Liberation Sans', 'Helvetica Neue', Helvetica, sans-serif; font-size: 11pt; line-height: 1.15; }
 .spde-sheet .spde-section-title { display: block; width: 100%; margin: 0 0 12px; padding: 2px 4px; border: 1px dashed transparent; border-radius: 3px; background: transparent; color: #005293; font: 700 21px/1.3 Arial, 'Helvetica Neue', Helvetica, sans-serif; text-transform: uppercase; letter-spacing: .2px; }
 .spde-sheet .spde-section-title:hover:not(:disabled), .spde-sheet .spde-section-title:focus { border-color: #b9a6ff; outline: none; }
 
 .spde-content { outline: none; min-height: 120px; padding-bottom: 8px; caret-color: #4b16ff; }
-.spde-content > * + * { margin-top: 8px; }
-.spde-content p { margin: 0; text-align: justify; }
-.spde-content h2, .spde-content h3 { margin: 18px 0 6px; color: #005293; font-weight: 700; text-transform: uppercase; }
-.spde-content h2 { font-size: 16px; }
-.spde-content h3 { font-size: 14.5px; }
-.spde-content .spde-part { margin: 22px 0 8px; padding: 6px 10px; border-left: 3px solid #005293; background: #f2f6fb; color: #005293; font-size: 17px; font-weight: 700; text-transform: uppercase; user-select: none; cursor: default; }
-.spde-content ul { margin: 4px 0; padding-left: 36px; list-style: disc; }
-.spde-content li { padding-left: 4px; }
-.spde-content li p { text-align: justify !important; }  /* list items follow the template alignment */
-.spde-content table { width: 100%; margin: 10px 0; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
-.spde-content th, .spde-content td { padding: 4px 8px; border: 1px solid #8f9bb3; vertical-align: top; }
-.spde-content th { background: #dce6f1; font-weight: 700; text-align: left; }
-.spde-content td p, .spde-content th p { text-align: left; }
+/* Spacing is padding so it adds up as in Word (6 pt after + 6 pt before); proposal_engine/authored.py. */
+.spde-content p { margin: 0; padding: 6pt 0; text-align: justify; }
+.spde-content h1, .spde-content h2, .spde-content h3, .spde-content .spde-part {
+  margin: 0; padding: 12pt 0 6pt; color: #00f; font-weight: 700; text-transform: uppercase; line-height: 1.15;
+}
+.spde-content h1, .spde-content .spde-part { font-size: 13pt; }
+.spde-content h2, .spde-content h3 { font-size: 11pt; }
+/* Sections printed with the template's numbered Heading styles (Heading 1-3: 14 pt, 12 pt before and after). */
+.spde-sheet.is-numbered .spde-content h1, .spde-sheet.is-numbered .spde-content h2, .spde-sheet.is-numbered .spde-content h3,
+.spde-sheet.is-numbered .spde-content .spde-part { font-size: 14pt; padding: 12pt 0; }
+.spde-content .spde-part { user-select: none; cursor: default; }
+/* Lists: text at 36 pt, marker hanging 18 pt, 18 pt more per level; • – ▪ and 1. as printed. */
+.spde-content ul, .spde-content ol { margin: 0; padding: 0 0 0 36pt; list-style: none; }
+.spde-content li ul, .spde-content li ol { padding-left: 18pt; }
+.spde-content li { position: relative; }
+.spde-content li > p { padding: 2pt 0 4pt; text-align: justify !important; }  /* list items follow the template alignment */
+.spde-content > ul > li:first-child > p:first-child, .spde-content > ol > li:first-child > p:first-child { padding-top: 4pt; }
+.spde-content li > p:first-child::before { position: absolute; left: -18pt; }
+.spde-content ul > li > p:first-child::before { content: '\2022'; }
+.spde-content li ul > li > p:first-child::before { content: '\2013'; }
+.spde-content li li ul > li > p:first-child::before { content: '\25AA'; }
+.spde-content ol { counter-reset: spde-item; }
+.spde-content ol > li { counter-increment: spde-item; }
+.spde-content ol > li > p:first-child::before { content: counter(spde-item) '.'; }
+/* Tables (Table Grid): 10 pt, 2 pt cell spacing, header shaded #DCE6F1 unless the form says otherwise. */
+.spde-content table { width: 100%; margin: 0 0 16.6pt; border-collapse: collapse; table-layout: fixed; font-size: 10pt; }
+.spde-content th, .spde-content td { padding: 0 5.4pt; border: 1px solid #000; vertical-align: top; }
+.spde-content th { background: var(--spde-header-fill, #dce6f1); font-weight: 700; }
+.spde-content td p, .spde-content th p { padding: 2pt 0; text-align: left; }
+.spde-content th p { text-align: var(--spde-header-align, left); }
+.spde-content .spde-caption-rows { caption-side: top; text-align: left; font-weight: 700; }
+.spde-content .spde-caption-rows > div { padding: 2pt 5.4pt; border: 1px solid #000; border-bottom: 0; }
+/* Definitions (Term : Definition): borderless, 11 pt, 19 pt in from the margin. */
+.spde-content table.spde-table-definitions { width: calc(100% - 19pt); margin: 0 0 0 19pt; font-size: 11pt; }
+.spde-content .spde-table-definitions td, .spde-content .spde-table-definitions th { padding: 0; border: 0; }
+.spde-content .spde-table-definitions td p { padding: 6pt 0; }
+.spde-content .spde-table-definitions tr:first-child td p { padding-top: 0; }
+/* A tender figure: its picture is printed from the tender file (shown in View), caption and source below. */
+.spde-content p[data-role='figure'] { padding: 2pt 0 0; font-weight: 700; text-align: center; }
+.spde-content p[data-role='figure']::before {
+  content: 'Tender figure: the picture is printed from the tender (see View)'; display: block; margin: 4pt 0 2pt; padding: 24pt 12pt;
+  border: 1px dashed #9aa6bd; color: #52648e; font-weight: 400; font-style: italic; user-select: none; pointer-events: none;
+}
+.spde-content p[data-role='figure']::after { content: attr(data-note); display: block; padding-bottom: 8pt; font-size: 8pt; font-weight: 400; font-style: italic; user-select: none; pointer-events: none; }
 .spde-content .selectedCell { background: #ece6ff; }
 .spde-content p.is-empty:first-child::before { content: 'Start typing…'; color: #9aa6bd; pointer-events: none; float: left; height: 0; }
 .spde-content .ProseMirror-gapcursor::after { border-top-color: #4b16ff; }
@@ -97,6 +129,10 @@
 /* Character formatting controls */
 .spde-font { min-width: 132px; }
 .spde-size { min-width: 64px; }
+.spde-spacing { min-width: 112px; }
+.spde-num { display: inline-flex; align-items: center; gap: 4px; color: #33466f; font-size: 12.5px; white-space: nowrap; }
+.spde-num input { width: 56px; height: 30px; padding: 0 6px; border: 1px solid #d6deeb; border-radius: 4px; background: #fff; color: #1d2c52; font-size: 13px; }
+.spde-num input:disabled { opacity: .6; cursor: not-allowed; }
 .spde-color { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 4px; color: #33466f; cursor: pointer; }
 .spde-color:hover:not(.is-disabled) { background: #f1edff; }
 .spde-color.is-disabled { opacity: .42; cursor: not-allowed; }
@@ -123,21 +159,18 @@
 .spde-hf-auto { color: #56658a; font-size: 11px; font-weight: 400; }
 .spde-footer-lines { display: flex; flex-direction: column; font-size: 10.5px; line-height: 1.35; }
 .spde-generated-note { margin: 0 0 10px !important; padding: 7px 10px; border: 1px solid #f0d9a8; border-radius: 4px; background: #fff8e8; color: #6b4a00; font-family: 'Sales Proposal Roboto', 'Segoe UI', Arial, sans-serif; font-size: 12.5px; }
-.spde-content h1 { margin: 22px 0 8px; color: #005293; font-size: 18px; font-weight: 700; text-transform: uppercase; }
-.spde-content ol { margin: 4px 0; padding-left: 36px; list-style: decimal; }
-.spde-content ul ul, .spde-content ol ul { list-style: circle; }
 .spde-content mark { border-radius: 1px; padding: 0 1px; }
 
 /* A4 pages: page backgrounds, header/footer bands and gaps are drawn over one flowing editor. */
 .spde-page-frame { display: contents; }
 .spde-page { position: absolute; left: 0; width: 794px; height: 1123px; background: #fff; border: 1px solid #dfe5ef; box-shadow: 0 2px 10px #1a2b5214; z-index: 0; }
-.spde-band { position: absolute; left: 0; width: 794px; display: flex; justify-content: space-between; gap: 16px; padding: 0 72px; background: #fff; z-index: 2; pointer-events: none; box-sizing: border-box; border-left: 1px solid #dfe5ef; border-right: 1px solid #dfe5ef; }
+.spde-band { position: absolute; left: 0; width: 794px; display: flex; justify-content: space-between; gap: 16px; padding: 0 47px 0 76px; background: #fff; z-index: 2; pointer-events: none; box-sizing: border-box; border-left: 1px solid #dfe5ef; border-right: 1px solid #dfe5ef; }
 .spde-band.is-editing { pointer-events: auto; }
 .spde-band-header { height: 112px; align-items: flex-end; padding-bottom: 14px; color: #1b1b1b; font-size: 13px; font-weight: 700; border-top: 1px solid #dfe5ef; }
-.spde-band-header::after { content: ''; position: absolute; left: 72px; right: 72px; bottom: 8px; border-bottom: 1.5px solid #1b2a4a; }
+.spde-band-header::after { content: ''; position: absolute; left: 76px; right: 47px; bottom: 8px; border-bottom: 1.5px solid #1b2a4a; }
 .spde-band-header img { height: 20px; width: auto; }
 .spde-band-footer { height: 100px; align-items: flex-start; padding-top: 10px; color: #3b465c; font-size: 12px; border-bottom: 1px solid #dfe5ef; }
-.spde-band-footer::before { content: ''; position: absolute; left: 72px; right: 72px; top: 4px; border-top: 1px solid #1b2a4a; }
+.spde-band-footer::before { content: ''; position: absolute; left: 76px; right: 47px; top: 4px; border-top: 1px solid #1b2a4a; }
 .spde-page-number { white-space: nowrap; }
 .spde-page-gap { position: absolute; left: -2px; width: 798px; height: 24px; background: #eef1f6; z-index: 2; pointer-events: none; }
 .spde-flow { position: relative; z-index: 1; }

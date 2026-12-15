@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import apiClient from '../../services/api.service'
+import { downloadWithAuth } from '../../utils/authenticatedDownload'
 import DatePicker from '../../components/DatePicker'
 import OrganizationSuggestions from '../../components/HR/OrganizationSuggestions'
 import OnboardingDashboard from './OnboardingDashboard'
@@ -3491,9 +3492,10 @@ function DocumentManagementSection({ employeeId, employeeEmail }) {
 
   const handleDownload = async (document) => {
     try {
-      // ✅ UNIFIED API: ProfileDocument stores files in S3, presigned URL in document_file_url
+      // Stream through the authenticated content endpoint; stored file URLs
+      // are not publicly retrievable (V-05).
       if (document.document_file_url) {
-        window.open(document.document_file_url, '_blank')
+        await downloadWithAuth(`/rbac/profile-documents/${document.id}/content/`)
       } else {
         setAlert({ type: 'error', message: 'Document file not available' })
         setTimeout(() => setAlert(null), 3000)

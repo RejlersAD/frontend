@@ -45,6 +45,7 @@ import {
   ShoppingCartIcon,
   IdentificationIcon,
   EnvelopeIcon,
+  DocumentCheckIcon,
 } from "@heroicons/react/24/outline";
 
 /**
@@ -635,6 +636,14 @@ const Sidebar = ({
           icon: EnvelopeIcon,
           path: "/sales/email-intake",
           moduleCode: "sales_email_intake",
+        },
+        {
+          id: "salesCompanyEvidence",
+          title: "Company Evidence Library",
+          icon: DocumentCheckIcon,
+          path: "/sales/company-evidence",
+          description: "Approved company documents reused by every technical proposal",
+          moduleCode: "sales_company_evidence",
         },
         {
           id: "salesHandovers",

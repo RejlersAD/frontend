@@ -235,6 +235,7 @@ test("status, jobs and page labels", () => {
     total: 1,
     blockers: 1,
     system: 0,
+    billing: false,   // AI not stopped by provider credit (provider_billing)
   });
   assert.equal(
     proposalStatus(

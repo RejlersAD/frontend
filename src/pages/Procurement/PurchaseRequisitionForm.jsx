@@ -34,8 +34,6 @@ import { calculateProcurementVat, procurementLineNet, sumProcurementMoney } from
 import './PurchaseRequisitionForm.css';
 import { RequisitionRevisionHistory } from './RejectedRequisitionRevision';
 import './RecommendationApprovalWorkflow.css';
-import useOrganizationCatalog from '../../hooks/useOrganizationCatalog';
-import { vicePresidentPositionFromWorkflow } from './recommendationApprovalPositions';
 import { resolveLevelZeroApprover } from './recommendationApprovalDefaults';
 import { AED_EXCHANGE_RATES, convertToAed } from '../../config/procurement.config';
 import { employeeDisplayName, nameOnly } from '../../utils/employeeDisplayName';
@@ -316,7 +314,6 @@ const buildApprovalWorkflow = ({
   vpOperations,
   activeEmployees,
   levelOneLabels,
-  vicePresidentPosition,
   poApplicable,
   stageLabels,
   savedWorkflow = [],
@@ -369,7 +366,6 @@ const buildApprovalWorkflow = ({
       step: step++, level: requisitionType === 'general' ? 2 : 4,
       stage: requisitionType === 'general' ? 'Level 2 - Vice President' : 'Level 4 - VP Delivery',
       role: requisitionType === 'general' ? 'Vice President' : 'VP Delivery',
-      ...(requisitionType === 'general' ? { business_position: vicePresidentPosition || '' } : {}),
       approval_label: stageLabels?.vp_operations || 'L4 VOP/VP',
       user_id: selectedApprovers.vp_operations, user_name: employeeDisplayName(user, savedApproverName(savedWorkflow, selectedApprovers.vp_operations)),
       status: 'pending', approved_at: null,
@@ -492,8 +488,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
   const [levelOneSearch, setLevelOneSearch] = useState('');
   const [approvalDefaults, setApprovalDefaults] = useState({ procurement: null, vp_operations: null, general_manager: null });
   const [levelOneLabels, setLevelOneLabels] = useState({});
-  const [vicePresidentPosition, setVicePresidentPosition] = useState('');
-  const { catalog, error: catalogError, reload: reloadCatalog } = useOrganizationCatalog({ enabled: isOpen && !preserveApprovalWorkflow && formData.requisition_type === 'general' });
   const [stageLabels, setStageLabels] = useState(() => stageLabelsFromWorkflow(
     editData?.approval_workflow_config || [],
     editData?.price_remarks_data?.approval_table_labels || {},
@@ -577,7 +571,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     const initialApprovers = selectedApproversFromWorkflow(editData?.approval_workflow_config || []);
     const savedApprovalLabels = editData?.price_remarks_data?.approval_table_labels || {};
     setSelectedApprovers(initialApprovers);
-    setVicePresidentPosition(vicePresidentPositionFromWorkflow(editData?.approval_workflow_config || []));
     setLevelOneLabels(Object.fromEntries(
       (editData?.approval_workflow_config || [])
         .filter(stage => Number(stage?.level) === 1 && (stage?.user_id || stage?.approver_id))
@@ -676,7 +669,9 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
       const [employeeResponse, vpResponse] = await Promise.all([
         apiClient.get('/procurement/requisitions/get_approvers/', { params: { role: 'any_active' } }),
         ...(!preserveApprovalWorkflow ? [
-          apiClient.get('/procurement/requisitions/get_approvers/', { params: { role: 'vp_operations' } }),
+          apiClient.get('/procurement/requisitions/get_approvers/', {
+            params: { role: 'vp_operations' }, suppressErrorToast: true,
+          }).catch(() => null),
         ] : []),
       ]);
 
@@ -1296,7 +1291,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     isOpen,
     levelOneApproverCount,
     levelOneLabels,
-    vicePresidentPosition,
     selectedApprovers,
     stageLabels,
   ]);
@@ -1471,13 +1465,10 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     }
 
     const levelOneComplete = (selectedApprovers.level_one || []).length === levelOneApproverCount;
-    if ((formData.requisition_type === 'general' && !vicePresidentPosition) || !selectedApprovers.procurement || !levelOneComplete || !selectedApprovers.vp_operations
+    if (!selectedApprovers.procurement || !levelOneComplete || !selectedApprovers.vp_operations
       || (formData.requisition_type === 'project' && !selectedApprovers.manager_projects)
       || (!formData.po_applicable && !selectedApprovers.general_manager)) {
       warnings.approval_workflow_config = 'The approval route is incomplete. You can save or submit with this warning.';
-    }
-    if (formData.requisition_type === 'general' && selectedApprovers.vp_operations && !vicePresidentPosition) {
-      warnings.approval_position = 'The Vice President approval stage has no designated business position.';
     }
     return warnings;
   };
@@ -1541,7 +1532,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
         vpOperations,
         activeEmployees: projectManagers,
         levelOneLabels,
-        vicePresidentPosition,
         poApplicable: formData.po_applicable,
         stageLabels,
         savedWorkflow: editData?.approval_workflow_config || [],
@@ -1739,7 +1729,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     vpOperations,
     activeEmployees: projectManagers,
     levelOneLabels,
-    vicePresidentPosition,
     poApplicable: formData.po_applicable,
     stageLabels,
     savedWorkflow: editData?.approval_workflow_config || [],
@@ -1761,14 +1750,13 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     const assigned = stage.key === 'level_one'
       ? (selectedApprovers.level_one || []).length === levelOneApproverCount
       : Boolean(selectedApprovers[stage.key]);
-    const configured = assigned && (stage.key !== 'vp_operations' || formData.requisition_type !== 'general' || Boolean(vicePresidentPosition));
     const defaultAssigned = stage.key !== 'level_one' && assigned
       && String(selectedApprovers[stage.key]) === String(approvalDefaults[stage.key]);
     let state = 'waiting';
     if (stage.optional && !assigned) state = 'optional';
     else if (!loadingApprovers && !approverLoadError && !awaitingSetup) {
-      state = configured ? 'complete' : 'active';
-      if (!configured) awaitingSetup = true;
+      state = assigned ? 'complete' : 'active';
+      if (!assigned) awaitingSetup = true;
     }
     return { ...stage, state, defaultAssigned };
   });
@@ -1798,7 +1786,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     single_source_justification: 1, items: 1, price_description: 2,
     description_reason: 2, purchase_recommendation: 2, po_number_reference: 2,
     management_approval: 4, management_approval_remarks: 4, management_approval_evidence: 4,
-    approval_workflow_config: 4, approval_reassignments: 4, approval_position: 4, attachments: 3, approved_pdf: 3,
+    approval_workflow_config: 4, approval_reassignments: 4, attachments: 3, approved_pdf: 3,
   };
   const validationErrors = getValidationErrors();
   const registrationWarnings = getRegistrationWarnings();
@@ -2439,7 +2427,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
                 setAssignmentNotice('');
                 setPendingAssignments(previous => { const next = { ...previous }; if (assignment) next[index] = assignment; else delete next[index]; return next; });
               }} /></> : <div className="prf-workflow-layout">
-              {formData.requisition_type === 'general' && catalogError && <p className="text-sm text-amber-700">{catalogError} <button type="button" onClick={reloadCatalog} className="underline">Retry positions</button></p>}
               <div className="prf-workflow-controls">
                 <div className="prf-workflow-count"><label htmlFor="prf-level-one-count">Level 1 required</label><input id="prf-level-one-count" type="number" min="1" max="20" value={levelOneApproverCount} aria-label="Level 1 required" onChange={(event) => changeLevelOneCount(event.target.value)} className="w-full" /></div>
                 <div className="prf-workflow-search"><label htmlFor="prf-level-one-search">Add Level 1 approver</label><input id="prf-level-one-search" value={levelOneSearch} aria-label="Add Level 1 approver" onChange={(event) => setLevelOneSearch(event.target.value)} disabled={loadingApprovers || (selectedApprovers.level_one || []).length >= levelOneApproverCount} placeholder="Search employee by name, ID, title, or department" className="w-full" />{levelOneSearch.trim() && (selectedApprovers.level_one || []).length < levelOneApproverCount && <div className="prf-employee-results absolute z-20 mt-1 max-h-52 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">{projectManagers.filter(user => employeeSearchText(user).includes(levelOneSearch.trim().toLowerCase()) && !(selectedApprovers.level_one || []).some(id => String(id) === String(user.id))).slice(0, 20).map(user => <button key={user.id} type="button" onClick={() => addLevelOneApprover(user.id)} className="block w-full border-b border-gray-100 px-3 py-2 text-left text-sm hover:bg-purple-50 last:border-0"><span className="block font-semibold text-gray-900">{employeeDisplayName(user)}</span><span className="block text-xs text-gray-500">{user.job_title || user.department || user.employee_id || 'Active employee'}</span></button>)}</div>}</div>
@@ -2473,15 +2460,6 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
                             }) : <span className="prf-workflow-placeholder">Choose {levelOneApproverCount} {levelOneApproverCount === 1 ? 'approver' : 'approvers'} above</span>}
                           </div>
                         ) : <ActiveEmployeePicker hideLabel label={stage.pickerLabel} value={selectedApprovers[stage.key] || ''} employees={stage.employees} onChange={value => handleApproverChange(stage.key, value)} disabled={loadingApprovers} />}
-                        {stage.key === 'vp_operations' && formData.requisition_type === 'general' && (
-                          <label className="prf-workflow-position">Business position
-                            <select aria-label="Business position for Vice President stage" value={vicePresidentPosition} onChange={event => { userEditedRef.current = true; setVicePresidentPosition(event.target.value); setErrors(previous => ({ ...previous, approval_workflow_config: null })); }}>
-                              <option value="">Select position</option>
-                              {vicePresidentPosition && !(catalog?.organizational_roles || []).some(role => role.code === vicePresidentPosition) && <option value={vicePresidentPosition}>{vicePresidentPosition} (saved position)</option>}
-                              {(catalog?.organizational_roles || []).map(role => <option key={role.code} value={role.code}>{role.label}</option>)}
-                            </select>
-                          </label>
-                        )}
                       </div>
                       <div className="prf-workflow-step-actions">
                         <span className="prf-workflow-step-status">{stage.state === 'active' ? 'Next' : stage.state === 'optional' ? 'Optional' : stage.defaultAssigned ? 'Default' : stage.state === 'complete' ? 'Selected' : ''}</span>

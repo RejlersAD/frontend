@@ -41,6 +41,14 @@ After a successful edit, reload detail to restore its relationship projections.
   description or next_steps fields.
   Failed writes retain entered values. Successful writes are distinguished from
   subsequent refresh failures to avoid presenting a successful POST as retryable.
+- Contacts also lists "Found in correspondence": sales-letter recipients that are
+  not yet client contacts (GET clients/{id}/detected-contacts/). Add contact opens
+  the existing contact form pre-filled for the user to check and save; nothing is
+  added automatically (letter contact extraction rule). Overview links to them.
+- Activity merges logged SalesActivity rows with the client's opportunity business
+  events (GET clients/{id}/timeline/, labelled "Recorded by RADAI", linked to the
+  opportunity), newest first. Each source keeps its own error and retry. Frameworks
+  remain governed agreements registered on the Frameworks page; none are derived.
 - New opportunity opens the existing SalesOpportunityRegistrationDialog. It
   retains reviewed Client selection and the existing registration command.
 - Existing Client creation/edit fields and commercial eligibility behaviour are

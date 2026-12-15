@@ -5,10 +5,11 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 /**
  * A4 pagination for the canvas editor. The document stays one editor; every paragraph, heading,
  * list item or table row that would cross the bottom margin of a page is pushed to the top of the
- * next page (a padding decoration), and the sheet draws a page, header, footer and gap per page.
+ * next page (a transparent border decoration), and the sheet draws a page, header, footer and gap per page.
  * A single block taller than a page cannot be split and runs over the page end.
  */
-export const PAGE = { width: 794, height: 1123, gap: 24, top: 112, bottom: 100, side: 72 };
+// Text area as in the Rejlers body template: 57 pt left and 35.35 pt right margins.
+export const PAGE = { width: 794, height: 1123, gap: 24, top: 112, bottom: 100, left: 76, right: 47 };
 const STRIDE = PAGE.height + PAGE.gap;
 const contentStart = (page) => page * STRIDE + PAGE.top;
 const contentEnd = (page) => page * STRIDE + PAGE.height - PAGE.bottom;
@@ -43,7 +44,9 @@ export const Pagination = Extension.create({
           const row = node.type.name === 'tableRow';
           decorations.push(Decoration.node(pos, pos + node.nodeSize, row
             ? { class: 'spde-page-break', style: `--spde-break: ${size}px` }
-            : { class: 'spde-page-break', style: `padding-top: ${size}px` }));
+            // A transparent top border: adds height like padding without replacing the block's own
+            // spacing (paragraph spacing is padding, as Word adds space before and after).
+            : { class: 'spde-page-break', style: `border-top: ${size}px solid transparent` }));
         });
         return DecorationSet.create(state.doc, decorations);
       },

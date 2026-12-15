@@ -129,6 +129,12 @@
 .scl-page .scl-link { border: 0; padding: 0; background: transparent; color: #003dff; text-decoration: underline; }
 .scl-contact-phone { grid-column: 2 / -1; color: var(--scl-muted); }
 .scl-contact-name small { color: var(--scl-muted); }
+.scl-detected { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--scl-line); }
+.scl-detected h4 { font-size: 14px; margin: 0; }
+.scl-detected > p { color: var(--scl-muted); margin: 4px 0 6px; font-size: 13px; }
+.scl-detected-row { grid-template-columns: 22px minmax(0, 1fr) minmax(0, 1.1fr) auto; }
+.scl-detected-row > button { justify-self: start; }
+.scl-detected-source { grid-column: 2 / -1; color: var(--scl-muted); font-size: 12px; }
 .scl-related-counts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 8px; color: var(--scl-muted); }
 .scl-related-counts button { border: 0; background: transparent; padding: 0; text-decoration: underline; }
 .scl-framework-list { display: grid; gap: 12px; }

@@ -1,15 +1,15 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { configureStore } from '@reduxjs/toolkit';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from 'react-query';
-import '../../src/App';
 import Layout from '../../src/components/Layout/Layout';
-import SalesLifecycleArea from '../../src/pages/Sales/SalesLifecycleArea';
 import SalesProposalPreviewPage from '../../src/pages/Sales/SalesProposalPreviewPage';
-import ProposalWorkspacePage from '../../src/pages/ProposalWorkspacePage';
 import '../../src/index.css';
+
+const SalesLifecycleArea = lazy(() => import('../../src/pages/Sales/SalesLifecycleArea'));
+const ProposalWorkspacePage = lazy(() => import('../../src/pages/ProposalWorkspacePage'));
 
 // Synthetic identity and API fixtures only; the shared application shell is real.
 const user = {
@@ -26,10 +26,10 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false 
 const entry = new URLSearchParams(window.location.search).get('entry') || '/sales/proposals/proposal-one/preview';
 createRoot(document.getElementById('root')).render(
   <Provider store={store}><QueryClientProvider client={queryClient}>
-    <MemoryRouter initialEntries={[entry]}><Routes><Route element={<Layout />}>
+    <MemoryRouter initialEntries={[entry]}><Suspense fallback={<p role="status">Loading proposal…</p>}><Routes><Route element={<Layout />}>
       <Route path="/sales/proposals/:proposalId/preview" element={<SalesProposalPreviewPage />} />
       <Route path="/proposal-workspace/:projectId" element={<ProposalWorkspacePage />} />
       <Route path="/sales/:area" element={<SalesLifecycleArea />} />
-    </Route></Routes></MemoryRouter>
+    </Route></Routes></Suspense></MemoryRouter>
   </QueryClientProvider></Provider>,
 );
