@@ -198,6 +198,13 @@ const NotificationPanel = () => {
     message: "",
     error: "",
   });
+  // Read-only view of the PO linked to the PR currently in preview.
+  const [linkedPoPreview, setLinkedPoPreview] = useState({
+    active: false,
+    loading: false,
+    data: null,
+    error: "",
+  });
   const refreshAbortRef = useRef(null);
   const hasLoadedInboxRef = useRef(false);
   const actionPendingRef = useRef(false);
@@ -330,6 +337,21 @@ const NotificationPanel = () => {
     };
   }, [fetchNotifications, isAuthenticated, notificationUserId]);
 
+  // Mirror changes made from the bell drawer, sales popup, or new deliveries.
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    const refresh = (event) => {
+      if (event?.detail?.source === "panel") return;
+      void fetchNotifications({ quiet: true });
+    };
+    window.addEventListener("notifications-updated", refresh);
+    window.addEventListener("radai:new-notification", refresh);
+    return () => {
+      window.removeEventListener("notifications-updated", refresh);
+      window.removeEventListener("radai:new-notification", refresh);
+    };
+  }, [fetchNotifications, isAuthenticated]);
+
   useEffect(() => {
     if (!isAuthenticated || !["po", "pr"].includes(previewType) || !previewId) {
       setRecordPreview({ loading: false, data: null, error: "" });
@@ -385,6 +407,87 @@ const NotificationPanel = () => {
       cancelled = true;
     };
   }, [previewId, previewType, isAuthenticated, notificationUserId]);
+
+  const linkedPoId =
+    previewType === "pr" && recordPreview.data?.linked_po_id
+      ? String(recordPreview.data.linked_po_id)
+      : null;
+  const showingLinkedPo = Boolean(linkedPoId && linkedPoPreview.active);
+
+  useEffect(() => {
+    setLinkedPoPreview({ active: false, loading: false, data: null, error: "" });
+  }, [previewId, previewType, notificationUserId]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !linkedPoPreview.active || !linkedPoId)
+      return undefined;
+    if (String(linkedPoPreview.data?.id) === linkedPoId) return undefined;
+    let cancelled = false;
+    setLinkedPoPreview((current) => ({
+      ...current,
+      loading: true,
+      data: null,
+      error: "",
+    }));
+    apiClient
+      .get(`/procurement/orders/${linkedPoId}/`, {
+        params: { _fresh: Date.now() },
+      })
+      .then((response) => {
+        if (!cancelled)
+          setLinkedPoPreview((current) => ({
+            ...current,
+            loading: false,
+            data: response.data,
+          }));
+      })
+      .catch((requestError) => {
+        if (cancelled) return;
+        const status = requestError.response?.status;
+        setLinkedPoPreview((current) => ({
+          ...current,
+          loading: false,
+          error:
+            status === 403 || status === 404
+              ? "You do not have access to the linked Purchase Order, or it is no longer available."
+              : requestError.response?.data?.detail ||
+                "The linked Purchase Order preview could not be loaded.",
+        }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isAuthenticated,
+    linkedPoId,
+    linkedPoPreview.active,
+    linkedPoPreview.data?.id,
+  ]);
+
+  const renderPurchaseOrderPreview = (order) => (
+    <NotificationPurchaseOrderPreview
+      formData={order}
+      vendor={{
+        name: order.vendor_name,
+        address: order.vendor_address || order.seller_address,
+        country: order.vendor_country || order.country,
+      }}
+      prReference={{
+        id: order.pr_reference,
+        pr_number: order.pr_number,
+      }}
+      files={(Array.isArray(order.attachments) ? order.attachments : []).map(
+        (file) =>
+          typeof file === "string"
+            ? { name: file.split("/").pop() || file }
+            : {
+                ...file,
+                name:
+                  file.name || file.file_name || file.filename || "Attachment",
+              },
+      )}
+    />
+  );
 
   const closeRecordPreview = useCallback(() => {
     const nextParams = new URLSearchParams(searchParams);
@@ -776,7 +879,9 @@ const NotificationPanel = () => {
       await action();
       if (inboxContextRef.current !== context) return;
       onSuccess();
-      window.dispatchEvent(new Event("notifications-updated"));
+      window.dispatchEvent(
+        new CustomEvent("notifications-updated", { detail: { source: "panel" } }),
+      );
     } catch (requestError) {
       if (inboxContextRef.current === context)
         setError(requestError.response?.data?.detail || failureMessage);
@@ -1473,15 +1578,61 @@ const NotificationPanel = () => {
                     id="notification-record-preview-title"
                     className="mt-1 text-lg font-black text-slate-950 sm:text-xl"
                   >
-                    {previewType === "po"
+                    {showingLinkedPo
                       ? "Purchase Order"
-                      : "Purchase Recommendation"}{" "}
+                      : previewType === "po"
+                        ? "Purchase Order"
+                        : "Purchase Recommendation"}{" "}
                     ·{" "}
-                    {recordPreview.data?.po_number ||
-                      recordPreview.data?.pr_number ||
-                      previewId}
+                    {showingLinkedPo
+                      ? linkedPoPreview.data?.po_number ||
+                        recordPreview.data?.linked_po_number ||
+                        linkedPoId
+                      : recordPreview.data?.po_number ||
+                        recordPreview.data?.pr_number ||
+                        previewId}
                   </h2>
+                  {showingLinkedPo && recordPreview.data?.pr_number && (
+                    <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                      Linked to {recordPreview.data.pr_number}
+                    </p>
+                  )}
                 </div>
+                {linkedPoId && !recordPreview.loading && (
+                  <div
+                    role="group"
+                    aria-label="Preview document"
+                    className="ml-auto mr-3 inline-flex flex-none rounded-xl border border-slate-200 bg-slate-50 p-1"
+                  >
+                    {[
+                      { key: "pr", label: "PR Preview" },
+                      { key: "po", label: "PO Preview" },
+                    ].map((option) => {
+                      const selected = (option.key === "po") === showingLinkedPo;
+                      return (
+                        <button
+                          key={option.key}
+                          type="button"
+                          aria-pressed={selected}
+                          disabled={previewDecision.loading}
+                          onClick={() =>
+                            setLinkedPoPreview((current) => ({
+                              ...current,
+                              active: option.key === "po",
+                            }))
+                          }
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold transition disabled:opacity-40 ${
+                            selected
+                              ? "bg-white text-indigo-700 shadow-sm ring-1 ring-slate-200"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={closeRecordPreview}
@@ -1515,37 +1666,29 @@ const NotificationPanel = () => {
                     </p>
                   </div>
                 ) : recordPreview.data && previewType === "po" ? (
-                  <NotificationPurchaseOrderPreview
-                    formData={recordPreview.data}
-                    vendor={{
-                      name: recordPreview.data.vendor_name,
-                      address:
-                        recordPreview.data.vendor_address ||
-                        recordPreview.data.seller_address,
-                      country:
-                        recordPreview.data.vendor_country ||
-                        recordPreview.data.country,
-                    }}
-                    prReference={{
-                      id: recordPreview.data.pr_reference,
-                      pr_number: recordPreview.data.pr_number,
-                    }}
-                    files={(Array.isArray(recordPreview.data.attachments)
-                      ? recordPreview.data.attachments
-                      : []
-                    ).map((file) =>
-                      typeof file === "string"
-                        ? { name: file.split("/").pop() || file }
-                        : {
-                            ...file,
-                            name:
-                              file.name ||
-                              file.file_name ||
-                              file.filename ||
-                              "Attachment",
-                          },
-                    )}
-                  />
+                  renderPurchaseOrderPreview(recordPreview.data)
+                ) : showingLinkedPo ? (
+                  linkedPoPreview.loading || !linkedPoPreview.data ? (
+                    linkedPoPreview.error ? (
+                      <div className="mx-auto mt-12 max-w-lg rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+                        <ExclamationTriangleIcon className="mx-auto h-9 w-9 text-rose-500" />
+                        <p className="mt-3 text-sm font-bold text-rose-800">
+                          {linkedPoPreview.error}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="flex min-h-[420px] items-center justify-center">
+                        <div className="text-center">
+                          <ArrowPathIcon className="mx-auto h-9 w-9 animate-spin text-indigo-600" />
+                          <p className="mt-3 text-sm font-semibold text-slate-600">
+                            Loading linked Purchase Order…
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    renderPurchaseOrderPreview(linkedPoPreview.data)
+                  )
                 ) : recordPreview.data ? (
                   <div className="notification-record-preview__requisition">
                     <PurchaseRequisitionDocumentPreview
@@ -1557,7 +1700,8 @@ const NotificationPanel = () => {
 
               {recordPreview.data &&
                 !recordPreview.loading &&
-                !recordPreview.error && (
+                !recordPreview.error &&
+                !showingLinkedPo && (
                   <footer className="notification-record-preview__footer">
                     {showPreviewDecisionActions &&
                       previewDecision.mode === "reject" &&
