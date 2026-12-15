@@ -28,7 +28,7 @@ const SUGGESTION = {
   TENDER_SOURCE_COVERAGE_INCOMPLETE: "Resolve the document extraction issues before submission.",
   DELIVERABLE_REGISTER_REVIEW: "Check the recovered outputs against the package's discipline lists.",
   DELIVERABLE_REGISTER_UNRESOLVED: "Confirm the package deliverables against the cited scope documents.",
-  HISTORICAL_EVIDENCE_APPROVAL_REQUIRED: "Confirm applicability and approved reuse before publication.",
+  HISTORICAL_EVIDENCE_APPROVAL_REQUIRED: "Replace documents from another bid with this bid's versions before publication.",
   HISTORICAL_SCHEDULE_BASELINE_UNRESOLVED: "Reconcile the historic programme with the governing completion period and current dates.",
   RFT_APPLICABILITY_DECLARATION_REQUIRED: "Record the bidder's authorized declaration and supporting evidence.",
   CLIENT_NAME_MISMATCH: "Correct the client record if needed.",

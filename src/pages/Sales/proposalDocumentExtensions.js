@@ -1,4 +1,4 @@
-import { Extension, Node } from '@tiptap/core';
+import { Extension, Node, mergeAttributes } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import ListItem from '@tiptap/extension-list-item';
 import Table from '@tiptap/extension-table';
@@ -22,9 +22,46 @@ const ProposalPart = Node.create({
   atom: true,
   selectable: false,
   draggable: false,
-  addAttributes: () => ({ ref: { default: null }, text: { default: '' } }),
+  addAttributes: () => ({ ref: { default: null }, text: { default: '' }, align: { default: null } }),
   parseHTML: () => [],
-  renderHTML: ({ node }) => ['h1', { class: 'spde-part', contenteditable: 'false', title: 'Chapter heading set by the proposal plan' }, node.attrs.text],
+  renderHTML: ({ node }) => ['h1', {
+    class: 'spde-part', contenteditable: 'false', title: 'Chapter heading set by the proposal plan',
+    ...(node.attrs.align ? { style: `text-align: ${node.attrs.align}` } : {}),
+  }, node.attrs.text],
+});
+
+/**
+ * Tables shown with the layout the server prints: column widths (fixed shares or by content),
+ * header shading and alignment, a company form's caption rows and the borderless definitions
+ * layout. Display only: these attributes are not saved; the server keeps them by `ref`.
+ */
+const ProposalTable = Table.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      layout: { default: null, rendered: false },
+      widths: { default: null, rendered: false },
+      headerFill: { default: null, rendered: false },
+      headerAlign: { default: null, rendered: false },
+      captionRows: { default: null, rendered: false },
+    };
+  },
+  renderHTML({ node, HTMLAttributes }) {
+    const { layout, widths, headerFill, headerAlign, captionRows } = node.attrs;
+    const count = node.firstChild?.childCount || 1;
+    const shares = Array.isArray(widths) && widths.length === count ? widths : null;
+    const style = [
+      headerFill ? `--spde-header-fill: ${headerFill === 'none' ? 'transparent' : headerFill}` : '',
+      headerAlign ? `--spde-header-align: ${headerAlign}` : '',
+    ].filter(Boolean).join('; ');
+    const attrs = mergeAttributes(this.options.HTMLAttributes, HTMLAttributes,
+      layout === 'definitions' ? { class: 'spde-table-definitions' } : {}, style ? { style } : {});
+    const colgroup = ['colgroup', ...Array.from({ length: count }, (_, index) => ['col', shares ? { style: `width: ${shares[index].toFixed(3)}%` } : {}])];
+    const caption = captionRows?.length
+      ? [['caption', { class: 'spde-caption-rows', contenteditable: 'false' }, ...captionRows.map((text) => ['div', text])]]
+      : [];
+    return ['table', attrs, ...caption, colgroup, ['tbody', 0]];
+  },
 });
 
 /** Font size in points on the text style mark (rendered by the server as run size). */
@@ -58,6 +95,28 @@ const Indent = Extension.create({
   }],
 });
 
+const hasValue = (value) => value !== null && value !== undefined && value !== '';
+
+/** Arial's single line height as a multiple of the font size (Word "Single"). */
+export const SINGLE_LINE = 1.15;
+
+/**
+ * Line spacing (a multiple of single) and space before/after a paragraph in points, as in Word.
+ * Spacing is padding, so the space after one paragraph and before the next add up as in Word
+ * (CSS margins would collapse to the larger one).
+ */
+const Spacing = Extension.create({
+  name: 'paragraphSpacing',
+  addGlobalAttributes: () => [{
+    types: ['paragraph', 'heading'],
+    attributes: {
+      lineSpacing: { default: null, keepOnSplit: true, parseHTML: () => null, renderHTML: (attrs) => (hasValue(attrs.lineSpacing) ? { style: `line-height: ${Math.round(SINGLE_LINE * attrs.lineSpacing * 1000) / 1000}` } : {}) },
+      spaceBefore: { default: null, keepOnSplit: true, parseHTML: () => null, renderHTML: (attrs) => (hasValue(attrs.spaceBefore) ? { style: `padding-top: ${attrs.spaceBefore}pt` } : {}) },
+      spaceAfter: { default: null, keepOnSplit: true, parseHTML: () => null, renderHTML: (attrs) => (hasValue(attrs.spaceAfter) ? { style: `padding-bottom: ${attrs.spaceAfter}pt` } : {}) },
+    },
+  }],
+});
+
 /** Links blocks to the stored block they came from. Never copied on Enter or taken from pasted HTML. */
 const BlockRef = Extension.create({
   name: 'blockRef',
@@ -66,6 +125,8 @@ const BlockRef = Extension.create({
     attributes: {
       ref: { default: null, keepOnSplit: false, parseHTML: () => null, renderHTML: (attrs) => (Number.isInteger(attrs.ref) ? { 'data-ref': attrs.ref } : {}) },
       role: { default: null, keepOnSplit: false, parseHTML: () => null, renderHTML: (attrs) => (attrs.role ? { 'data-role': attrs.role } : {}) },
+      // A tender figure's source line, printed under its caption.
+      note: { default: null, keepOnSplit: false, parseHTML: () => null, renderHTML: (attrs) => (attrs.note ? { 'data-note': attrs.note } : {}) },
     },
   }],
 });
@@ -73,7 +134,13 @@ const BlockRef = Extension.create({
 const textBlocks = (doc) => {
   const blocks = [];
   doc.descendants((node, pos) => {
-    if (node.isTextblock) { blocks.push({ text: node.textContent, start: pos + 1 }); return false; }
+    if (node.isTextblock) {
+      // One character per inline leaf (a line break), so offsets stay document positions.
+      let text = '';
+      node.forEach((child) => { text += child.isText ? child.text : '\n'.repeat(child.nodeSize); });
+      blocks.push({ text, start: pos + 1 });
+      return false;
+    }
     return true;
   });
   return blocks;
@@ -146,12 +213,14 @@ const Comments = Extension.create({
   },
 });
 
-/** Everything the Rejlers renderer rebuilds in the PDF and Word file. No code, quotes or line breaks. */
+/** Everything the Rejlers renderer rebuilds in the PDF and Word file. No code or quotes. Shift+Enter
+ * is a line break inside the paragraph (stored as "\n"); Enter starts a new paragraph. */
 export function proposalExtensions({ onCommentSelect } = {}) {
   return [
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
-      code: false, codeBlock: false, blockquote: false, horizontalRule: false, hardBreak: false, listItem: false,
+      code: false, codeBlock: false, blockquote: false, horizontalRule: false, listItem: false,
+      hardBreak: { keepMarks: true },
     }),
     ListItem.extend({ content: 'paragraph (bulletList | orderedList)*' }),
     Underline,
@@ -162,9 +231,10 @@ export function proposalExtensions({ onCommentSelect } = {}) {
     Highlight.configure({ multicolor: true }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right', 'justify'], defaultAlignment: null }),
     Indent,
+    Spacing,
     ProposalPart,
     BlockRef,
-    Table.configure({ resizable: false, allowTableNodeSelection: false }),
+    ProposalTable.configure({ resizable: false, allowTableNodeSelection: false }),
     TableRow,
     TableHeader.extend({ content: 'paragraph' }),
     TableCell.extend({ content: 'paragraph' }),

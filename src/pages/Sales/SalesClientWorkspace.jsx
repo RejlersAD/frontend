@@ -130,6 +130,76 @@ function useClientRelated(clientId, revision) {
   return [sources, load];
 }
 
+// Read-only views RADAI assembles from the client's opportunities: contacts found in the
+// correspondence (suggested, never added automatically) and the opportunities' business events.
+const DERIVED_SOURCES = {
+  detected: clientId => salesService.getClientDetectedContacts(clientId),
+  timeline: clientId => salesService.getClientTimeline(clientId),
+};
+
+function useClientDerived(clientId, revision) {
+  const [sources, setSources] = useState(() => Object.fromEntries(Object.keys(DERIVED_SOURCES).map(key => [key, { records: [], loading: true, error: '' }])));
+  const requests = useRef({});
+  const load = useCallback(async key => {
+    const request = (requests.current[key] || 0) + 1;
+    requests.current[key] = request;
+    setSources(previous => ({ ...previous, [key]: { ...previous[key], loading: true, error: '' } }));
+    try {
+      const data = await DERIVED_SOURCES[key](clientId);
+      if (request !== requests.current[key]) return;
+      setSources(previous => ({ ...previous, [key]: { records: Array.isArray(data?.results) ? data.results : [], loading: false, error: '' } }));
+    } catch (error) {
+      if (request === requests.current[key]) setSources(previous => ({ ...previous, [key]: { records: [], loading: false, error: sourceError(error, key === 'detected' ? 'Contacts found in correspondence could not be loaded.' : 'Opportunity events could not be loaded.') } }));
+    }
+  }, [clientId]);
+  useEffect(() => {
+    const current = requests.current;
+    Object.keys(DERIVED_SOURCES).forEach(key => { void load(key); });
+    // A response for a previous client is ignored.
+    return () => { Object.keys(DERIVED_SOURCES).forEach(key => { current[key] = (current[key] || 0) + 1; }); };
+  }, [load, revision]);
+  return [sources, load];
+}
+
+const dateTime = value => value && Number.isFinite(Date.parse(value))
+  ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date(value))
+  : 'Date not recorded';
+
+function DetectedContacts({ source, onAdd, onRetry }) {
+  if (source.loading || (!source.error && !source.records.length)) return null;
+  return <div className="scl-detected">
+    <h4>Found in correspondence</h4>
+    {source.error ? <div className="scl-inline-state scl-inline-error" role="alert"><AlertCircle size={17} /><span>{source.error}</span><button type="button" className="scl-text-button" onClick={onRetry}>Retry</button></div> : <>
+      <p>Recipients of this client&apos;s sales letters that are not yet contacts. Review and add them; nothing is added automatically.</p>
+      <div className="scl-contact-list">{source.records.map(row => <div className="scl-contact-row scl-detected-row" key={row.email}>
+        <User size={22} aria-hidden="true" />
+        <span className="scl-contact-name"><span>{row.name || 'Unnamed recipient'}{row.job_title && <small>{row.job_title}</small>}</span></span>
+        <span className="scl-contact-email"><Mail size={20} aria-hidden="true" /><span>{row.email}</span></span>
+        <button type="button" className="scl-text-button" onClick={() => onAdd(row)} aria-label={`Add ${row.name || row.email} as a contact`}><Plus size={16} />Add contact</button>
+        <span className="scl-detected-source">{row.source?.letter_type || 'Letter'} letter · <Link to={`/sales/opportunities?record=${encodeURIComponent(row.source?.opportunity_id || '')}`}>{missing(row.source?.deal_code)}</Link> · {humanize(row.source?.status) || 'Status unavailable'} · {dateLabel(row.source?.date)}</span>
+      </div>)}</div>
+    </>}
+  </div>;
+}
+DetectedContacts.propTypes = { source: PropTypes.object.isRequired, onAdd: PropTypes.func.isRequired, onRetry: PropTypes.func.isRequired };
+
+function ActivityFeed({ activities, timeline, onRetry }) {
+  if (activities.loading || timeline.loading) return <p className="scl-inline-state" role="status">Loading activity…</p>;
+  const rows = [
+    ...activities.records.map(row => ({ key: `a-${row.id}`, date: row.activity_date, logged: row })),
+    ...timeline.records.map(row => ({ key: `e-${row.id}`, date: row.occurred_at, event: row })),
+  ].sort((a, b) => (Date.parse(b.date) || 0) - (Date.parse(a.date) || 0));
+  const errors = [['activities', activities.error], ['timeline', timeline.error]].filter(([, error]) => error);
+  return <>
+    {errors.map(([key, error]) => <div key={key} className="scl-inline-state scl-inline-error" role="alert"><AlertCircle size={17} /><span>{error}</span><button type="button" className="scl-text-button" onClick={() => onRetry(key)}>Retry</button></div>)}
+    {!rows.length && !errors.length && <p className="scl-inline-state">No activity recorded for this client.</p>}
+    {rows.length > 0 && <div className="scl-activity-list">{rows.map(({ key, logged, event }) => logged
+      ? <article className="scl-activity-row" key={key}><FileText size={20} aria-hidden="true" /><div><h4>{missing(logged.subject)}</h4><p>{logged.activity_type_display || humanize(logged.activity_type)}<span> · </span>{logged.performed_by_name || 'Name unavailable'}<span> · </span>{dateTime(logged.activity_date)}</p>{logged.outcome && <p>{logged.outcome}</p>}{logged.follow_up_date && <p>Follow-up: {dateLabel(logged.follow_up_date)}</p>}</div></article>
+      : <article className="scl-activity-row" key={key}><RefreshCw size={20} aria-hidden="true" /><div><h4>{event.label} <span className="scl-primary-badge">Recorded by RADAI</span></h4><p><Link to={`/sales/opportunities?record=${encodeURIComponent(event.opportunity_id)}`}>{missing(event.deal_code)}</Link><span> · </span>{event.actor_name || 'System'}<span> · </span>{dateTime(event.occurred_at)}</p>{event.detail && <p>{event.detail}</p>}</div></article>)}</div>}
+  </>;
+}
+ActivityFeed.propTypes = { activities: PropTypes.object.isRequired, timeline: PropTypes.object.isRequired, onRetry: PropTypes.func.isRequired };
+
 function RelatedState({ source, name, onRetry, children }) {
   if (source.loading) return <p className="scl-inline-state" role="status">Loading {name}…</p>;
   if (source.error) return <div className="scl-inline-state scl-inline-error" role="alert"><AlertCircle size={17} /><span>{source.error}</span><button type="button" className="scl-text-button" onClick={onRetry}>Retry</button></div>;
@@ -138,7 +208,7 @@ function RelatedState({ source, name, onRetry, children }) {
 }
 RelatedState.propTypes = { source: PropTypes.object.isRequired, name: PropTypes.string.isRequired, onRetry: PropTypes.func.isRequired, children: PropTypes.node };
 
-function Contacts({ contacts, overview, onAdd, onViewAll }) {
+function Contacts({ contacts, overview, onAdd, onViewAll, detected, onAddDetected, onRetryDetected }) {
   const sorted = [...contacts].sort((a, b) => Number(Boolean(b.is_primary)) - Number(Boolean(a.is_primary)));
   const shown = overview ? sorted.filter(contact => contact.is_active !== false).slice(0, 2) : sorted;
   return <section className="scl-section scl-contacts-section">
@@ -150,9 +220,12 @@ function Contacts({ contacts, overview, onAdd, onViewAll }) {
       {!overview && contact.phone && <span className="scl-contact-phone">{contact.phone}</span>}
     </div>)}</div> : <p className="scl-inline-state">No {overview ? 'active ' : ''}contacts recorded.</p>}
     {overview && contacts.length > shown.length && <button type="button" className="scl-link" onClick={onViewAll}>View all contacts</button>}
+    {overview && detected.records.length > 0 && <button type="button" className="scl-link" onClick={onViewAll}>{detected.records.length} {detected.records.length === 1 ? 'contact' : 'contacts'} found in correspondence — review</button>}
+    {!overview && <DetectedContacts source={detected} onAdd={onAddDetected} onRetry={onRetryDetected} />}
   </section>;
 }
-Contacts.propTypes = { contacts: PropTypes.array.isRequired, overview: PropTypes.bool, onAdd: PropTypes.func.isRequired, onViewAll: PropTypes.func.isRequired };
+Contacts.propTypes = { contacts: PropTypes.array.isRequired, overview: PropTypes.bool, onAdd: PropTypes.func.isRequired, onViewAll: PropTypes.func.isRequired,
+  detected: PropTypes.object.isRequired, onAddDetected: PropTypes.func.isRequired, onRetryDetected: PropTypes.func.isRequired };
 
 function Opportunities({ records, compact }) {
   const [sort, setSort] = useState({ key: 'deal_code', direction: 'asc' });
@@ -178,6 +251,7 @@ function SelectedClient({ record, onEdit, onDelete, onOpenFullRecord, onRefresh 
   const actorId = authUser?.user?.id ?? authUser?.id;
   const [tab, setTab] = useState('Overview');
   const [sources, reloadSource] = useClientRelated(record.id, record.updated_at);
+  const [derived, reloadDerived] = useClientDerived(record.id, record.updated_at);
   const [dialog, setDialog] = useState(null);
   const [values, setValues] = useState({});
   const [busy, setBusy] = useState(false);
@@ -190,9 +264,11 @@ function SelectedClient({ record, onEdit, onDelete, onOpenFullRecord, onRefresh 
   const contacts = Array.isArray(record.contacts) ? record.contacts : [];
   const website = safeWebsite(record.website);
   const activeFrameworks = sources.frameworks.records.filter(row => row.status === 'active');
-  const openAction = kind => {
-    setDialog(kind); setValues(kind === 'contact' ? { is_primary: false } : { activity_type: 'call' }); setError(''); setNotice('');
+  const openAction = (kind, prefill = {}) => {
+    setDialog(kind); setValues(kind === 'contact' ? { is_primary: false, ...prefill } : { activity_type: 'call' }); setError(''); setNotice('');
   };
+  // A contact found in the correspondence opens the Add contact form filled in, for the user to check and save.
+  const addDetected = row => openAction('contact', { first_name: row.first_name || '', last_name: row.last_name || '', email: row.email || '', job_title: row.job_title || '' });
   const submit = async event => {
     event.preventDefault();
     if (inFlight.current) return;
@@ -204,6 +280,7 @@ function SelectedClient({ record, onEdit, onDelete, onOpenFullRecord, onRefresh 
       if (!alive.current) return;
       setDialog(null); setNotice(dialog === 'contact' ? 'Contact added.' : 'Activity logged.');
       if (dialog === 'contact') {
+        void reloadDerived('detected');
         // A failed follow-up read must not turn a successful create into a retry.
         Promise.resolve().then(() => onRefresh()).catch(() => { if (alive.current) setNotice('Contact added. Refresh the client to see the latest contact list.'); });
       }
@@ -234,11 +311,11 @@ function SelectedClient({ record, onEdit, onDelete, onOpenFullRecord, onRefresh 
         <dl><dt>Legal name</dt><dd>{missing(record.legal_name)}</dd><dt>Industry</dt><dd>{clientIndustry(record.industry_type)}</dd><dt>City</dt><dd>{missing(record.city)}</dd><dt>Website</dt><dd>{website ? <a href={website} target="_blank" rel="noopener noreferrer">{website.replace(/^https?:\/\//, '').replace(/\/$/, '')}<ExternalLink size={16} aria-label="Opens in a new tab" /></a> : missing(record.website)}</dd></dl>
         <dl><dt>Account owner</dt><dd>{ownerName(record)}</dd><dt>Country</dt><dd>{missing(record.country)}</dd><dt>Currency</dt><dd>{missing(record.currency)}</dd><dt>Client ID</dt><dd>{missing(record.client_code)}</dd></dl>
       </div></section>}
-      {['Overview', 'Contacts'].includes(tab) && <Contacts contacts={contacts} overview={tab === 'Overview'} onAdd={() => openAction('contact')} onViewAll={() => setTab('Contacts')} />}
+      {['Overview', 'Contacts'].includes(tab) && <Contacts contacts={contacts} overview={tab === 'Overview'} onAdd={() => openAction('contact')} onViewAll={() => setTab('Contacts')} detected={derived.detected} onAddDetected={addDetected} onRetryDetected={() => reloadDerived('detected')} />}
       {['Overview', 'Opportunities'].includes(tab) && <section className="scl-section scl-opportunities-section"><div className="scl-section-heading"><h3>Linked opportunities</h3>{tab === 'Overview' && <button type="button" className="scl-link" onClick={() => setTab('Opportunities')}>View all</button>}</div><RelatedState source={sources.opportunities} name="opportunities" onRetry={() => reloadSource('opportunities')}><Opportunities records={sources.opportunities.records} compact={tab === 'Overview'} /></RelatedState>{tab === 'Overview' && <div className="scl-related-counts">{relationCount('opportunities', 'Opportunities', 'opportunity', 'opportunities')}<span>·</span>{relationCount('proposals', 'Proposals', 'proposal', 'proposals')}<span>·</span>{relationCount('frameworks', 'Frameworks', 'framework', 'frameworks')}</div>}</section>}
       {tab === 'Proposals' && <section className="scl-section"><div className="scl-section-heading"><h3>Linked proposals</h3></div><RelatedState source={sources.proposals} name="proposals" onRetry={() => reloadSource('proposals')}><div className="scl-related-table-wrap"><table className="scl-related-table"><thead><tr><th scope="col">Proposal</th><th scope="col">Opportunity</th><th scope="col">Status</th></tr></thead><tbody>{sources.proposals.records.map(row => <tr key={row.id}><td><Link to={`/sales/proposals?record=${encodeURIComponent(row.id)}`}>{missing(row.quote_number)}</Link></td><td>{row.deal_name || row.deal_details?.deal_name || '—'}</td><td>{humanize(row.status) || '—'}</td></tr>)}</tbody></table></div></RelatedState></section>}
       {['Overview', 'Frameworks'].includes(tab) && <section className="scl-section scl-frameworks-section"><div className="scl-section-heading"><h3>{tab === 'Overview' ? 'Active framework' : 'Frameworks'}</h3></div><RelatedState source={sources.frameworks} name="frameworks" onRetry={() => reloadSource('frameworks')}>{tab === 'Overview' && !activeFrameworks.length ? <p className="scl-inline-state">No active framework recorded.</p> : <Frameworks records={tab === 'Overview' ? activeFrameworks : sources.frameworks.records} />}</RelatedState></section>}
-      {tab === 'Activity' && <section className="scl-section"><div className="scl-section-heading"><h3>Activity</h3></div><RelatedState source={sources.activities} name="activities" onRetry={() => reloadSource('activities')}><div className="scl-activity-list">{sources.activities.records.map(row => <article className="scl-activity-row" key={row.id}><FileText size={20} aria-hidden="true" /><div><h4>{missing(row.subject)}</h4><p>{row.activity_type_display || humanize(row.activity_type)}<span> · </span>{row.performed_by_name || 'Name unavailable'}<span> · </span>{row.activity_date && Number.isFinite(Date.parse(row.activity_date)) ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dubai' }).format(new Date(row.activity_date)) : 'Date not recorded'}</p>{row.outcome && <p>{row.outcome}</p>}{row.follow_up_date && <p>Follow-up: {dateLabel(row.follow_up_date)}</p>}</div></article>)}</div></RelatedState></section>}
+      {tab === 'Activity' && <section className="scl-section"><div className="scl-section-heading"><h3>Activity</h3></div><ActivityFeed activities={sources.activities} timeline={derived.timeline} onRetry={key => (key === 'timeline' ? reloadDerived('timeline') : reloadSource('activities'))} /></section>}
     </div>
     <footer className="scl-workspace-footer"><button type="button" className="scl-button scl-primary" onClick={() => setRegistering(true)}><Plus size={20} />New opportunity</button><button type="button" className="scl-button" onClick={() => openAction('activity')}><FileText size={19} />Log activity</button></footer>
     {dialog && <SalesActionDialog action={dialog === 'contact' ? CONTACT_ACTION : ACTIVITY_ACTION} values={values} busy={busy} error={error} onChange={(name, value) => setValues(previous => ({ ...previous, [name]: value }))} onClose={() => { if (!inFlight.current) setDialog(null); }} onSubmit={submit} />}

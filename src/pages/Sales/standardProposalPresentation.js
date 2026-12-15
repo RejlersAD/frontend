@@ -384,6 +384,9 @@ const JOB_ERRORS = {
   ai_provider_unavailable:
     "The AI service rejected every request, so no new version was saved and the current proposal is unchanged. An administrator should check the AI credential and credit (Admin › AI providers), then generate again, or generate without AI.",
   ai_provider_billing: `${AI_BILLING_MESSAGE} No new version was saved; the current proposal is unchanged.`,
+  // Retrying gives the same result: the structure must be confirmed by a reviewer.
+  rft_structure_unresolved:
+    "Generating again gives the same result. Follow the instruction above; where the structure cannot be read, open Check documents and use “Correct the RFT structure” to confirm the sections as the RFT lists them.",
 };
 
 export function presentJob(job) {

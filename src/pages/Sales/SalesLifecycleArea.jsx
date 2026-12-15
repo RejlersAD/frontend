@@ -1261,7 +1261,9 @@ export default function SalesLifecycleArea() {
             currency: '',
             industry_type: "oil_gas",
             client_tier: "bronze",
-            country: "United Arab Emirates",
+            // No default country: a pre-filled UAE was saved for non-UAE clients (QAPCO,
+            // 2026-12-15) and printed in their letters. The field is required.
+            country: "",
           },
         );
         return;

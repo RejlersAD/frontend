@@ -120,6 +120,7 @@ export async function recommendationFormHarness(page, options = {}) {
     if (path === '/api/v1/procurement/requisitions/get_approvers/') {
       const role = url.searchParams.get('role')
       state.approverRoles.push(role)
+      if (role === 'vp_operations' && options.vpSuggestionUnavailable) return reply(route, { detail: 'Suggestion unavailable.' }, 403)
       return reply(route, { users: role === 'procurement_head' ? [employees[2]] : role === 'vp_operations' ? [employees[3]] : [...employees, ...(options.additionalEmployees || [])] })
     }
     if (path === '/api/v1/procurement/requisitions/vendor-options/') {

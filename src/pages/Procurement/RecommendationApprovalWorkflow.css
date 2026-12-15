@@ -43,8 +43,6 @@
 .recommendation-form-workspace .prf-legacy-card.prf-approval-workflow input.prf-workflow-assignee-label:not([type=radio]):not([type=checkbox]) { padding-inline: 6px; color: #345f94; font-weight: 600; }
 .recommendation-form-workspace .prf-approval-workflow .prf-workflow-assignee-name { min-width: 0; color: #183858; font-size: 14px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
 .recommendation-form-workspace .prf-approval-workflow .prf-workflow-placeholder { display: block; padding: 8px 0; color: #63748a; font-size: 13px; line-height: 20px; }
-.recommendation-form-workspace .prf-approval-workflow .prf-workflow-position { display: block; min-width: 0; margin-top: 6px; color: #526884; font-size: 12px; line-height: 18px; }
-.recommendation-form-workspace .prf-approval-workflow .prf-workflow-position select { margin-top: 4px; }
 .recommendation-form-workspace .prf-approval-workflow .prf-workflow-step-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-width: 0; }
 .recommendation-form-workspace .prf-approval-workflow .prf-workflow-step-actions:empty { display: none; }
 .recommendation-form-workspace .prf-approval-workflow .prf-workflow-step-status { display: inline-block; margin: 0; padding: 8px 0; color: #63748a; font-size: 12px; line-height: 20px; white-space: normal; }

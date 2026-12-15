@@ -478,6 +478,13 @@ export default function SalesLetterModal({
             Client contact email
             <input type="email" value={letterDetails.recipient_email || ""} onChange={(event) => setLetterDetails((current) => ({ ...current, recipient_email: event.target.value }))} autoComplete="email" />
           </label>}
+          {letterContext.missing_fields.includes("recipient_address") && <>
+            {(letterContext.notices || []).map((notice) => <p key={notice} className="sl-letter-notice" role="note">{notice}</p>)}
+            <label>
+              Client address <span aria-hidden="true">*</span>
+              <input value={letterDetails.recipient_address || ""} onChange={(event) => setLetterDetails((current) => ({ ...current, recipient_address: event.target.value }))} autoComplete="street-address" />
+            </label>
+          </>}
           {letterContext.missing_fields.includes("your_ref") && <label>
             Client reference
             <input value={letterDetails.your_ref || ""} onChange={(event) => setLetterDetails((current) => ({ ...current, your_ref: event.target.value }))} />
@@ -509,7 +516,7 @@ export default function SalesLetterModal({
           type="button"
           className="sl-btn sl-btn--primary"
           onClick={handleGenerate}
-          disabled={!selectedType || loading || contextLoading || !letterContext || (letterContext.missing_fields?.includes("recipient_name") && !letterDetails.recipient_name?.trim()) || (letterContext.missing_fields?.includes("confidential_date") && !letterDetails.confidential_date?.trim())}
+          disabled={!selectedType || loading || contextLoading || !letterContext || (letterContext.missing_fields?.includes("recipient_name") && !letterDetails.recipient_name?.trim()) || (letterContext.missing_fields?.includes("recipient_address") && !letterDetails.recipient_address?.trim()) || (letterContext.missing_fields?.includes("confidential_date") && !letterDetails.confidential_date?.trim())}
         >
           {loading ? (
             <>

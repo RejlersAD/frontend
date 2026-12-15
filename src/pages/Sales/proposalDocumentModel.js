@@ -4,6 +4,9 @@
  * Word file from them, including reviewer formatting:
  *   runs        character formatting [{ text, bold, italic, underline, strike, font, size, color, highlight }]
  *   align       left | center | right | justify          indent  { left, first } in points
+ *   spacing     space_before / space_after in points, line_spacing as a multiple (1, 1.15, 1.5 …)
+ *   "\n"        a line break inside a paragraph, list item or cell (Shift+Enter)
+ *   blank line  a paragraph with empty text between other blocks (Enter on an empty line)
  *   bullets     markers ('bullet'|'number'), levels (0-2), item_runs
  *   table       header (false = no header row), column_runs, cell_runs { "row:column": runs }
  *
@@ -30,9 +33,13 @@ function marksFor(run) {
 
 function inline(text, runs) {
   const source = runs?.length ? runs : (text ? [{ text }] : []);
-  return source.filter((run) => run.text).map((run) => {
+  return source.filter((run) => run.text).flatMap((run) => {
     const marks = marksFor(run);
-    return marks.length ? { type: 'text', text: run.text, marks } : { type: 'text', text: run.text };
+    // A "\n" in the stored text is a line break (Shift+Enter) inside the same paragraph.
+    return String(run.text).split('\n').flatMap((part, index) => [
+      ...(index ? [{ type: 'hardBreak' }] : []),
+      ...(part ? [marks.length ? { type: 'text', text: part, marks } : { type: 'text', text: part }] : []),
+    ]);
   });
 }
 
@@ -42,8 +49,14 @@ const upper = (value) => (typeof value === 'string' ? value.toUpperCase() : valu
 export function readRuns(node) {
   const runs = [];
   for (const child of node?.content || []) {
+    if (child.type === 'hardBreak') {
+      if (runs.length) runs[runs.length - 1].text += '\n'; else runs.push({ text: '\n' });
+      continue;
+    }
     if (child.type !== 'text' || !child.text) continue;
-    const run = { text: child.text.replace(/\s+/g, ' ') };
+    // Spaces are kept as typed (two spaces after a full stop stay two); only tabs and stray line
+    // characters become a space.
+    const run = { text: child.text.replace(/[\t\r\n\f\v]/g, ' ') };
     const marks = child.marks || [];
     for (const flag of RUN_FLAGS) if (marks.some((mark) => mark.type === flag)) run[flag] = true;
     const style = marks.find((mark) => mark.type === 'textStyle')?.attrs || {};
@@ -57,6 +70,8 @@ export function readRuns(node) {
     const same = last && JSON.stringify({ ...last, text: '' }) === JSON.stringify({ ...run, text: '' });
     if (same) last.text += run.text; else runs.push(run);
   }
+  // Spaces before a line break are dropped; spaces after it indent the next line and are kept (as the server does).
+  for (const run of runs) run.text = run.text.replace(/ +\n/g, '\n');
   if (runs.length) {
     runs[0].text = runs[0].text.replace(/^\s+/, '');
     runs[runs.length - 1].text = runs[runs.length - 1].text.replace(/\s+$/, '');
@@ -68,16 +83,22 @@ export function readRuns(node) {
 
 // --- blocks -> document ------------------------------------------------------------------------
 
+const points = (value) => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 const blockAttrs = (block) => ({
   textAlign: block.align || null,
   indentLeft: block.indent?.left || null,
   indentFirst: block.indent?.first || null,
+  spaceBefore: points(block.space_before),
+  spaceAfter: points(block.space_after),
+  lineSpacing: points(block.line_spacing),
 });
+const NO_FORMAT = { textAlign: null, indentLeft: null, indentFirst: null, spaceBefore: null, spaceAfter: null, lineSpacing: null };
 const paragraph = (text, runs, attrs = {}) => ({
   type: 'paragraph',
-  attrs: { ref: null, role: null, textAlign: null, indentLeft: null, indentFirst: null, ...attrs },
+  attrs: { ref: null, role: null, ...NO_FORMAT, ...attrs },
   content: inline(text, runs),
 });
+export const isBlank = (block) => block?.type === 'paragraph' && !block.text;
 
 function buildLists(items, ref) {
   // items: [{ text, runs, level, marker }] -> sibling list nodes (a marker change at level 0 starts a new list).
@@ -105,6 +126,49 @@ function buildLists(items, ref) {
 
 const cellNode = (type, text, runs) => ({ type, content: [paragraph(text, runs)] });
 
+// Table geometry as the server prints it (proposal_engine/authored.py `_table`), for display only:
+// these attributes are not saved back; the server keeps a company form's table layout by `ref`.
+const USABLE_WIDTH = 503;        // points: A4 less the 57 pt and 35.35 pt body margins
+const MIN_COLUMN_WIDTH = 32.4;   // points
+const ALIGNMENTS = ['left', 'center', 'right', 'justify'];
+
+/** Column widths in percent of the text width: fixed shares, else shared by content length. */
+export function columnWidths(block, header, width) {
+  const shares = block.column_shares || [];
+  if (shares.length === width && shares.every((value) => typeof value === 'number' && value > 0)) {
+    const total = shares.reduce((sum, value) => sum + value, 0);
+    return shares.map((value) => (100 * value) / total);
+  }
+  const columns = header ? block.columns || [] : [];
+  const weights = Array.from({ length: width }, (_, index) => {
+    const texts = [String(columns[index] ?? ''), ...(block.rows || []).filter((row) => index < row.length).map((row) => String(row[index] ?? ''))];
+    const longest = Math.max(1, ...texts.map((text) => text.length));
+    const average = texts.reduce((sum, text) => sum + text.length, 0) / Math.max(texts.length, 1);
+    return Math.max(4, Math.min(60, average * 0.7 + longest * 0.3));
+  });
+  const share = weights.reduce((sum, value) => sum + value, 0);
+  const widths = weights.map((weight) => (USABLE_WIDTH * weight) / share);
+  const short = widths.map((value, index) => (value < MIN_COLUMN_WIDTH ? index : -1)).filter((index) => index >= 0);
+  if (short.length && short.length < width) {
+    const missing = short.reduce((sum, index) => sum + MIN_COLUMN_WIDTH - widths[index], 0);
+    const spare = widths.reduce((sum, value, index) => (short.includes(index) ? sum : sum + value), 0);
+    widths.forEach((value, index) => { widths[index] = short.includes(index) ? MIN_COLUMN_WIDTH : value - (missing * value) / spare; });
+  }
+  return widths.map((value) => (100 * value) / USABLE_WIDTH);
+}
+
+function tableAttrs(block, header, width) {
+  const definitions = block.table_layout === 'definitions' && width === 3 && !header;
+  return {
+    layout: definitions ? 'definitions' : null,
+    // Definitions: 117 pt term, 18 pt separator, the rest for the definition, 19 pt in from the margin.
+    widths: definitions ? [117, 18, USABLE_WIDTH - 154].map((value) => (100 * value) / (USABLE_WIDTH - 19)) : columnWidths(block, header, width),
+    headerFill: 'header_fill' in block ? (/^[0-9a-f]{6}$/i.test(block.header_fill || '') ? `#${block.header_fill}` : 'none') : null,
+    headerAlign: ALIGNMENTS.includes(block.header_align) ? block.header_align : null,
+    captionRows: (block.caption_rows || []).map(String).filter((text) => text.trim()),
+  };
+}
+
 export function blocksToDoc(blocks = []) {
   const content = [];
   blocks.forEach((block, ref) => {
@@ -112,15 +176,20 @@ export function blocksToDoc(blocks = []) {
       if (block.text) content.push(paragraph(block.text, block.runs, { ref, role: 'intro', ...blockAttrs(block) }));
     };
     if (block.type === 'part') {
-      content.push({ type: 'proposalPart', attrs: { ref, text: block.text || '' } });
+      content.push({ type: 'proposalPart', attrs: { ref, text: block.text || '', align: ALIGNMENTS.includes(block.align) ? block.align : null } });
     } else if (block.type === 'heading') {
       const level = [1, 2, 3].includes(block.level) ? block.level : 2;
       content.push({ type: 'heading', attrs: { ref, role: null, level, ...blockAttrs(block) }, content: inline(block.text, block.runs) });
     } else if (block.type === 'paragraph') {
-      content.push(paragraph(block.text, block.runs, { ref, ...blockAttrs(block) }));
+      // A blank line has no ref: clearing a sourced paragraph still removes it.
+      content.push(paragraph(block.text, block.runs, { ref: block.text ? ref : null, ...blockAttrs(block) }));
     } else if (block.type === 'figure') {
       // A tender figure (DEC-TP-001): its caption is editable; the image itself comes from the tender.
-      content.push(paragraph(block.text || block.caption || '', null, { ref, role: 'figure', textAlign: 'center' }));
+      const source = String(block.source || 'tender document').split(/[\\/]/).pop();
+      content.push(paragraph(block.text || block.caption || '', null, {
+        ref, role: 'figure', textAlign: 'center',
+        note: `Source: ${source}${block.page ? `, page ${block.page}` : ''} (as issued in the tender)`,
+      }));
     } else if (block.type === 'bullets') {
       intro();
       const values = block.items?.length ? block.items : [''];
@@ -140,7 +209,7 @@ export function blocksToDoc(blocks = []) {
         type: 'tableRow', content: pad(row).map((value, c) => cellNode('tableCell', value, block.cell_runs?.[`${r}:${c}`])),
       }));
       content.push({
-        type: 'table', attrs: { ref },
+        type: 'table', attrs: { ref, ...tableAttrs(block, header, width) },
         content: header
           ? [{ type: 'tableRow', content: pad(block.columns || []).map((value, c) => cellNode('tableHeader', value, block.column_runs?.[c])) }, ...rows]
           : rows,
@@ -157,6 +226,7 @@ export function blocksToDoc(blocks = []) {
 export function nodeText(node) {
   if (!node) return '';
   if (node.type === 'text') return node.text || '';
+  if (node.type === 'hardBreak') return '\n';
   if (node.type === 'proposalPart') return node.attrs?.text || '';
   return (node.content || []).map(nodeText).filter(Boolean).join(node.type === 'paragraph' || node.type === 'heading' ? '' : ' ');
 }
@@ -174,6 +244,10 @@ function textFields(node) {
   const left = Number(node.attrs?.indentLeft) || 0;
   const first = Number(node.attrs?.indentFirst) || 0;
   if (left || first) fields.indent = { left, first };
+  for (const [attr, key] of [['spaceBefore', 'space_before'], ['spaceAfter', 'space_after'], ['lineSpacing', 'line_spacing']]) {
+    const value = points(node.attrs?.[attr]);
+    if (value !== null) fields[key] = value;
+  }
   return fields;
 }
 
@@ -261,6 +335,8 @@ export function docToBlocks(doc) {
         }
       } else if (fields.text) {
         blocks.push(withRef(ref, { type: 'paragraph', ...fields }));
+      } else if (ref === null && !node.attrs?.role) {
+        blocks.push({ type: 'paragraph', ...fields });   // a blank line the reviewer added
       }
     } else if (LIST_TYPES.includes(node.type)) {
       const lists = [node];
@@ -271,7 +347,11 @@ export function docToBlocks(doc) {
       blocks.push(tableBlock(node, null));
     }
   }
-  return blocks.filter(Boolean);
+  // Blank lines count between blocks only: none before the first block or after the last.
+  const kept = blocks.filter(Boolean);
+  while (kept.length && isBlank(kept[0])) kept.shift();
+  while (kept.length && isBlank(kept[kept.length - 1])) kept.pop();
+  return kept;
 }
 
 /** Adds the following sibling lists that belong to the same stored block; returns how many nodes it covers. */
@@ -292,16 +372,19 @@ export function sameBlocks(original, edited) {
 const LIMITS = { paragraph: 4000, item: 1000, heading: 200, cell: 600, column: 120, columns: 8, rows: 300, items: 100, blocks: 400 };
 const MARKUP = /<\s*[a-zA-Z/!?]/;
 
-/** First problem that would stop the server accepting the blocks, or ''. */
-export function blocksProblem(blocks) {
-  if (!blocks.some((block) => block.type !== 'part')) return 'Keep at least one paragraph, list, table or heading.';
+/** First problem that would stop the server accepting the blocks, or ''. A generated paragraph
+ *  longer than the limit may keep its stored length (`original`, the section's stored blocks). */
+export function blocksProblem(blocks, original = []) {
+  if (!blocks.some((block) => block.type !== 'part' && !isBlank(block))) return 'Keep at least one paragraph, list, table or heading.';
   if (blocks.length > LIMITS.blocks) return `Keep the section under ${LIMITS.blocks} blocks.`;
   for (const [index, block] of blocks.entries()) {
     const at = `Block ${index + 1}`;
     const texts = [block.text || '', ...(block.items || []), ...(block.columns || []), ...(block.rows || []).flat()];
     if (texts.some((value) => MARKUP.test(value))) return `${at}: use plain text without markup.`;
     if (block.type === 'heading' && block.text.length > LIMITS.heading) return `${at}: the heading is longer than ${LIMITS.heading} characters.`;
-    if ((block.text || '').length > LIMITS.paragraph) return `${at}: the paragraph is longer than ${LIMITS.paragraph} characters.`;
+    const source = Number.isInteger(block.ref) && original[block.ref]?.type === block.type ? original[block.ref] : null;
+    const limit = block.type === 'paragraph' ? Math.max(LIMITS.paragraph, String(source?.text || '').length) : LIMITS.paragraph;
+    if ((block.text || '').length > limit) return `${at}: the paragraph is longer than ${limit} characters.`;
     if (block.type === 'bullets') {
       if (block.items.length > LIMITS.items) return `${at}: a list has at most ${LIMITS.items} items.`;
       if (block.items.some((item) => item.length > LIMITS.item)) return `${at}: a list item is longer than ${LIMITS.item} characters.`;
@@ -330,7 +413,7 @@ export function textMatches(textBlocks, query) {
   if (!needle) return [];
   const matches = [];
   for (const { text: value, start } of textBlocks) {
-    const haystack = value.toLowerCase();
+    const haystack = value.toLowerCase().replace(/\n/g, ' ');   // a line break matches a space, same length
     for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + needle.length)) {
       matches.push({ from: start + at, to: start + at + needle.length });
     }

@@ -178,7 +178,7 @@ export default function SalesProposalEvidence({
               <span>{file.name}</span>
               <span className="ssp-muted">
                 {enclosed.has(file.id) ? "In the PDF" : "Not yet in the PDF"}
-                {file.reuse_status === 'pending_approval' ? ' · Historical reuse approval pending' : ''}
+                {file.reuse_status === 'pending_approval' ? " · From another bid: replace with this bid's version" : ''}
                 {file.library ? ` · Company Evidence Library (version ${file.library.version})` : ''}
                 {file.folder ? ` · ${file.folder}` : ""}
               </span>

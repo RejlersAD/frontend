@@ -1,10 +1,12 @@
 import { useRef } from 'react';
 import PropTypes from 'prop-types';
 
-// Page geometry of the editor sheet at 100 % (A4 at 96 dpi, Rejlers body margins).
+// Page geometry of the editor sheet at 100 % (A4 at 96 dpi, Rejlers body margins: 57 pt left,
+// 35.35 pt right), so lines wrap where they wrap in the PDF.
 export const SHEET_WIDTH = 794;
-export const SHEET_MARGIN = 72;
-const TEXT_WIDTH = SHEET_WIDTH - SHEET_MARGIN * 2;
+export const SHEET_MARGIN = 76;
+export const SHEET_MARGIN_RIGHT = 47;
+const TEXT_WIDTH = SHEET_WIDTH - SHEET_MARGIN - SHEET_MARGIN_RIGHT;
 const PX_PER_PT = 96 / 72;
 const PX_PER_CM = 96 / 2.54;
 const STEP_PT = 7.087;            // 0.25 cm

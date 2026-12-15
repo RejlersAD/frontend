@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { EditorContent, useEditor } from '@tiptap/react';
 import {
-  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, BookOpen, ChevronDown, ChevronUp, Columns, Download, FileText,
+  AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, BookOpen, ChevronDown, ChevronUp, Columns, CornerDownLeft, Download, FileText,
   Highlighter, Image, Outdent, Indent, Italic, Link, List, ListOrdered, Loader2, Maximize,
   MessageSquarePlus, PanelTop, Redo2, RemoveFormatting, RotateCcw, Rows, Ruler, Save, Search, Strikethrough, Table,
   Trash2, Underline, Undo2, X, ZoomIn, ZoomOut,
@@ -19,6 +19,8 @@ const POLL_MS = 4000;
 const TABS = ['File', 'Home', 'Insert', 'Layout', 'References', 'Review', 'View'];
 const GENERATED = { cover: 'cover page', letter: 'covering letter', compliance: 'compliance matrix' };
 const INDENT_STEP = 18;
+const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3];
+const MAX_SPACE = 96;
 const plainTitle = (section) => section.custom_title || String(section.title || '').replace(/^\d+(\.\d+)*\s+/, '');
 const sameLayout = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const ZOOMS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5];
@@ -51,7 +53,7 @@ Group.propTypes = { label: PropTypes.string.isRequired, children: PropTypes.node
 
 /** One section open as an editable page. Keyed by version + section, so a save reloads it. */
 function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, threads, selectedThreadId, onThreadSelect, onComment,
-  onSave, onSaveLayout, onDirtyChange, onDownload, onShowPdf, downloading, onQuote, layout }) {
+  onSave, onSaveLayout, onDirtyChange, onDownload, onShowPdf, downloading, onQuote, layout, numbered }) {
   const [tab, setTab] = useState('Home');
   const [blocks, setBlocks] = useState(() => docToBlocks(blocksToDoc(section.blocks)));
   const [quote, setQuote] = useState('');
@@ -97,7 +99,7 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
   const layoutDirty = Boolean(layout && layoutDraft && !sameLayout(layout, layoutDraft));
   const dirty = blocksDirty || titleDirty || layoutDirty;
   const generated = GENERATED[section.kind];
-  const problem = blocksDirty ? blocksProblem(blocks) : titleDirty && !title.trim() ? 'The section title cannot be empty.' : '';
+  const problem = blocksDirty ? blocksProblem(blocks, section.blocks) : titleDirty && !title.trim() ? 'The section title cannot be empty.' : '';
   const words = useMemo(() => wordCount(blocks), [blocks]);
   const sourced = blocks.filter((block) => block.type !== 'part' && Number.isInteger(block.ref)
     && (section.blocks[block.ref]?.citations || []).length > 0).length;
@@ -186,6 +188,12 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
   const setIndent = (left, first) => {
     editor.chain().focus().updateAttributes(textType, { indentLeft: left || null, indentFirst: first || null }).run();
   };
+  // Typing in a spacing box keeps the focus there; the paragraph under the cursor changes.
+  const setSpacing = (attrs, focus = false) => {
+    const chain = editor.chain();
+    (focus ? chain.focus() : chain).updateAttributes(textType, attrs).run();
+  };
+  const spaceValue = (value) => (value === '' ? null : Math.min(MAX_SPACE, Math.max(0, Math.round(Number(value) * 10) / 10)));
   const comment = () => onComment(quote);
   const stepComment = (offset) => {
     if (!sectionThreads.length) return;
@@ -245,6 +253,16 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
   const sizeValue = /^(\d+(?:\.\d+)?)pt$/.exec(style.fontSize || '')?.[1] || '';
   const fontValue = String(style.fontFamily || '').replace(/["']/g, '').split(',')[0].trim();
   const savable = (blocksDirty || titleDirty) && !problem && !busy && editable && !headerMode;
+  // Spacing is stored per paragraph and heading; list items and table cells keep the template spacing.
+  const spacingOff = !can || inTable || inList;
+  const spacingTitle = spacingOff && can ? 'List items and table cells keep the template spacing.' : undefined;
+  const lineSpacing = (
+    <select className="spde-select spde-spacing" aria-label="Line spacing" title={spacingTitle || 'Line spacing'} disabled={spacingOff}
+      value={indent.lineSpacing ?? ''} onChange={(event) => setSpacing({ lineSpacing: event.target.value ? Number(event.target.value) : null }, true)}>
+      <option value="">Line spacing</option>
+      {LINE_SPACINGS.map((value) => <option key={value} value={value}>{value % 1 ? value : value.toFixed(1)}</option>)}
+    </select>
+  );
 
   return (
     <div className="spde" onKeyDown={onKeyDown}>
@@ -313,6 +331,7 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
                 <RibbonButton key={value} icon={Icon} label={label} active={align === value} disabled={!can || inList}
                   onClick={() => editor.chain().focus().setTextAlign(value).run()} />
               ))}
+              {lineSpacing}
             </Group>
             <Group label="Styles">
               {[[0, 'Normal'], [1, 'Heading 1'], [2, 'Heading 2'], [3, 'Heading 3']].map(([level, name]) => (
@@ -329,6 +348,8 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
           {tab === 'Insert' && <>
             <Group label="Content">
               <RibbonButton wide icon={Table} label="Table" disabled={!can || inTable} onClick={() => editor.chain().focus().insertTable({ rows: 2, cols: 3, withHeaderRow: true }).run()} />
+              <RibbonButton wide icon={CornerDownLeft} label="Line break" disabled={!can} title="New line in the same paragraph (Shift+Enter)"
+                onClick={() => editor.chain().focus().setHardBreak().run()} />
               <RibbonButton wide icon={List} label="Bulleted list" disabled={!can || inTable} onClick={() => editor.chain().focus().toggleBulletList().run()} />
               <RibbonButton wide icon={ListOrdered} label="Numbered list" disabled={!can || inTable} onClick={() => editor.chain().focus().toggleOrderedList().run()} />
             </Group>
@@ -350,6 +371,19 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
               <RibbonButton icon={Outdent} label="Decrease indent" disabled={!can || inTable} onClick={() => changeIndent(-INDENT_STEP)} />
               <RibbonButton icon={Indent} label="Increase indent" disabled={!can || inTable} onClick={() => changeIndent(INDENT_STEP)} />
               <RibbonButton wide icon={Ruler} label={showRuler ? 'Hide ruler' : 'Show ruler'} active={showRuler} onClick={() => setShowRuler((value) => !value)} />
+            </Group>
+            <Group label="Spacing">
+              {lineSpacing}
+              {[['spaceBefore', 'Before'], ['spaceAfter', 'After']].map(([attr, label]) => (
+                <label key={attr} className="spde-num" title={spacingTitle || `Space ${label.toLowerCase()} the paragraph, in points (empty: template spacing)`}>
+                  {label}
+                  <input type="number" min="0" max={MAX_SPACE} step="1" inputMode="decimal" disabled={spacingOff} aria-label={`Space ${label.toLowerCase()} (pt)`}
+                    value={indent[attr] ?? ''} placeholder="auto" onChange={(event) => setSpacing({ [attr]: spaceValue(event.target.value) })} />
+                  pt
+                </label>
+              ))}
+              <RibbonButton wide label="Template spacing" disabled={spacingOff || [indent.lineSpacing, indent.spaceBefore, indent.spaceAfter].every((value) => value === null || value === undefined)}
+                onClick={() => setSpacing({ lineSpacing: null, spaceBefore: null, spaceAfter: null }, true)} />
             </Group>
             <Group label="Header & footer">
               <RibbonButton wide icon={PanelTop} label={headerMode ? 'Close header & footer' : 'Edit header & footer'} active={headerMode}
@@ -422,7 +456,7 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
           <SalesProposalDocumentRuler zoom={zoom} left={Number(indent.indentLeft) || 0} first={Number(indent.indentFirst) || 0}
             disabled={!can || inList || inTable} onChange={setIndent} />
         )}
-        <article ref={sheetRef} className={`spde-sheet${showSources ? ' show-sources' : ''}${headerMode ? ' is-header-mode' : ''}`}
+        <article ref={sheetRef} className={`spde-sheet${showSources ? ' show-sources' : ''}${headerMode ? ' is-header-mode' : ''}${numbered ? ' is-numbered' : ''}`}
           style={{ zoom, height: pages * (PAGE.height + PAGE.gap) - PAGE.gap }} aria-label={`Editable pages: ${title || section.title}`}>
           {Array.from({ length: pages }, (_, index) => {
             const top = index * (PAGE.height + PAGE.gap);
@@ -463,11 +497,11 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
               </div>
             );
           })}
-          <div className="spde-flow" style={{ padding: `${PAGE.top}px ${PAGE.side}px 0` }}>
+          <div className="spde-flow" style={{ padding: `${PAGE.top}px ${PAGE.right}px 0 ${PAGE.left}px` }}>
             {generated && (
               <p className="spde-generated-note">
                 {section.override ? `Your edited version of the ${generated}. It is used in every rebuild until you reset it (File › Reset to generated page).`
-                  : `Generated ${generated}: edit it directly. Saving keeps your version in the PDF and Word file${section.kind === 'cover' ? ' (as a text cover page without the designed background)' : ''}.`}
+                  : `Generated ${generated}: edit it directly. Saving keeps your version in the PDF and Word file${section.kind === 'compliance' ? '' : ', in the template layout'}.`}
               </p>
             )}
             <input className="spde-section-title" aria-label="Section title" value={title} maxLength={200} disabled={!can}
@@ -499,7 +533,7 @@ SectionDocument.propTypes = {
     key: PropTypes.string.isRequired, title: PropTypes.string.isRequired, blocks: PropTypes.array, pages: PropTypes.array,
     kind: PropTypes.string, override: PropTypes.bool, custom_title: PropTypes.string,
   }).isRequired,
-  quoteNumber: PropTypes.string, versionLabel: PropTypes.string, editable: PropTypes.bool, busy: PropTypes.bool,
+  quoteNumber: PropTypes.string, versionLabel: PropTypes.string, editable: PropTypes.bool, busy: PropTypes.bool, numbered: PropTypes.bool,
   threads: PropTypes.array.isRequired, selectedThreadId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   onThreadSelect: PropTypes.func.isRequired, onComment: PropTypes.func.isRequired, onSave: PropTypes.func.isRequired,
   onDirtyChange: PropTypes.func.isRequired, onDownload: PropTypes.func.isRequired, onShowPdf: PropTypes.func.isRequired, downloading: PropTypes.string,
@@ -610,6 +644,7 @@ export default function SalesProposalDocumentEditor({ proposalId, workspace, quo
         <SectionDocument key={`${current.version}:${section.key}`} section={section} quoteNumber={quoteNumber} versionLabel={`Version ${current.version}`}
           editable={editable} busy={running} threads={threads} selectedThreadId={selectedThreadId} onThreadSelect={onThreadSelect}
           onComment={comment} onSave={save} onSaveLayout={saveLayout} layout={current.content?.layout || null}
+          numbered={(current.numbered_sections || []).includes(section.key)}
           onDirtyChange={setDirty} onDownload={download} onShowPdf={onShowPdf} downloading={downloading} onQuote={setQuote} />
       ) : (
         <div className="spde-empty">

@@ -135,6 +135,18 @@ class SalesService {
    * Delete a client
    * @param {string} clientId - Client UUID
    */
+  /** Letter recipients found in the client's correspondence that are not yet its contacts (read-only). */
+  async getClientDetectedContacts(clientId) {
+    const response = await apiClient.get(`${BASE_URL}/clients/${clientId}/detected-contacts/`);
+    return response.data;
+  }
+
+  /** Business events of the client's opportunities, newest first (read-only audit trail). */
+  async getClientTimeline(clientId) {
+    const response = await apiClient.get(`${BASE_URL}/clients/${clientId}/timeline/`);
+    return response.data;
+  }
+
   async getClientFormOptions() {
     const response = await apiClient.get(`${BASE_URL}/clients/form-options/`);
     return response.data;
@@ -1380,6 +1392,8 @@ class SalesService {
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/generate/`,
       {
         ...(options.author ? { author: options.author } : {}),
+        // The reviewed Technical Bid Structure from "Correct the RFT structure".
+        ...(options.rft_correction ? { rft_correction: options.rft_correction } : {}),
         ...(options.retryIncomplete ? { retry_incomplete: true } : {}),
       },
       EMAIL_REQUEST_OPTIONS,
