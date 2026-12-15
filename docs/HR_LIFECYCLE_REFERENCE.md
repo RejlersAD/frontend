@@ -31,3 +31,9 @@ Initial verification in the development container compiled the application but
 hit the Workbox size limit. Subsequent aligned release verification explicitly
 used NODE_ENV=production and passed Vite/PWA generation with a 15.6 MB bundle.
 The shared cache limit was not increased. See HR_RELEASE_20261022.md.
+
+15 December 2026 follow-up (user request): **Create invitation link** moved here from
+4.6 Talent Acquisition, beside Start workflow and hidden on the Offboarding tab.
+The form, API, 3-day expiry and access rules are unchanged: creating a link still
+needs Human Resources create access, so the action is hidden without it. Submitted
+forms are still reviewed in Talent Acquisition.

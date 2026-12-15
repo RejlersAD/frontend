@@ -26,6 +26,8 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import apiClient from '../../services/api.service';
+import { useDashboardSelection } from './useDashboardSelection';
+import DashboardSelectionBanner from './DashboardSelectionBanner';
 import AIVendorCreator from './AIVendorCreator';
 import SupplierEditModal from './SupplierEditModal';
 import { readVendorDraft } from '../../services/vendorDraft';
@@ -213,6 +215,7 @@ const SupplierManagementWorkspace = () => {
   const [enrichment, setEnrichment] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const dashboard = useDashboardSelection('suppliers');
 
   const fetchSuppliers = useCallback(async () => {
     setLoading(true);
@@ -272,6 +275,7 @@ const SupplierManagementWorkspace = () => {
   const categories = useMemo(() => [...new Set(suppliers.flatMap((supplier) => supplier.categories || []))].sort(), [suppliers]);
   const countries = useMemo(() => [...new Set(suppliers.map((supplier) => supplier.country).filter(Boolean))].sort(), [suppliers]);
   const displayed = useMemo(() => suppliers.filter((supplier) => {
+    if (dashboard.ids && !dashboard.ids.has(String(supplier.id))) return false;
     const state = governance(supplier);
     const haystack = [supplier.name, supplier.vendor_code, supplier.email, supplier.country, supplier.contact_person, ...(supplier.categories || [])].join(' ').toLowerCase();
     if (search && !haystack.includes(search.toLowerCase())) return false;
@@ -287,14 +291,14 @@ const SupplierManagementWorkspace = () => {
     if (filters.readiness === 'incomplete' && state.readiness.score >= 85) return false;
     if (filters.risk !== 'all' && state.risk !== filters.risk) return false;
     return true;
-  }), [activeView, duplicateIds, filters, search, suppliers]);
+  }), [activeView, dashboard.ids, duplicateIds, filters, search, suppliers]);
 
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(displayed.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pagedSuppliers = displayed.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  useEffect(() => { setPage(1); }, [activeView, filters, search]);
+  useEffect(() => { setPage(1); }, [activeView, dashboard.ids, filters, search]);
 
   const exportSuppliers = () => {
     const header = ['Vendor code', 'Legal name', 'Country', 'Contact', 'Email', 'Completeness', 'Eligibility', 'Risk'];
@@ -361,6 +365,7 @@ const SupplierManagementWorkspace = () => {
 
         {error && <div className="mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={() => setError('')} aria-label="Dismiss error"><XMarkIcon className="h-5 w-5" /></button></div>}
 
+        {dashboard.active && <div className="mt-2.5"><DashboardSelectionBanner selection={dashboard} /></div>}
         <div className="supplier-workspace-directory mt-2.5 grid gap-2.5">
           <section className="min-w-0 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-sm" aria-labelledby="directory-heading">
             <div className="border-b border-slate-300 px-3 py-2.5">
@@ -388,7 +393,7 @@ const SupplierManagementWorkspace = () => {
                   <th className="supplier-name-column px-2">Vendor</th><th className="px-2">Code</th><th className="px-2">Category</th><th className="px-2">Country</th><th className="numeric px-2">Data completeness</th><th className="px-2">Compliance</th><th className="px-2">Performance</th><th className="px-2">Eligibility</th><th className="px-2">Updated</th>
                 </tr></thead>
                 <tbody className="table-cell">
-                  {loading ? <tr className="supplier-directory-grid supplier-grid-state"><td className="h-56 text-center text-slate-500"><ArrowPathIcon className="mx-auto h-6 w-6 animate-spin" /><p className="mt-2">Loading vendor governance data…</p></td></tr>
+                  {loading || dashboard.loading ? <tr className="supplier-directory-grid supplier-grid-state"><td className="h-56 text-center text-slate-500"><ArrowPathIcon className="mx-auto h-6 w-6 animate-spin" /><p className="mt-2">Loading vendor governance data…</p></td></tr>
                     : displayed.length === 0 ? <tr className="supplier-directory-grid supplier-grid-state"><td className="h-56 text-center text-slate-500"><FunnelIcon className="mx-auto h-7 w-7" /><p className="mt-2 font-semibold">No vendors match this view</p><button type="button" onClick={() => { setSearch(''); setActiveView('suppliers'); }} className="mt-2 text-blue-700 underline">Reset view</button></td></tr>
                     : pagedSuppliers.map((supplier) => {
                       const state = governance(supplier);

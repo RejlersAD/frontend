@@ -75,22 +75,22 @@
 
 /* Keep readable columns inside a keyboard-accessible scroller. */
 .procurement-register-workspace.purchase-recommendations-workspace .prw-main > .prw-panel > .prw-table-scroll { max-height: 24rem; overflow: auto; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table { min-width: 80rem; table-layout: fixed; font-size: var(--prr-body); line-height: var(--prr-body-line); }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table { min-width: 90rem; table-layout: fixed; font-size: var(--prr-body); line-height: var(--prr-body-line); }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table thead { position: sticky; z-index: 2; top: 0; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th { height: 2.75rem; padding: .4375rem .5rem; color: #263956; font-size: var(--prr-body); line-height: var(--prr-body-line); font-weight: 600; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table td { height: 3.5rem; padding: .375rem .5rem; color: #26364c; font-size: var(--prr-body); line-height: var(--prr-body-line); font-weight: 400; overflow-wrap: anywhere; }
 /* Bound text stacks, not cells, so focus rings and row actions remain visible. */
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table .prr-data-row > td { height: 3.5rem; padding: .375rem .5rem; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(1) { width: 9%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(2) { width: 14%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(3) { width: 12%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(4) { width: 10%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(5) { width: 11%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(6) { width: 9%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(7),
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(1) { width: 10%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(2) { width: 13%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(3) { width: 11%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(4) { width: 9%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(5) { width: 10%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(6) { width: 8%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(7) { width: 8%; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(8) { width: 8%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(9) { width: 8%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(10) { width: 11%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(9) { width: 13%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table th:nth-child(10) { width: 10%; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table :is(.prr-cell-title, .prr-cell-supplier, .prr-cell-project, .prr-cell-text) { display: -webkit-box; max-height: calc(2 * var(--prr-body-line)); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: var(--prr-body); line-height: var(--prr-body-line); overflow-wrap: anywhere; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table .prw-number { display: block; width: 100%; min-height: 0; height: var(--prr-body-line); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--prr-body); line-height: var(--prr-body-line); font-weight: 400; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table .prw-status { width: 100%; gap: 5px; font-size: var(--prr-label); line-height: var(--prr-body-line); font-weight: 400; }
@@ -107,18 +107,18 @@
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table td.prw-amber { color: #a44b00; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table td.prw-red { color: #c90035; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table td.prw-green { color: #00775e; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table { min-width: 84rem; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table { min-width: 94rem; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(1) { width: 3%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(2) { width: 9%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(2) { width: 10%; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(3) { width: 12%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(4) { width: 11%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(4) { width: 10%; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(5) { width: 9%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(6) { width: 11%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(7),
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(8),
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(6) { width: 10%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(7) { width: 8%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(8) { width: 8%; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(9) { width: 8%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(10) { width: 10%; }
-.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(11) { width: 11%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(10) { width: 13%; }
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table th:nth-child(11) { width: 9%; }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-register-table.prr-bulk-table td:nth-child(3) > span { display: inline; overflow: visible; -webkit-line-clamp: unset; }
 .procurement-register-workspace.purchase-recommendations-workspace .prr-bulk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #c7dafa; background: #edf4ff; color: #284a76; font-size: var(--prr-body); }
 .procurement-register-workspace.purchase-recommendations-workspace .prw-pagination { min-height: 40px; padding: 5px 10px; font-size: var(--prr-caption); line-height: var(--prr-body-line); }
@@ -132,6 +132,17 @@
 .purchase-recommendations-workspace .prr-po-link.is-unlinked { color: #c90035; }
 .purchase-recommendations-workspace .prr-po-link:disabled { cursor: default; opacity: 1; }
 .purchase-recommendations-workspace .prr-po-link:focus-visible { outline: 2px solid #0751ff; outline-offset: 3px; border-radius: 2px; }
+
+.procurement-register-workspace.purchase-recommendations-workspace .prw-register-table .prw-status .prr-status-label { white-space: normal; }
+.purchase-recommendations-workspace .prr-next-step { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.purchase-recommendations-workspace .prr-next-step > * { max-width: 100%; overflow-wrap: anywhere; }
+.purchase-recommendations-workspace .prr-next-text { font-size: var(--prr-body); line-height: var(--prr-body-line); }
+.purchase-recommendations-workspace .prr-next-detail { color: var(--prw-muted); font-size: var(--prr-caption); line-height: var(--prr-caption-line); }
+.purchase-recommendations-workspace .prr-next-action { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0; border: 0; background: transparent; color: #0751e0; font: inherit; font-size: var(--prr-label); line-height: var(--prr-body-line); font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
+.purchase-recommendations-workspace .prr-next-action:hover { text-decoration: underline; }
+.purchase-recommendations-workspace .prr-next-action:disabled { color: #526487; cursor: default; text-decoration: none; }
+.purchase-recommendations-workspace .prr-next-action:focus-visible { outline: 2px solid #0751ff; outline-offset: 3px; border-radius: 2px; }
+.purchase-recommendations-workspace .prr-next-action svg { flex-shrink: 0; }
 
 /* Details wrap naturally; only the body scrolls, leaving the actions together. */
 .procurement-register-workspace.purchase-recommendations-workspace .prw-details { container: recommendation-details / inline-size; display: flex; flex-direction: column; max-height: 36rem; padding-bottom: 0; }

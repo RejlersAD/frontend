@@ -105,6 +105,7 @@ export async function hrDashboardHarness(page, options = {}) {
       const result = typeof state[key] === 'function' ? await state[key](call, state.counts[key]) : state[key]
       return reply(route, result)
     }
+    if (path === '/api/v1/hr/help-desk/access/') return reply(route, response({ allowed: true }))
     if (path === '/api/v1/health/') return reply(route, response({ status: 'ok' }))
     if (path === '/api/v1/users/check-first-login/') return reply(route, response({ must_reset_password: false }))
     if (path.includes('check-password-expiry')) return reply(route, response({ is_expired: false, must_change_password: false, show_warning: false, days_until_expiry: 90 }))

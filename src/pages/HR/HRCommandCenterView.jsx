@@ -3,6 +3,7 @@ import * as HeroIcons from "@heroicons/react/24/outline";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { attendanceAvailability, buildDailyObservation, buildAttendancePattern, buildDepartmentReadiness } from "./hrWorkforcePresentation";
 import payrollEngineService from "../../services/payrollEngine.service";
+import useHRHelpDeskAccess from "../../hooks/useHRHelpDeskAccess";
 import "./HRCommandCenterView.css";
 const Icon = ({
   name,
@@ -446,6 +447,7 @@ export default function HRCommandCenterView({
     value: notCheckedIn
   }];
   const statusTotal = statusItems.reduce((sum, item) => sum + (item.value || 0), 0);
+  const helpDeskVisible = useHRHelpDeskAccess(true);
   const refreshedSeconds = lastUpdated ? Math.max(0, Math.floor((new Date(now) - new Date(lastUpdated)) / 1000)) : null;
   const incompleteSources = timesheetError || workforceError || !dailyState.available || !liveState.available;
   const refreshedText = loading ? "Refreshing data…" : incompleteSources ? "Some data unavailable" : refreshedSeconds == null ? "Awaiting first refresh" : refreshedSeconds < 60 ? "Data refreshed just now" : `Data refreshed ${Math.floor(refreshedSeconds / 60)} min ago`;
@@ -462,6 +464,7 @@ export default function HRCommandCenterView({
             monthRollup
           })} disabled={loading || Boolean(workforceError)}>Export</Button>
         <Button icon="UserGroupIcon" onClick={() => navigate("/hr/talent-acquisition")}>4.6 Talent Acquisition</Button>
+        {helpDeskVisible && <Button icon="InboxIcon" onClick={() => navigate("/hr/help-desk")}>4.7 HR Help Desk</Button>}
         <Button icon="PlusIcon" primary onClick={() => navigate("/hr/onboarding?tab=create")}>Add employee</Button>
       </div><p className="hr-wi-freshness" role="status"><i className={`hr-wi-dot${incompleteSources ? " is-off" : ""}`} />{refreshedText}</p></div>
     </header>

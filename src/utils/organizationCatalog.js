@@ -7,6 +7,8 @@ export const normalizeOrganizationCatalog = (payload) => {
     source: payload.source || {},
     departments: payload.departments.filter(item => item?.code && item?.label),
     organizational_roles: payload.organizational_roles.filter(item => item?.code && item?.label),
+    // Positions people hold that the chart does not draw (Project Manager, for example).
+    additional_positions: (payload.additional_positions || []).filter(item => item?.label),
   }
 }
 
@@ -23,7 +25,10 @@ export const organizationDepartmentOptions = (catalog, currentValue = '') => {
 }
 
 export const organizationRoleLabels = (catalog) => (
-  [...new Set((catalog?.organizational_roles || []).flatMap(item => [item.label, ...(item.additional_titles || [])]))]
+  [...new Set([
+    ...(catalog?.organizational_roles || []).flatMap(item => [item.label, ...(item.additional_titles || [])]),
+    ...(catalog?.additional_positions || []).map(item => item.label),
+  ])]
 )
 
 export const organizationDepartmentGroups = (catalog, query = '') => {

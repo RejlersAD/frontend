@@ -924,6 +924,7 @@ const OrderManagement = () => {
           onWord={canExportRequisitionWord ? handleRequisitionWord : undefined} wordBusyId={prWordLoadingId}
           canLinkPurchaseOrder={moduleAction('procurement_orders', 'update')}
           canUploadPurchaseOrder={moduleAction('procurement_orders', 'create')}
+          canViewPurchaseOrder={moduleAction('procurement_orders', 'read')}
           canCreate={moduleAction('procurement_requisitions', 'create')}
           canModify={canModifyRequisition} canDelete={canDeleteRequisition}
           canConvert={requisition => moduleAction('procurement_orders', 'create') && requisition.status === 'approved' && !requisition.linked_po_id}

@@ -1,4 +1,4 @@
-import { radaiAlert, radaiConfirm } from '../../services/radaiDialog'
+import { radaiAlert, radaiConfirm, radaiPrompt } from '../../services/radaiDialog'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -106,6 +106,18 @@ export default function EnquiryDetail () {
     navigate('/admin/enquiries')
   }
 
+  const sendToHR = async () => {
+    const reason = await radaiPrompt(`Send ${enquiry.reference} to the HR Help Desk? It becomes confidential and leaves this list. Why is it an HR matter?`)
+    if (!reason?.trim()) return
+    setSaving(true)
+    try {
+      await apiService.post(`/enquiry/${id}/send-to-hr/`, { reason: reason.trim() })
+      navigate('/admin/enquiries')
+    } catch (requestError) {
+      await radaiAlert(requestError?.response?.data?.detail || 'Could not send this request to HR.')
+    } finally { setSaving(false) }
+  }
+
   const openEscalation = () => {
     setActionError('')
     setEscalationReason(enquiry.is_overdue ? 'SLA response deadline exceeded.' : '')
@@ -200,6 +212,7 @@ export default function EnquiryDetail () {
             <Field label="Representative"><button type="button" disabled={saving} onClick={() => { setEmployeeSearch(''); setEmployeePickerOpen(true) }} className="mt-1.5 flex w-full items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left normal-case tracking-normal transition hover:border-blue-400 hover:bg-blue-50 disabled:opacity-50"><span className="flex min-w-0 items-center gap-2"><span className="grid h-7 w-7 shrink-0 place-content-center rounded-full bg-blue-50 text-blue-700"><UserIcon className="h-4 w-4" /></span><span className="min-w-0"><strong className="block truncate text-xs text-slate-800">{enquiry.assigned_to?.name || 'Unassigned'}</strong><span className="block truncate text-[10px] font-normal text-slate-400">{enquiry.assigned_to ? 'Select another RADAI employee' : 'Choose from the employee directory'}</span></span></span><UsersIcon className="h-4 w-4 shrink-0 text-slate-400" /></button></Field>
             <Field label="Department"><input value={enquiry.department || ''} onChange={(event) => setEnquiry((current) => ({ ...current, department: event.target.value }))} onBlur={(event) => patch({ department: event.target.value })} className="mt-1.5 w-full rounded border border-slate-300 bg-white px-3 py-2 text-xs normal-case tracking-normal text-slate-800" /></Field>
             <button onClick={openEscalation} disabled={saving || ['resolved', 'closed', 'spam'].includes(enquiry.status)} className="mt-1 w-full rounded border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-40">Escalate ticket</button>
+            {!['hr', 'talent_requisition'].includes(enquiry.inquiry_type) && <button type="button" onClick={sendToHR} disabled={saving || ['resolved', 'closed', 'spam', 'pending_confirmation'].includes(enquiry.status)} className="mt-2 w-full rounded border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40">Send to HR Help Desk</button>}
             </div>
             {!['resolved', 'closed', 'spam', 'pending_confirmation'].includes(enquiry.status) && <div className="mt-5 border-t border-slate-200 pt-4"><label className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Completion summary<textarea value={resolution} onChange={(event) => setResolution(event.target.value)} rows="4" placeholder="Describe the completed work and outcome…" className="mt-1.5 w-full rounded-xl border border-slate-300 p-3 text-xs font-normal normal-case tracking-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"/></label><button onClick={proposeResolution} disabled={saving || !resolution.trim() || (enquiry.approval_required && enquiry.approval_status !== 'approved')} className="mt-2 w-full rounded-lg bg-emerald-600 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-40">Complete request</button><p className="mt-2 text-[10px] leading-4 text-slate-500">This sends the resolution to the requester. The ticket closes after user confirmation.</p>{enquiry.approval_required && enquiry.approval_status !== 'approved' && <p className="mt-1 text-[10px] font-semibold text-amber-700">Manager approval is required before completion.</p>}</div>}
           </Card>

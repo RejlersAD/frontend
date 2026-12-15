@@ -27,6 +27,8 @@ import {
   Unlink,
 } from "lucide-react";
 import apiClient from "../../services/api.service";
+import { useDashboardSelection } from "./useDashboardSelection";
+import DashboardSelectionBanner from "./DashboardSelectionBanner";
 import { procurementVatLabel } from "../../utils/procurementVat";
 import { purchaseOrderLifecycleBlockReason } from "../../utils/procurementApproval";
 import {
@@ -752,7 +754,7 @@ function OrderDetails({
 
 export default function ProcurementRegister({
   orders,
-  loading,
+  loading: registerLoading,
   error,
   pendingUploadError,
   pendingUploadLoading = false,
@@ -777,6 +779,8 @@ export default function ProcurementRegister({
   canDelete = true,
 }) {
   const location = useLocation();
+  const dashboard = useDashboardSelection("orders");
+  const loading = registerLoading || dashboard.loading;
   const requestedStatus =
     new URLSearchParams(location.search).get("status") || "all";
   const mappedStatus = STATUS_ALIASES[requestedStatus] || requestedStatus;
@@ -819,7 +823,13 @@ export default function ProcurementRegister({
   const metrics = useMemo(() => registerMetrics(records, KIND), [records]);
   const filtered = useMemo(
     () =>
-      filterRegisterRecords(records, filters, currentUserId).sort(
+      filterRegisterRecords(
+        dashboard.ids
+          ? records.filter((row) => dashboard.ids.has(String(row.id)))
+          : records,
+        filters,
+        currentUserId,
+      ).sort(
         (left, right) => {
           const a = left[sort.key] ?? "",
             b = right[sort.key] ?? "";
@@ -832,7 +842,7 @@ export default function ProcurementRegister({
           return sort.direction === "asc" ? comparison : -comparison;
         },
       ),
-    [records, filters, currentUserId, sort],
+    [records, dashboard.ids, filters, currentUserId, sort],
   );
   const exportableRows = filtered
     .filter((row) => !row.isPendingDocument)
@@ -1113,6 +1123,7 @@ export default function ProcurementRegister({
           </button>
         </div>
       )}
+      <DashboardSelectionBanner selection={dashboard} />
       <div className="prw-filters">
         <Field
           label="Saved view"

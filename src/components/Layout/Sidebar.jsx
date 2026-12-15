@@ -9,6 +9,7 @@ import { getEngineeringDisciplines } from "../../config/engineeringStructure.con
 import { SIDEBAR } from "../../config/layout.config";
 import { getActiveSidebarItem } from "../../utils/sidebarNavigation";
 import useSidebarDrawer from "../../hooks/useSidebarDrawer";
+import useHRHelpDeskAccess from "../../hooks/useHRHelpDeskAccess";
 import "./Sidebar.css";
 import { FEATURE_FLAGS } from "../../config/features.config";
 import { canManageReplica } from "../../services/fileReplica.service";
@@ -152,6 +153,9 @@ const Sidebar = ({
       role.name === "Administrator" ||
       role.name === "ICT Administrator",
   );
+  // Super Administrators always have it; other HR module holders only when the server says they are HR staff.
+  const hasFullAccess = hasSuperuserFlag || hasSuperAdminRole;
+  const hrHelpDeskVisible = useHRHelpDeskAccess(!hasFullAccess && userModules.includes("hr_management"), accessUserId) || hasFullAccess;
   const hasAdminModule = userModules.some((code) =>
     ADMIN_MODULE_CODES.includes(code),
   );
@@ -569,6 +573,15 @@ const Sidebar = ({
           path: "/hr/talent-acquisition",
           description: "Candidate recruitment and open positions",
           moduleCode: "hr_management",
+        },
+        {
+          id: "hrHelpDesk",
+          title: "4.7 HR Help Desk",
+          icon: EnvelopeIcon,
+          path: "/hr/help-desk",
+          description: "Confidential HR enquiries from employees",
+          moduleCode: "hr_management",
+          enabled: hrHelpDeskVisible,
         },
       ],
     },

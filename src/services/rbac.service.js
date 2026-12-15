@@ -75,11 +75,17 @@ class RBACService {
     return apiService.delete(`${RBAC_BASE_URL}/users/${id}/`);
   }
 
-  async assignRole(userId, roleId, isPrimary = false) {
+  async assignRole(userId, roleId, isPrimary = false, { confirmSensitive = false } = {}) {
     return apiService.post(`${RBAC_BASE_URL}/users/${userId}/assign_role/`, {
       role_id: roleId,
-      is_primary: isPrimary
+      is_primary: isPrimary,
+      ...(confirmSensitive && { confirm_sensitive: true })
     });
+  }
+
+  // Super Administrators only: each holder, and whether HR's records name them as HR staff.
+  async getRoleHolderReview(roleId) {
+    return apiService.get(`${RBAC_BASE_URL}/roles/${roleId}/holder-review/`);
   }
 
   async revokeRole(userId, roleId) {

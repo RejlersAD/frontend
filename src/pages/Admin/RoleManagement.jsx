@@ -25,7 +25,8 @@ import * as HeroIcons from '@heroicons/react/24/outline';
 import rbacService from '../../services/rbac.service';
 import { getEngineeringDisciplines } from '../../config/engineeringStructure.config.js';
 import { getRoleName } from '../../utils/roleDisplay.utils';
-import { HIDDEN_ROLE_CODES } from '../../config/rbacAccess.config';
+import { HIDDEN_ROLE_CODES, isSensitiveRole } from '../../config/rbacAccess.config';
+import HrRoleGuidance, { HolderMark } from './HrRoleGuidance';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // ── Soft-coded constants ──────────────────────────────────────────────────
@@ -467,11 +468,30 @@ function RoleManagement() {
     return () => clearTimeout(t);
   }, [assignSearch, roleUsers]);
 
+  // Who holds the HR role without being HR staff. Only Super Administrators may read this.
+  const reviewRoleId = isSuperAdmin && isSensitiveRole(selectedRole?.code) ? selectedRole.id : null;
+  const [holderReview, setHolderReview] = useState(null);
+  useEffect(() => {
+    setHolderReview(null);
+    if (!reviewRoleId) return undefined;
+    let live = true;
+    rbacService.getRoleHolderReview(reviewRoleId)
+      .then((res) => { if (live) setHolderReview(toArray(res)); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [reviewRoleId, roleUsers]);
+
   const handleAssignUser = useCallback(async (u) => {
     if (!selectedRole || assigning) return;
     setAssigning(true); setAssignSearch(''); setAssignResults([]);
     try {
-      await rbacService.assignRole(u.id, selectedRole.id);
+      try {
+        await rbacService.assignRole(u.id, selectedRole.id);
+      } catch (err) {
+        if (err?.response?.status !== 409 || err.response.data?.code !== 'confirm_sensitive_role') throw err;
+        if (!await radaiConfirm(err.response.data.error, { confirmLabel: 'Give HR access' })) return;
+        await rbacService.assignRole(u.id, selectedRole.id, false, { confirmSensitive: true });
+      }
       await loadRoleUsers(selectedRole.code, 1, userListSearch);
       setUserListPage(1);
       const arr = await refreshRoles();
@@ -776,6 +796,8 @@ function RoleManagement() {
                         </div>
                       )}
 
+                      {isSensitiveRole(selectedRole?.code) && <HrRoleGuidance holders={holderReview} />}
+
                       {/* ── Section header + Add User button ── */}
                       <div className="ra-users-toolbar">
                         <p className="ra-users-count">
@@ -995,7 +1017,7 @@ function RoleManagement() {
                                       <span className="ra-avatar">{name.split(/\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase()}</span>
                                       <div><strong>{name}</strong><small>{email}</small></div>
                                     </div>
-                                    <div className="ra-user-department"><span>{u.department || 'Not specified'}</span><small>{u.job_title || 'Title not specified'}</small></div>
+                                    <div className="ra-user-department"><span>{u.department || 'Not specified'}</span><small>{u.job_title || 'Title not specified'}</small><HolderMark holder={holderReview?.find((row) => row.profile_id === String(u.id))} /></div>
                                     <div className="ra-user-roles">
                                       <span className={`ra-chip ${isPrimary ? 'ra-direct' : ''}`}>{isPrimary ? 'Primary role' : 'Additional role'}</span>
                                       {(Array.isArray(u.roles) ? u.roles : []).filter(r => r.code !== selectedRole?.code).map(r => <span className="ra-chip" key={r.id || r.code} title={r.name}>{r.name}</span>)}

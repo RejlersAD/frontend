@@ -1,4 +1,5 @@
 import { recommendationSourceApprovals } from './recommendationApprovalEvidence.js';
+import { recommendationRegisterState } from './recommendationRegisterState.js';
 import { richTextToPlain } from './requisitionPlainText.js';
 import { isPurchaseOrderIssued, purchaseOrderPhaseStatus } from './purchaseOrderPhase.js';
 
@@ -116,8 +117,6 @@ function recommendationFields(record, currentUserId, now) {
   const reviewDeadline = dateValue(raw.review_due_at);
   const reviewOverdue = isReview && reviewDeadline !== null && reviewDeadline.getTime() < now.getTime();
   const currentOwnerIds = active.map(step => firstText(step.raw.user_id, step.raw.approver_id)).filter(Boolean);
-  const currentOwner = active.length ? [...new Set(active.map(step => step.assignee))].join(', ')
-    : ['draft', 'rejected'].includes(status) ? requester : 'Not assigned';
   const actorIsRequester = Boolean(currentUserId) && requesterId === String(currentUserId);
   const actorIsApprover = Boolean(currentUserId) && currentOwnerIds.includes(String(currentUserId));
   const linkedPoId = firstText(raw.linked_po_id) || null;
@@ -173,14 +172,15 @@ function recommendationFields(record, currentUserId, now) {
   const supplierIdentities = new Set(shortlisted.map(vendor => firstText(vendor.vendor_id, vendor.vendor_name).toLowerCase()).filter(Boolean));
   const pricing = raw.price_remarks_data && typeof raw.price_remarks_data === 'object' && !Array.isArray(raw.price_remarks_data) ? raw.price_remarks_data : {};
   const quotes = array(pricing.comparative_prices).filter(quote => firstText(quote.vendor, quote.vendor_name) && number(quote.price ?? quote.amount) !== null);
-  const nextStep = status === 'draft' ? incompleteFields.length ? 'Complete recommendation details' : 'Submit for approval'
-    : approvalRecovery ? 'Review requested approval evidence'
-      : isReview ? active.length ? `Review: ${active.map(step => step.label).join(', ')}` : 'Review approval assignments'
-        : status === 'approved' ? hasExistingPO ? 'Review existing purchase order' : !poApplicable ? 'View approved recommendation' : readyForPO ? 'Create purchase order' : 'Review PO preparation checks'
-          : status === 'converted' ? linkedPoId ? 'Open linked purchase order' : 'Review recorded PO reference'
-            : status === 'rejected' ? 'Review rejection and resolution' : 'View record';
+  // One set of rules decides the status wording, the owner and the next step.
+  const registerState = recommendationRegisterState({
+    ...record, requester, approvalSteps: steps, isReview, approvalRecovery, reviewOverdue, incompleteFields, staleDraft,
+    linkedPoId, poReference, poApplicable, readiness, readyForPO,
+  });
   return {
-    requester, requesterId, buyer: 'Not assigned', buyerId: '', currentOwner, currentOwnerIds,
+    requester, requesterId, buyer: 'Not assigned', buyerId: '', currentOwnerIds, registerState,
+    currentOwner: registerState.currentOwner, nextStep: registerState.nextStep,
+    statusLabel: registerState.statusLabel, tone: registerState.tone,
     linkedPoId, poReference, poApplicable, hasExistingPO, readiness, readyForPO,
     incomplete: incompleteFields.length > 0, incompleteFields, staleDraft, inactiveDays,
     exceptionReasons, hasException: exceptionReasons.length > 0,
@@ -195,7 +195,6 @@ function recommendationFields(record, currentUserId, now) {
       : isReview ? reviewOverdue ? 'overdue' : 'under_review' : status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : status === 'draft' ? 'not_started' : 'not_recorded',
     mine: actorIsApprover && (isReview || approvalRecovery) || actorIsRequester && ['draft', 'rejected'].includes(status),
     primaryAction: status === 'draft' ? 'edit' : isReview || approvalRecovery ? 'review' : readyForPO ? 'convert' : 'open',
-    nextStep,
     decisionSummary: {
       supplierCount: supplierIdentities.size || null, quoteCount: quotes.length || null,
       shortlistedSuppliers: shortlisted, comparativePrices: quotes,

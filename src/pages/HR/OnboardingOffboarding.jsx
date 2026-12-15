@@ -7,6 +7,7 @@ import { radaiConfirm, radaiAlert, radaiPrompt } from '../../services/radaiDialo
  * ✅ MIGRATED: Now uses EmployeeMaster backend (employee_master_id, auto-generated employee_number)
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useDispatch, useSelector } from 'react-redux'
 import { useSearchParams } from 'react-router-dom'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import apiClient from '../../services/api.service'
@@ -16,6 +17,9 @@ import OrganizationSuggestions from '../../components/HR/OrganizationSuggestions
 import OnboardingDashboard from './OnboardingDashboard'
 import LifecycleWorkspace from './LifecycleWorkspace'
 import CreateEmployeeWizard from './CreateEmployeeWizard'
+import CandidateFormsWorkspace from './CandidateFormsWorkspace'
+import TalentDialog from './TalentDialog'
+import { fetchCurrentUser } from '../../store/slices/rbacSlice'
 import FullOnboardingOverview from './FullOnboardingOverview'
 import './OnboardingDashboard.css'
 
@@ -171,7 +175,14 @@ export default function OnboardingOffboarding() {
   const [exitDetail, setExitDetail] = useState(null)
   const [showInitiateExit, setShowInitiateExit] = useState(false)
   const [exitError, setExitError] = useState('')
+  const [showInvitation, setShowInvitation] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
+  const dispatch = useDispatch()
+  const profile = useSelector(state => state.rbac?.currentUser)
+  useEffect(() => { if (!profile) dispatch(fetchCurrentUser()) }, [dispatch, profile])
+  // The link API needs the Human Resources create permission, not just onboarding access.
+  // Hide the action only when the profile confirms it is missing; the server still decides.
+  const canInvite = !profile?.module_actions || Boolean(profile.module_actions.hr_management?.includes('create'))
   const focusedUserId = searchParams.get('user_id')
   const focusedRecordId = searchParams.get('record_id')
   const requestedAction = searchParams.get('action')
@@ -268,7 +279,7 @@ export default function OnboardingOffboarding() {
       </nav>
       {activeTab !== 'overview' && <h1>Employee Lifecycle</h1>}
       {exitError && <div role="alert" className="onboarding-notice">{exitError}</div>}
-      {activeTab === 'overview' ? <LifecycleWorkspace onOpenOnboarding={openDetail} onOpenOffboarding={openExitDetail} onOpenRegister={type => setActiveTab(type === 'offboarding' ? 'offboarding-list' : 'onboarding')} onStart={type => type === 'offboarding' ? setShowInitiateExit(true) : setActiveTab('create')} refreshKey={refreshKey} /> : activeTab === 'offboarding' ? (
+      {activeTab === 'overview' ? <LifecycleWorkspace onOpenOnboarding={openDetail} onOpenOffboarding={openExitDetail} onOpenRegister={type => setActiveTab(type === 'offboarding' ? 'offboarding-list' : 'onboarding')} onStart={type => type === 'offboarding' ? setShowInitiateExit(true) : setActiveTab('create')} onCreateInvitation={canInvite ? () => setShowInvitation(true) : undefined} refreshKey={refreshKey} /> : activeTab === 'offboarding' ? (
         <OnboardingDashboard
           key={activeTab}
           mode={isOffboarding ? 'offboarding' : 'onboarding'}
@@ -291,6 +302,7 @@ export default function OnboardingOffboarding() {
         </>
       )}
       {exitDetail && <OffboardingChecklistModal {...exitDetail} onClose={closeExitDetail} onUpdated={updateExitDetail} />}
+      {showInvitation && <TalentDialog title="Create invitation link" onClose={() => setShowInvitation(false)}><CandidateFormsWorkspace /></TalentDialog>}
       {showInitiateExit && <InitiateExitModal onClose={() => setShowInitiateExit(false)} onSuccess={() => { setShowInitiateExit(false); setActiveTab('offboarding'); setRefreshKey(value => value + 1) }} />}
     </div>
   )

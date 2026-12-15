@@ -530,7 +530,7 @@ export const ROLE_DISPLAY_CONFIG = {
     shortLabel: 'HR Admin',
     badge: 'bg-rose-100 text-rose-800',
     dot: 'bg-rose-500',
-    description: 'Full access to HR, Payroll, Timesheet data. Sensitive role.',
+    description: 'HR staff only: opens all employee records, salaries and leave. Not needed to approve requests.',
     discipline: 'Human Resources',
   },
   human_resource: {

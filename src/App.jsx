@@ -85,6 +85,8 @@ import SalarySlip from "./pages/Finance/SalarySlip";
 import HREmployees from "./pages/HR/HREmployees";
 import HRDashboard from "./pages/HR/HRDashboard";
 import TalentAcquisition from "./pages/HR/TalentAcquisition";
+import HRHelpDesk from "./pages/HR/HRHelpDesk";
+import HRHelpDeskReport from "./pages/HR/HRHelpDeskReport";
 import CandidateOnlineForm from "./pages/HR/CandidateOnlineForm";
 import Payroll from "./pages/HR/Payroll";
 import EmployeeSelfService from "./pages/HR/EmployeeSelfService";
@@ -330,6 +332,12 @@ function ModuleProtectedRoute({ children, moduleCode }) {
         <p className="text-sm text-gray-500 mb-6">
           Required module: <span className="font-semibold">{moduleCode}</span>
         </p>
+        {["hr_management", "payroll", "hr_onboarding"].includes(moduleCode) && (
+          <p className="text-sm text-gray-600 mb-6">
+            Requests waiting for your decision are on the{" "}
+            <a href="/approvals" className="text-blue-700 underline">Approvals page</a>.
+          </p>
+        )}
         <button
           onClick={() => (window.location.href = "/dashboard")}
           className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
@@ -910,9 +918,9 @@ function App() {
                 <Route
                   path="hr"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="hr_management">
                       <HRDashboard />
-                    </ProtectedRoute>
+                    </ModuleProtectedRoute>
                   }
                 />
                 <Route
@@ -926,25 +934,41 @@ function App() {
                 <Route
                   path="hr/talent-acquisition"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="hr_management">
                       <TalentAcquisition />
+                    </ModuleProtectedRoute>
+                  }
+                />
+                <Route
+                  path="hr/help-desk/report"
+                  element={
+                    <ProtectedRoute>
+                      <HRHelpDeskReport />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="hr/help-desk/:id?"
+                  element={
+                    <ProtectedRoute>
+                      <HRHelpDesk />
                     </ProtectedRoute>
                   }
                 />
                 <Route
                   path="hr/employees"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="hr_management">
                       <HREmployees />
-                    </ProtectedRoute>
+                    </ModuleProtectedRoute>
                   }
                 />
                 <Route
                   path="hr/payroll"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="payroll">
                       <Payroll />
-                    </ProtectedRoute>
+                    </ModuleProtectedRoute>
                   }
                 />
                 <Route
@@ -958,9 +982,9 @@ function App() {
                 <Route
                   path="hr/leave"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="payroll">
                       <Payroll module="leave" />
-                    </ProtectedRoute>
+                    </ModuleProtectedRoute>
                   }
                 />
                 <Route
@@ -974,17 +998,17 @@ function App() {
                 <Route
                   path="hr/attendance"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="payroll">
                       <Payroll module="attendance" />
-                    </ProtectedRoute>
+                    </ModuleProtectedRoute>
                   }
                 />
                 <Route
                   path="hr/onboarding"
                   element={
-                    <ProtectedRoute>
+                    <ModuleProtectedRoute moduleCode="hr_onboarding">
                       <OnboardingOffboarding />
-                    </ProtectedRoute>
+                    </ModuleProtectedRoute>
                   }
                 />
               </>

@@ -29,7 +29,7 @@ export const APPROVAL_TYPES = {
     gradientTo: '#d97706',
     apiEndpoint: '/payroll/leave-requests/',
     // Role-based access control
-    allowedRoles: ['default', 'hr_manager', 'hr_admin', 'super_admin', 'admin'],  // All users can access leave requests
+    allowedRoles: [],  // Everyone: the server returns only the leave this person may see or decide
     requiresReportingManager: true,  // Users must be reporting managers OR have allowed role
     // Filtering logic for who can see/approve
     filterLogic: 'reporting_manager_or_hr',  // Custom filter type
@@ -300,6 +300,27 @@ export const APPROVAL_TYPES = {
     }
   },
 
+  ASSIGNED_HR: {
+    id: 'assigned_hr',
+    label: 'HR Request',
+    pluralLabel: 'HR Requests',
+    icon: 'ClipboardDocumentCheckIcon',
+    color: 'blue',
+    gradientFrom: '#2563eb',
+    gradientTo: '#1d4ed8',
+    // Overtime, travel, expense, promotion, goal, work log, site visit and staff exit decisions assigned
+    // to the signed-in person. No HR role is needed: the server returns only their own pending items.
+    apiEndpoint: '/hr/assigned-approvals/',
+    allowedRoles: [],
+    requiresReportingManager: false,
+    filterLogic: 'current_user_endpoint',
+    statusField: 'approval_stage',
+    pendingStatuses: [],
+    stages: [],
+    displayFields: [],
+    actions: ['approve', 'reject', 'view'],
+    kpi: { enabled: true, label: 'HR Requests', icon: 'ClipboardDocumentCheckIcon', color: 'blue', order: 2 },
+  },
   AI_PROJECT_INVITATION: {
     id: 'ai_project_invitation',
     label: 'AI Project Invitation',

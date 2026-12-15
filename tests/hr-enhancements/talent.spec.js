@@ -27,26 +27,12 @@ async function setup(page, { fail = false, empty = false, submitted = false, lon
     return route.fulfill({ json: { count: candidates.length, next: null, results: candidates } })
   })
   const openings = [{ id: 1, title: 'Engineer', department: 'Engineering', is_open: true }]
-  const publicLinks = []
   await page.route('**/hr/recruitment-position-sync/', route => {
     if (route.request().method() === 'POST') {
       if (openings.length === 1) openings.push({ id: 2, title: 'Lead I&C Engineer', location: 'Abu Dhabi', department: '', is_open: true, source: 'rejlers_careers', source_url: 'https://www.rejlers.com/ae/careers/open-positions/lead-engineer/' })
       return route.fulfill({ json: { status: 'success', fetched: 1 } })
     }
     return route.fulfill({ json: { status: 'success', automatic_enabled: true, interval_seconds: 3600, last_success_at: '2026-10-22T10:00:00Z', counts: {} } })
-  })
-  await page.route('**/hr/recruitment-application-links/**', route => {
-    const request = route.request(), path = new URL(request.url()).pathname
-    if (path.endsWith('/revoke/')) {
-      const item = publicLinks.find(row => row.id === Number(path.split('/').filter(Boolean).at(-2)))
-      item.revoked = true; return route.fulfill({ json: item })
-    }
-    if (request.method() === 'POST') {
-      const item = { ...request.postDataJSON(), id: publicLinks.length + 1, position: 'All open positions', submitted_applications: 0, expires_at: '2026-12-01T12:00:00Z', revoked: false, link: 'http://localhost:5173/candidate-forms#apply=synthetic-public-link' }
-      publicLinks.unshift(item); return route.fulfill({ status: 201, json: item })
-    }
-    if (new URL(request.url()).searchParams.has('link')) return route.fulfill({ json: { applications: [] } })
-    return route.fulfill({ json: publicLinks })
   })
   const invitations = []
   await page.route('**/hr/recruitment-forms/**', route => {
@@ -119,11 +105,8 @@ test('create, edit, refresh and honest workflow integration states', async ({ pa
   await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Create invitation link', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Create invitation link', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Create link', exact: true })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog')).not.toBeVisible()
+  // Invitation links are created from the onboarding page (invitation-link.spec.js).
+  await expect(page.getByRole('button', { name: 'Create invitation link', exact: true })).toHaveCount(0)
 })
 
 test('permission failure shows retry without fabricated empty data', async ({ page }) => {
@@ -166,33 +149,6 @@ test('mobile main content has no document overflow and details remain accessible
   await expect(page.getByRole('complementary')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({ path: '../artifacts/talent-acquisition-mobile.png', fullPage: true })
-})
-
-test('HR creates and copies a CV invitation in the simple dialog', async ({ page }) => {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copiedInvitation = value } }, configurable: true }))
-  await setup(page, { empty: true })
-  await page.getByRole('button', { name: 'Create invitation link', exact: true }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('combobox')).toHaveCount(0)
-  await expect(dialog.getByRole('button', { name: 'Private candidate invitation', exact: true })).toHaveCount(0)
-  await dialog.getByRole('button', { name: 'Create link', exact: true }).click()
-  await expect(dialog.getByLabel('Invitation link', { exact: true })).toHaveValue(/#apply=/)
-  await dialog.getByRole('button', { name: 'Copy link', exact: true }).click()
-  await expect(dialog.getByRole('status')).toHaveText('Link copied.')
-  expect(await page.evaluate(() => window.copiedInvitation)).toContain('#apply=')
-  await page.screenshot({ path: '../artifacts/simple-create-invitation-link.png', fullPage: true })
-})
-
-test('HR creates a Pre-Onboarding link without candidate or position selection', async ({ page }) => {
-  await setup(page, { empty: true })
-  await page.getByRole('button', { name: 'Create invitation link', exact: true }).click()
-  await page.getByRole('radio', { name: 'Pre-Onboarding Employee Form', exact: true }).check()
-  const pending = page.waitForRequest(request => request.method() === 'POST' && request.url().includes('/hr/recruitment-application-links/'))
-  await page.getByRole('button', { name: 'Create link', exact: true }).click()
-  const request = await pending
-  expect(request.postDataJSON()).toEqual({ kind: 'pre_onboarding', opening: null })
-  await expect(page.getByLabel('Invitation link', { exact: true })).toHaveValue(/#apply=/)
-  await expect(page.getByRole('dialog').getByRole('combobox')).toHaveCount(0)
 })
 
 test('interview outcome is maintained in the candidate edit form', async ({ page }) => {

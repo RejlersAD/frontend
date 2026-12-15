@@ -13,7 +13,6 @@ import {
   EllipsisVerticalIcon,
   EnvelopeIcon,
   EyeIcon,
-  LinkIcon,
   MagnifyingGlassIcon,
   PencilIcon,
   PlusIcon,
@@ -26,9 +25,9 @@ import {
 } from "@heroicons/react/24/outline";
 import { talentAcquisitionService as service } from "../../services/talentAcquisition.service";
 import "./TalentAcquisition.css";
-import CandidateFormsWorkspace from "./CandidateFormsWorkspace";
 import CandidateSubmissionReview from "./CandidateSubmissionReview";
 import CareersPositionSync from "./CareersPositionSync";
+import Modal from "./TalentDialog";
 
 const stages = [
   "Invited",
@@ -84,44 +83,6 @@ const dateText = (value) =>
     month: "short",
     year: "numeric",
   });
-
-function Modal({ title, onClose, children }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-  return (
-    <dialog
-      className="ta-dialog"
-      ref={ref}
-      onCancel={(event) => {
-        event.preventDefault();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <div className="ta-modal-heading">
-        <h2>{title}</h2>
-        <button
-          type="button"
-          className="ta-icon-button"
-          aria-label="Close dialog"
-          onClick={onClose}
-        >
-          <XMarkIcon />
-        </button>
-      </div>
-      {children}
-    </dialog>
-  );
-}
-Modal.propTypes = {
-  title: PropTypes.string.isRequired,
-  onClose: PropTypes.func.isRequired,
-  children: PropTypes.node,
-};
 
 function Avatar({ name, candidateId, photo, large = false }) {
   const [url, setUrl] = useState("");
@@ -350,13 +311,6 @@ export default function TalentAcquisition() {
           >
             <PlusIcon />
             New Candidate
-          </button>
-          <button
-            className="ta-button ta-outline"
-            onClick={() => setModal("invitation")}
-          >
-            <LinkIcon />
-            Create invitation link
           </button>
         </div>
       </header>
@@ -970,11 +924,6 @@ export default function TalentAcquisition() {
               </button>
             </div>
           </form>
-        </Modal>
-      )}
-      {modal === "invitation" && (
-        <Modal title="Create invitation link" onClose={() => setModal(null)}>
-          <CandidateFormsWorkspace />
         </Modal>
       )}
       {modal === "form-review" && selectedId && (

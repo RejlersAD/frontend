@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ArrowDownTrayIcon, ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChartPieIcon, CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, Cog6ToothIcon, ExclamationTriangleIcon, InformationCircleIcon, MagnifyingGlassIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import apiClient from '../services/api.service'
 import { API_CONFIG } from '../config/enterpriseDashboard.config'
@@ -31,6 +31,9 @@ export default function ApprovalsCommandCenter() {
   const [settings, setSettings] = useState(false)
   const [analytics, setAnalytics] = useState(false)
   const [notice, setNotice] = useState('')
+  // Notifications open one request: ?leave=<id> or ?item=<kind>:<id>.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedItem = searchParams.get('item') ? `assigned_hr:${searchParams.get('item')}` : searchParams.get('leave') ? `leave:${searchParams.get('leave')}` : null
   const request = useRef(null)
   const reviewOpen = useRef(false)
   const settingsButton = useRef(null)
@@ -99,6 +102,17 @@ export default function ApprovalsCommandCenter() {
   }, [refresh])
 
   const rows = useMemo(() => sortApprovals(types.flatMap(type => sources[type.id]?.rows || [])), [sources, types])
+  const linkedSource = linkedItem ? sources[linkedItem.split(':')[0]] : null
+  useEffect(() => {
+    if (!rbac || !linkedItem || !linkedSource) return
+    const item = linkedSource.rows.find(row => row._queueKey === linkedItem)
+    if (item) {
+      setFilters({ search: '', tab: item._canDecide ? 'mine' : 'all' })
+      setSelection(item._queueKey)
+      setReview({ item, action: 'view', types, token })
+    } else if (linkedSource.state === 'ready') setNotice('That request is no longer waiting for your decision.')
+    setSearchParams(current => { const next = new URLSearchParams(current); next.delete('item'); next.delete('leave'); return next }, { replace: true })
+  }, [rbac, linkedItem, linkedSource, types, token, setSearchParams])
   const filtered = useMemo(() => filterApprovals(rows, {
     search: filters.search, tab: filters.tab,
     queue: 'all', priority: 'all', age: 'all', amount: 'all', requester: 'all',

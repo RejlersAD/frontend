@@ -32,6 +32,8 @@ test('catalog options preserve existing department slugs and legacy names withou
 test('organizational role suggestions retain dual titles without generating application access roles', () => {
   assert.deepEqual(organizationRoleLabels(catalog), ['Chief Executive Officer', 'Head of Operations', 'Vice President', 'Project Manager'])
   assert.deepEqual(organizationRoleLabels(null), [])
+  const extra = normalizeOrganizationCatalog({ ...catalog, additional_positions: [{ label: 'Project Manager' }, { label: 'LOB (Level of Business)' }] })
+  assert.deepEqual(organizationRoleLabels(extra).slice(-2), ['Project Manager', 'LOB (Level of Business)'])
   const payload = normalizeOrganizationCatalog({ ...catalog, roles: [{ code: 'admin' }], permissions: ['write'] })
   assert.equal('roles' in payload, false)
   assert.equal('permissions' in payload, false)

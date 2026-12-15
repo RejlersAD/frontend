@@ -74,7 +74,7 @@ export default function ApprovalDecisionSummary({ item, details = {}, onClose, o
         })}</div>
       </section>
       </div>
-      <footer className="apc-summary-footer">{canDecide === true && <button type="button" className="apc-button apc-button--reject"
+      <footer className="apc-summary-footer">{canDecide === true && item.decisions?.reject !== null && <button type="button" className="apc-button apc-button--reject"
         disabled={busy} onClick={() => onReject?.(item)}><XMarkIcon aria-hidden="true" />Reject</button>}
         <button type="button" className="apc-button apc-button--primary" disabled={busy} onClick={review}>
           {canDecide === true ? 'Review & decide' : 'Review details'}<ArrowRightIcon aria-hidden="true" />

@@ -3,6 +3,7 @@ import PropTypes from 'prop-types'
 import { AlertTriangle, CalendarClock, CalendarRange, CheckCircle2, ClipboardList, FileSpreadsheet, FolderOpen, Gauge, Loader2, PauseCircle, RefreshCw, Search, Upload } from 'lucide-react'
 import { getAIRegister, importAIRegister, previewAIRegisterSchedule, seedAIRegister, updateAIRegisterRow } from '../services/radaiIntelligence.service'
 import RadaiRegisterSchedule from './RadaiRegisterSchedule'
+import RadaiRegisterManagerPicker from './RadaiRegisterManagerPicker'
 
 // Project > Register: the R: "Deliverables Register" kept live in RADAI for the linked project. Progress follows the
 // workbook: earned % from status, planned = weight of deliverables past their planned finish, SPI = actual / planned.
@@ -84,7 +85,7 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
   const importButton = editable && <>
     <input ref={fileInput} type="file" accept=".xlsx" className="hidden" onChange={event => {
       const file = event.target.files?.[0]; event.target.value = ''
-      if (file) act(() => importAIRegister(project.id, file), result => `Imported ${file.name}: ${result.created} added, ${result.updated} updated${result.problems?.length ? `, ${result.problems.length} rows need a look` : ''}.`)
+      if (file) act(() => importAIRegister(project.id, file), result => `Imported ${file.name}: ${result.created} added, ${result.updated} updated${result.problems?.length ? `, ${result.problems.length} rows need a look` : ''}.${result.project_manager_notice ? ` ${result.project_manager_notice}` : ''}`)
     }} />
     <button type="button" className="rd-btn" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={14} />Import register (.xlsx)</button>
   </>
@@ -132,8 +133,8 @@ export default function RadaiEngineeringRegister({ project, card, muted }) {
           ? <span className="flex items-center gap-2"><span className={`whitespace-nowrap ${muted}`}>Project Manager</span>
               <strong>{data.info.team_project_managers.map(person => person.name).join(', ')}</strong>
               <span className={`text-xs ${muted}`}>from the project team</span></span>
-          : <label className="flex items-center gap-2"><span className={`whitespace-nowrap ${muted}`}>Project Manager</span>
-              <input className="rd-input !py-1" disabled={!editable || busy} defaultValue={data.info.typed_project_manager ?? data.info.project_manager} key={`pm-${data.info.project_manager}`} placeholder="Name" title="No one is marked Project Manager on the project team yet. Mark them in Project Control to let them manage access." onBlur={event => event.target.value !== (data.info.typed_project_manager ?? data.info.project_manager) && saveInfo('project_manager', event.target.value)} /></label>}
+          : <RadaiRegisterManagerPicker projectId={project.id} info={data.info} editable={editable} busy={busy} muted={muted}
+              onChoose={userId => saveInfo('project_manager_id', userId)} />}
       </div>
       {data.server ? <p className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <FolderOpen size={13} className="text-[var(--rd-primary)]" aria-hidden="true" />

@@ -184,7 +184,7 @@ export const notificationService = {
   },
 
   getOffboardingReview: async (offboardingId) => {
-    const response = await apiClient.get(`/onboarding/offboarding/${offboardingId}/`)
+    const response = await apiClient.get(`/onboarding/offboarding/${offboardingId}/exit-review/`)
     return response.data
   },
 

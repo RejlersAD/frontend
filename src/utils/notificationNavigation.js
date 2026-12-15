@@ -23,6 +23,8 @@ const metadataTarget = (metadata = {}) => {
   if (metadata.po_id) return `/notifications?preview=po&id=${encodeURIComponent(metadata.po_id)}`
   if (metadata.pr_id) return `/notifications?preview=pr&id=${encodeURIComponent(metadata.pr_id)}`
   if (metadata.payroll_run_id) return `/hr/payroll?run=${metadata.payroll_run_id}`
+  // A project manager decides the exit from Approvals; the HR record needs HR access.
+  if (metadata.offboarding_id && metadata.action_type === 'offboarding_project_manager_decision') return `/approvals?item=exit:${metadata.offboarding_id}`
   if (metadata.offboarding_id) return `/hr/onboarding?tab=offboarding&record_id=${metadata.offboarding_id}`
   return ''
 }

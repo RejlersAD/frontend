@@ -176,7 +176,8 @@ test('historical converted PRs do not invent approvals, but explicit evidence re
   assert.equal(converted.approvalSteps[0].active, false);
   assert.equal(converted.mine, false);
   assert.equal(converted.readyForPO, false);
-  assert.equal(converted.nextStep, 'Open linked purchase order');
+  assert.equal(converted.nextStep, 'Continue with the purchase order');
+  assert.equal(converted.statusLabel, 'Approval not fully recorded');
   assert.equal(converted.approvalHistory[0].date, null);
   const recovery = recommendation({ status: 'converted', approval_workflow_config: [{ stage: 'Evidence recovery', user_id: 43, status: 'pending', evidence_requested_at: '2026-09-15T10:00:00Z' }] }, 43);
   assert.equal(recovery.approvalRecovery, true);

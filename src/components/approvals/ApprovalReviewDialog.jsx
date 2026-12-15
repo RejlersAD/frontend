@@ -6,6 +6,7 @@ import apiClient from '../../services/api.service'
 import LeaveApprovalReview from './LeaveApprovalReview'
 import ProcurementApprovalPreviewModal from './ProcurementApprovalPreviewModal'
 import ProjectInvitationReview from './ProjectInvitationReview'
+import AssignedApprovalReview from './AssignedApprovalReview'
 import { canReviewProfileDocument } from '../../utils/approvalCapabilities'
 
 const errorText = value => {
@@ -144,6 +145,9 @@ export default function ApprovalReviewDialog({ item, onClose, onDecision, initia
       type={type === 'purchase_order' ? 'po' : 'pr'} recordId={item.id}
       approvalStage={item.approval_stage} canDecide={item._canDecide === true}
       initialAction={initialAction} onClose={onClose} onDecision={() => onDecision?.(item)} />
+  } else if (type === 'assigned_hr') {
+    content = <AssignedApprovalReview key={identity} item={item} initialAction={initialAction} onClose={onClose}
+      onDecision={onDecision} />
   } else if (type === 'ai_project_invitation') {
     content = <ProjectInvitationReview key={identity} item={item} initialAction={initialAction} onClose={onClose}
       onDecision={onDecision} />
