@@ -3,9 +3,12 @@
  * Base path: /api/v1/payroll-engine/
  */
 import apiClient from './api.service'
+import { allPages } from '../utils/allPages'
 
 const BASE = '/payroll-engine'
 const unwrap = (p) => p.then((r) => r.data)
+const listAll = (path, params) =>
+  allPages((query) => unwrap(apiClient.get(`${BASE}/${path}/`, { params: query })), params)
 
 const payrollEngineService = {
   // ── Catalog (soft-coded options from backend) ──────────────────────────
@@ -62,7 +65,7 @@ const payrollEngineService = {
 
   // ── Employees ──────────────────────────────────────────────────────────
   listEmployees: (params = {}) =>
-    unwrap(apiClient.get(`${BASE}/employees/`, { params })),
+    listAll('employees', params),
 
   getEmployee: (id) =>
     unwrap(apiClient.get(`${BASE}/employees/${id}/`)),
@@ -228,7 +231,7 @@ const payrollEngineService = {
 
   // ── Payslips ───────────────────────────────────────────────────────────
   listPayslips: (params = {}) =>
-    unwrap(apiClient.get(`${BASE}/payslips/`, { params })),
+    listAll('payslips', params),
 
   getPayslip: (id) =>
     unwrap(apiClient.get(`${BASE}/payslips/${id}/`)),
@@ -265,7 +268,7 @@ const payrollEngineService = {
 
   // ── Adjustments ────────────────────────────────────────────────────────
   listAdjustments: (params = {}) =>
-    unwrap(apiClient.get(`${BASE}/adjustments/`, { params })),
+    listAll('adjustments', params),
 
   createAdjustment: (payload) =>
     unwrap(apiClient.post(`${BASE}/adjustments/`, payload)),
