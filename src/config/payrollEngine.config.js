@@ -403,7 +403,9 @@ export const EMPLOYEE_EDIT_FIELDS = [
   { key: 'routing_code',       label: 'Routing Code',     type: 'text',   group: 'Banking' },
   { key: 'default_payment_mode', label: 'Payment Mode',   type: 'select', group: 'Banking', optionsFrom: 'payment_modes' },
 
-  // ── Fixed Earnings ──────────────────────────────────────────────────────  { key: 'hours',              label: 'Hours / Month',    type: 'number', group: 'Fixed Earnings', step: '0.01' },  { key: 'basic',              label: 'Basic',            type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
+  // ── Fixed Earnings ──────────────────────────────────────────────────────
+  { key: 'hours',              label: 'Hours / Month',    type: 'number', group: 'Fixed Earnings', step: '0.01' },
+  { key: 'basic',              label: 'Basic',            type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
   { key: 'housing',            label: 'Housing',          type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
   { key: 'transport',          label: 'Transport',        type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
   { key: 'home_leave',         label: 'Home Leave',       type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },

@@ -108,6 +108,10 @@ export default function EmployeeEditModal({ employee, onClose, onSaved }) {
         }
       }
     }
+    if (employee.adding && form.is_active && !(Number(form.basic) > 0)) {
+      setError('Enter the basic salary before adding this person to payroll.')
+      return
+    }
     setSaving(true); setError(null)
     try {
       const payload = {}
@@ -253,7 +257,7 @@ export default function EmployeeEditModal({ employee, onClose, onSaved }) {
           <div>
             <h3 className="text-sm font-semibold text-slate-800 flex items-center gap-2">
               <HeroIcons.PencilSquareIcon className="w-4 h-4 text-indigo-600" />
-              Edit Employee
+              {employee.adding ? 'Add to payroll' : 'Edit Employee'}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {employee.full_name} · {employee.employee_no}

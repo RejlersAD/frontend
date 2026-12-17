@@ -52,6 +52,14 @@ const payrollEngineService = {
   getPayrollAnalytics: (months) =>
     unwrap(apiClient.get(`${BASE}/analytics/`, { params: months ? { months } : {} })),
 
+  // People to check: payroll against User Management
+  // An automatic refresh must not count as activity for the inactivity sign-out
+  getRosterCheck: ({ background = false } = {}) =>
+    unwrap(apiClient.get(`${BASE}/roster-check/`, background
+      ? { silentTimeout: true, suppressErrorToast: true, headers: { 'X-Radai-Background': '1' } } : { suppressErrorToast: true })),
+  decideRosterCheck: (id, payload) =>
+    unwrap(apiClient.post(`${BASE}/roster-check/${id}/`, payload, { suppressErrorToast: true })),
+
   // ── Employees ──────────────────────────────────────────────────────────
   listEmployees: (params = {}) =>
     unwrap(apiClient.get(`${BASE}/employees/`, { params })),

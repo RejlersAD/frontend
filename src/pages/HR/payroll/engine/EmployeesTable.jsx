@@ -9,6 +9,7 @@ import payrollEngineService, { downloadBlob } from '../../../../services/payroll
 import rbacService from '../../../../services/rbac.service'
 import { formatCurrency, canEditPayrollEmployee } from '../../../../config/payrollEngine.config'
 import EmployeeEditModal from './EmployeeEditModal'
+import PeopleToCheck from './PeopleToCheck'
 import ProfileAvatar from '../../../../components/Common/ProfileAvatar'
 
 const money = (value) => formatCurrency(Number(value || 0))
@@ -163,6 +164,7 @@ export default function EmployeesTable({ actionsTarget }) {
   const [editing, setEditing] = useState(null)
   const [selected, setSelected] = useState(null)
   const [linking, setLinking] = useState(null)
+  const [checkVersion, setCheckVersion] = useState(0)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(24)
   const fileInputRef = useRef(null)
@@ -180,6 +182,14 @@ export default function EmployeesTable({ actionsTarget }) {
     } finally { setLoading(false) }
   }
   useEffect(() => { load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [showInactive])
+
+  const recheck = () => setCheckVersion((current) => current + 1)
+  // Both buttons open the existing windows, with the employee's current record
+  const openFromCheck = async (row, show) => {
+    setError('')
+    try { show(await payrollEngineService.getEmployee(row.id)) }
+    catch (requestError) { setError(payrollError(requestError)) }
+  }
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -235,6 +245,9 @@ export default function EmployeesTable({ actionsTarget }) {
         </div>
       </details>, actionsTarget)}
 
+    <PeopleToCheck version={checkVersion} onChanged={load} onLink={(row) => openFromCheck(row, setLinking)}
+      onAdd={(row) => openFromCheck(row, (employee) => setEditing({ ...employee, is_active: true, adding: true }))} />
+
     <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center gap-3 border-b border-slate-200 p-4"><div className="relative min-w-[240px] flex-1"><HeroIcons.MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search employee, number, department, designation or email" className="w-full rounded-lg border border-slate-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100" /></div><label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2.5 text-xs font-semibold text-slate-600"><input type="checkbox" checked={showInactive} onChange={(event) => setShowInactive(event.target.checked)} className="rounded border-slate-300 text-blue-600" />Include inactive</label><label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500">Rows<select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} className="rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs text-slate-700"><option value={12}>12</option><option value={24}>24</option><option value={48}>48</option></select></label><span className="text-xs font-semibold text-slate-500">{filtered.length} records</span></div>
       {uploadSummary && <div className="m-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">Import complete: {uploadSummary.employees_created} created, {uploadSummary.employees_updated} updated.</div>}
@@ -251,8 +264,8 @@ export default function EmployeesTable({ actionsTarget }) {
     </section>
 
     {selected && <PayrollEmployeeDrawer key={`${selected.id}:${selected.user || 'unlinked'}`} employee={selected} canEdit={canEdit} onClose={() => setSelected(null)} onEdit={(employee) => { setSelected(null); setEditing(employee) }} onLink={setLinking} />}
-    {linking && <AccountLinkModal employee={linking} linkedEmployeesByUser={linkedEmployeesByUser} onClose={() => setLinking(null)} onLinked={(result) => { const replacements = new Map([result.employee, ...(result.unlinked_employees || [])].map((item) => [item.id, item])); setEmployees((previous) => previous.map((employee) => replacements.get(employee.id) || employee)); setSelected(result.employee); setLinking(null) }} />}
-    {editing && <EmployeeEditModal employee={editing} onClose={() => setEditing(null)} onSaved={(updated) => { setEmployees((previous) => previous.map((employee) => employee.id === updated.id ? updated : employee)); setEditing(null) }} />}
+    {linking && <AccountLinkModal employee={linking} linkedEmployeesByUser={linkedEmployeesByUser} onClose={() => setLinking(null)} onLinked={(result) => { const replacements = new Map([result.employee, ...(result.unlinked_employees || [])].map((item) => [item.id, item])); setEmployees((previous) => previous.map((employee) => replacements.get(employee.id) || employee)); setSelected(result.employee); setLinking(null); recheck() }} />}
+    {editing && <EmployeeEditModal employee={editing} onClose={() => setEditing(null)} onSaved={(updated) => { setEmployees((previous) => previous.map((employee) => employee.id === updated.id ? updated : employee)); if (editing.adding) load(); setEditing(null); recheck() }} />}
   </div>
 }
 
