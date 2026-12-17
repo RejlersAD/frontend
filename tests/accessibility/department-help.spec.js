@@ -27,9 +27,7 @@ const visit = async (page, path) => {
 
 const area = path => path.split(/[/?]/)[1]
 const DEPARTMENTS = { hr: 'HR', sales: 'Sales', procurement: 'Procurement', projects: 'Project Control', qhse: 'QHSE', engineering: 'Engineering', admin: 'Administration' }
-// This page goes blank by itself while it loads (hooks after an early return in UsageDashboard.jsx), so its Help cannot be opened. Remove when fixed.
-const BROKEN_PAGES = ['/usage-analytics']
-const groups = Map.groupBy(HELP_PAGES.filter(({ path }) => !BROKEN_PAGES.includes(path)), ({ path }) => DEPARTMENTS[area(path)] || 'Finance, document tools and general')
+const groups = Map.groupBy(HELP_PAGES, ({ path }) => DEPARTMENTS[area(path)] || 'Finance, document tools and general')
 
 /** Opens Help on one page and checks its place, its title, and that nothing scrolls sideways. */
 async function openHelp(page, path, viewport) {
