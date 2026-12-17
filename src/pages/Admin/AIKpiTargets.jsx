@@ -64,19 +64,21 @@ export default function AIKpiTargets({ onRecordHours }) {
   const opener = useRef(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const loading = useRef(false);
   const refresh = useCallback(() => setRevision(v => v + 1), []);
   useEffect(() => { setData(null); }, [department]);
   useEffect(() => {
     const controller = new AbortController(); let active = true;
-    setBusy(true);
+    setBusy(true); loading.current = true;
     analyticsService.getAIKpis({ department }, { signal: controller.signal })
       .then(value => { if (active) { setData(value); setError(''); } })
       .catch(err => { if (active) setError(err?.response?.status === 403 ? 'You do not have access to these KPI figures.' : 'The KPI figures could not be refreshed.'); })
-      .finally(() => { if (active) setBusy(false); });
+      .finally(() => { if (active) { setBusy(false); loading.current = false; } });
     return () => { active = false; controller.abort(); };
   }, [department, revision]);
   useEffect(() => {
-    const tick = () => { if (!document.hidden) refresh(); };
+    // Never restart a request that is still running: a slow answer would then be cancelled every minute and never arrive.
+    const tick = () => { if (!document.hidden && !loading.current) refresh(); };
     const timer = setInterval(tick, REFRESH_MS);
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };

@@ -37,19 +37,19 @@ const empty = () => { const data = full(); const blank = trend([null, null, null
   data.engineering.efficiency = { state: 'no_records', value: null, month: null }
   return data }
 
-async function open(page, { data = full(), theme = 'light', size, fast } = {}) {
+async function open(page, { data = full(), theme = 'light', size, fast, delay = 0 } = {}) {
   if (size) await page.setViewportSize(size)
   const shell = await recommendationHarness(page, { realApp: true })
   const state = { shell, data, status: 200, calls: [], records: [], writes: [] }
   await page.clock.setFixedTime(new Date('2026-12-16T10:20:00Z'))
-  await page.route('**/api/v1/rbac/ai-champion/**', route => {
+  await page.route('**/api/v1/rbac/ai-champion/**', async route => {
     const request = route.request(); const url = new URL(request.url()); const path = url.pathname.split('/ai-champion/')[1]; const query = Object.fromEntries(url.searchParams)
     if (request.method() !== 'GET' && !path.startsWith('track/')) { state.writes.push({ method: request.method(), path, body: request.postDataJSON() }); if (path === 'kpis/ask/') return state.ai ? reply(route, state.ai) : reply(route, { detail: 'The AI service is not available now.' }, 503); return reply(route, { recorded: 1 }, 201) }
     if (path === 'adoption-dashboard/') return reply(route, state.findings ? { ...adoption, quality: { flags: state.findings } } : adoption)
     if (path === 'monthly-award/') return reply(route, award)
     if (path === 'measurements/') return reply(route, measurements)
     if (path === 'outcomes/') return reply(route, { count: 0, page: 1, results: [], totals: { approved: 0, pending: 0 }, modules: [] })
-    if (path === 'kpis/') { state.calls.push(query); return reply(route, state.status === 200 ? state.data : { detail: 'No' }, state.status) }
+    if (path === 'kpis/') { state.calls.push(query); if (delay) await new Promise(done => setTimeout(done, delay)); return reply(route, state.status === 200 ? state.data : { detail: 'No' }, state.status) }
     if (path === 'kpis/records/') { state.records.push(query); return reply(route, records(query)) }
     return reply(route, { success: true })
   })
@@ -358,4 +358,11 @@ test('reporting findings open under the menu', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Reporting findings' })).toContainText('Sample detail.')
   await page.getByRole('button', { name: 'Hide 1 reporting finding' }).click()
   await expect(page.getByRole('region', { name: 'Reporting findings' })).toHaveCount(0)
+})
+
+test('an answer slower than the refresh still arrives', async ({ page }) => {
+  // 5 seconds is more than three refreshes here. Each refresh used to cancel the request, so the figures never came.
+  const state = await open(page, { fast: true, delay: 5000 })
+  await expect(card(page, 'Monthly active users')).toContainText('62%')
+  expect(state.calls.length).toBeLessThanOrEqual(2)
 })
