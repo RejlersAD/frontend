@@ -15,6 +15,7 @@ import { logout } from '../../store/slices/authSlice'
 import { toggleTheme } from '../../store/slices/themeSlice'
 import { USER_DISPLAY_CONFIG } from '../../config/userDisplay.config'
 import NotificationBell from '../notifications/NotificationBell'
+import ContextualHelpButton from '../help/ContextualHelpButton'
 import './ProcurementOverviewHeader.css'
 
 export default function ProcurementOverviewHeader({ sidebarOpen, setSidebarOpen, profilePhotoUrl }) {
@@ -74,6 +75,7 @@ export default function ProcurementOverviewHeader({ sidebarOpen, setSidebarOpen,
         <span aria-current="page">Overview</span>
       </nav>
       <div className="procurement-overview-account-area">
+        <div className="procurement-overview-help"><ContextualHelpButton /></div>
         <div className="procurement-overview-notifications"><NotificationBell /></div>
         <div className="procurement-overview-account" ref={menuRef}>
           <button

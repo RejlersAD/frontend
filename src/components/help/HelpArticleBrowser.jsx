@@ -54,6 +54,13 @@ function Highlight({ text, terms }) {
 }
 Highlight.propTypes = { text: PropTypes.string, terms: PropTypes.arrayOf(PropTypes.string).isRequired }
 
+function Steps({ ordered, children }) {
+  const List = ordered ? 'ol' : 'ul'
+  return <List className={`mt-2 ${ordered ? 'list-decimal' : 'list-disc'} space-y-2 pl-5 text-sm leading-5 text-slate-600 dark:text-slate-300`}>{children}</List>
+}
+Steps.propTypes = { ordered: PropTypes.bool, children: PropTypes.node.isRequired }
+
+// The topics are listed under the article, so the guidance for the current page is read first, also on a phone.
 export default function HelpArticleBrowser({ articles, selectedArticleId }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(selectedArticleId)
@@ -66,15 +73,19 @@ export default function HelpArticleBrowser({ articles, selectedArticleId }) {
   // Typing clears the picked topic, so the best match shows; a topic or result the reader picks stays open.
   const article = articles.find(item => item.id === selected) || hits[0]?.article || articles.find(item => item.id === selectedArticleId) || articles[0]
 
-  const open = (articleId, heading = null) => { setSelected(articleId); setTarget(heading ? { articleId, heading } : null) }
+  const open = (articleId, heading = null) => { setSelected(articleId); setTarget({ articleId, heading }) }
   useEffect(() => {
     if (!target || target.articleId !== article?.id) return
+    if (!target.heading) { articleRef.current?.scrollIntoView({ block: 'start' }); return }
     const node = [...(articleRef.current?.querySelectorAll('[data-help-section]') || [])].find(item => item.dataset.helpSection === target.heading)
     node?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [target, article])
 
   const control = 'rounded-md border border-slate-200 bg-white px-3 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 dark:border-slate-700 dark:bg-slate-900'
-  const showTerms = target ? terms : []
+  const showTerms = target?.heading ? terms : []
+  const topicNav = <nav aria-label="Help knowledge topics" className="my-4 flex flex-wrap gap-2">
+    {topics.map(item => <button type="button" key={item.id} className={`${control} ${article?.id === item.id ? '!border-blue-500 !bg-blue-50 !text-blue-700 dark:!bg-blue-950 dark:!text-blue-200' : ''}`} aria-current={article?.id === item.id ? 'page' : undefined} onClick={() => open(item.id)}>{item.title}</button>)}
+  </nav>
   return <div>
     <label className="block text-xs font-semibold" htmlFor="help-article-search">Search knowledge base</label>
     <div className="relative mt-2">
@@ -102,29 +113,29 @@ export default function HelpArticleBrowser({ articles, selectedArticleId }) {
       </ul>}
     </div>}
 
-    <nav aria-label="Help knowledge topics" className="my-4 flex flex-wrap gap-2">
-      {topics.map(item => <button type="button" key={item.id} className={`${control} ${article?.id === item.id ? '!border-blue-500 !bg-blue-50 !text-blue-700 dark:!bg-blue-950 dark:!text-blue-200' : ''}`} aria-current={article?.id === item.id ? 'page' : undefined} onClick={() => open(item.id)}>{item.title}</button>)}
-    </nav>
-    {article && <article ref={articleRef} className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900" aria-labelledby="help-article-title">
+    {article && <article ref={articleRef} className="mt-4 scroll-mt-4 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900" aria-labelledby="help-article-title">
       <h3 id="help-article-title" className="text-lg font-semibold">{article.title}</h3>
       <p className="mt-2 text-sm leading-5 text-slate-600 dark:text-slate-300">{article.summary}</p>
       {article.sections.map(section => <section key={section.heading} data-help-section={section.heading} className={`mt-4 scroll-mt-4 ${target?.heading === section.heading ? '-mx-2 rounded-md bg-amber-50 px-2 py-1 dark:bg-amber-950/30' : ''}`}>
         <h4 className="text-base font-semibold"><Highlight text={section.heading} terms={showTerms} /></h4>
         {section.image && <a href={section.image.src} target="_blank" rel="noreferrer" title="Open full size"><img src={section.image.src} alt={section.image.alt} className="mt-2 w-full rounded-lg border border-slate-200 bg-white dark:border-slate-700" loading="lazy" /></a>}
         {section.body && <p className="mt-2 text-sm leading-5 text-slate-600 dark:text-slate-300"><Highlight text={section.body} terms={showTerms} /></p>}
-        {section.steps?.length > 0 && <ul className="mt-2 list-disc space-y-2 pl-5 text-sm leading-5 text-slate-600 dark:text-slate-300">{section.steps.map(step => <li key={step}><Highlight text={step} terms={showTerms} /></li>)}</ul>}
+        {section.steps?.length > 0 && <Steps ordered={section.ordered}>{section.steps.map(step => <li key={step}><Highlight text={step} terms={showTerms} /></li>)}</Steps>}
         {section.table && <div className="mt-2 overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700" role="region" aria-label={section.heading} tabIndex={0}>
-          <table className="w-full border-collapse text-left text-sm">
+          <table className={`w-full border-collapse text-left text-sm ${section.table.columns.length === 2 ? 'table-fixed' : ''}`}>
+            {/* Two-column tables share one split, so the columns line up from section to section. */}
+            {section.table.columns.length === 2 && <colgroup><col className="w-2/5 sm:w-1/3" /><col /></colgroup>}
             <thead className="bg-slate-100 text-xs uppercase tracking-wide text-slate-600 dark:bg-slate-800 dark:text-slate-300"><tr>{section.table.columns.map((column, index) => <th key={`${column}-${index}`} scope="col" className="px-3 py-2 font-semibold">{column}</th>)}</tr></thead>
             <tbody>{section.table.rows.map(row => <tr key={row.join('|')} className="border-t border-slate-200 align-top dark:border-slate-700">
               {row.map((cell, index) => index === 0
-                ? <th key={index} scope="row" className="px-3 py-2 font-semibold text-slate-900 dark:text-white"><Highlight text={cell} terms={showTerms} /></th>
-                : <td key={index} className="px-3 py-2 leading-5 text-slate-600 dark:text-slate-300"><Highlight text={cell} terms={showTerms} /></td>)}
+                ? <th key={index} scope="row" className="break-words px-3 py-2 font-semibold text-slate-900 dark:text-white"><Highlight text={cell} terms={showTerms} /></th>
+                : <td key={index} className="break-words px-3 py-2 font-normal leading-5 text-slate-600 dark:text-slate-300"><Highlight text={cell} terms={showTerms} /></td>)}
             </tr>)}</tbody>
           </table>
         </div>}
       </section>)}
     </article>}
+    {(topics.length > 1 || topics[0]?.id !== article?.id) && topics.length > 0 && <div className="mt-6"><h3 className="text-sm font-semibold">More topics</h3>{topicNav}</div>}
   </div>
 }
 
@@ -136,6 +147,7 @@ HelpArticleBrowser.propTypes = {
       heading: PropTypes.string.isRequired,
       body: PropTypes.string,
       steps: PropTypes.arrayOf(PropTypes.string),
+      ordered: PropTypes.bool,
       image: PropTypes.shape({ src: PropTypes.string.isRequired, alt: PropTypes.string.isRequired }),
       table: PropTypes.shape({ columns: PropTypes.arrayOf(PropTypes.string).isRequired, rows: PropTypes.arrayOf(PropTypes.arrayOf(PropTypes.string)).isRequired }),
     })).isRequired,

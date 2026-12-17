@@ -18,6 +18,7 @@
 .ar-topbar-back svg { width: 16px; height: 16px; }
 .ar-topbar-sidebar { display: none; background: transparent; border: 0; color: inherit; padding: 5px; }
 .ar-topbar-sidebar svg { width: 20px; height: 20px; }
+.ar-topbar-help > button { height: 30px; font-size: 12px; }
 .ar-topbar-notifications { display: flex; align-items: center; }
 .ar-topbar-notifications > button, .ar-topbar-notifications > div > button { height: 30px; width: 30px; padding: 6px; }
 .ar-topbar-notifications svg { width: 17px; height: 17px; }

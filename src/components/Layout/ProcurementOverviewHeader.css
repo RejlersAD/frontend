@@ -28,6 +28,7 @@
 .procurement-overview-breadcrumb { gap: 7px; white-space: nowrap; }
 .procurement-overview-breadcrumb > a { color: #0067ef; font-weight: 600; }
 .procurement-overview-account-area { gap: 15px; }
+.procurement-overview-help > button { height: 30px; font-size: 12px; }
 .procurement-overview-notifications { padding-right: 14px; border-right: 1px solid #b5c5db; }
 .procurement-overview-notifications > div > button { height: 25px; width: 25px; }
 .procurement-overview-notifications > div > button > svg { height: 17px; width: 17px; }
