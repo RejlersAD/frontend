@@ -3430,11 +3430,11 @@ export default function EmployeeSelfService() {
     setDownloadingOverview(true)
     setOverviewError('')
     try {
-      const blob = await payrollEngineService.downloadMyPayslipXlsx(slip.id)
+      const blob = await payrollEngineService.downloadMyPayslip(slip.id)
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
-      anchor.download = `payslip-${slip.run_cycle || slip.id}.xlsx`
+      anchor.download = `payslip-${slip.run_cycle || slip.id}.${blob.type.includes('pdf') ? 'pdf' : 'xlsx'}`
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()

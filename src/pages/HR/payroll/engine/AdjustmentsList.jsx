@@ -13,6 +13,7 @@ import { radaiConfirm, radaiAlert } from '../../../../services/radaiDialog'
  * mirrors the backend `PayrollAdjustmentWritePermission`. Roles can be
  * tuned via the `PAYROLL_ADJUSTMENT_WRITE_ROLES` env var.
  */
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useSearchParams } from 'react-router-dom'
@@ -78,7 +79,7 @@ export default function AdjustmentsList() {
       setItems(list)
       setSelectedIds(new Set())
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setLoading(false)
     }
@@ -171,7 +172,7 @@ export default function AdjustmentsList() {
       const updated = await payrollEngineService.cancelAdjustment(a.id)
       setItems((prev) => prev.map((x) => (x.id === a.id ? updated : x)))
     } catch (e) {
-      await radaiAlert(e?.response?.data?.error || e.message || 'Failed to cancel adjustment.')
+      await radaiAlert(payrollError(e))
     } finally {
       markBusy(a.id, false)
     }
@@ -184,7 +185,7 @@ export default function AdjustmentsList() {
       await payrollEngineService.deleteAdjustment(a.id)
       setItems((prev) => prev.filter((x) => x.id !== a.id))
     } catch (e) {
-      await radaiAlert(e?.response?.data?.error || e.message || 'Failed to delete adjustment.')
+      await radaiAlert(payrollError(e))
     } finally {
       markBusy(a.id, false)
     }
@@ -199,7 +200,7 @@ export default function AdjustmentsList() {
       await load()
       await radaiAlert(`Cancelled ${res.cancelled} of ${res.requested} adjustment${res.requested === 1 ? '' : 's'}.`)
     } catch (e) {
-      await radaiAlert(e?.response?.data?.error || e.message || 'Bulk cancel failed.')
+      await radaiAlert(payrollError(e))
     }
   }
 

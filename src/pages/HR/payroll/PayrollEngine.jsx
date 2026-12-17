@@ -24,11 +24,14 @@ import EmployeesTable   from './engine/EmployeesTable'
 import AdjustmentsList  from './engine/AdjustmentsList'
 import ComparisonsHub   from './engine/ComparisonsHub'
 import ExcelHub         from './engine/ExcelHub'
+import UaePayPanel      from './engine/UaePayPanel'
+import payrollEngineService from '../../../services/payrollEngine.service'
 
 const TAB_ICONS = {
   runs:        'CalendarDaysIcon',
   employees:   'UsersIcon',
   adjustments: 'AdjustmentsHorizontalIcon',
+  'uae-pay':   'CalculatorIcon',
   comparison:  'ArrowsRightLeftIcon',
   excel:       'TableCellsIcon',
 }
@@ -46,6 +49,16 @@ export default function PayrollEngine({ activeRunId, initialTab, onSelectRun, on
   const [selectedRunId, setSelectedRunId] = useState(activeRunId || null)
   const [canvasModeKey] = useState(readStoredCanvas)
   const [employeeActionsTarget, setEmployeeActionsTarget] = useState(null)
+  const [payOptions, setPayOptions] = useState([])
+
+  // UAE pay options stay hidden unless the server has them switched on
+  useEffect(() => {
+    let active = true
+    payrollEngineService.getCatalog()
+      .then((data) => { if (active) setPayOptions(data?.uae_pay_options || []) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
   // Deep-link contract: parent supplies ?run=<id> ? jump into detail view
   useEffect(() => {
@@ -84,7 +97,7 @@ export default function PayrollEngine({ activeRunId, initialTab, onSelectRun, on
       {/* Sub-tab navigation and actions */}
       <div className="bg-white border border-slate-200 rounded-xl p-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1">
-          {ENGINE_TABS.map((t) => {
+          {ENGINE_TABS.filter((t) => !t.optional || payOptions.length > 0).map((t) => {
             const Icon = HeroIcons[TAB_ICONS[t.key]] || HeroIcons.RectangleStackIcon
             const isActive = tab === t.key
             return (
@@ -123,6 +136,9 @@ export default function PayrollEngine({ activeRunId, initialTab, onSelectRun, on
       )}
       {tab === 'employees'   && <EmployeesTable actionsTarget={employeeActionsTarget} />}
       {tab === 'adjustments' && <AdjustmentsList />}
+      {tab === 'uae-pay' && payOptions.length > 0 && (
+        <UaePayPanel options={payOptions} onOpenRun={(id) => { setTab('runs'); setSelectedRunId(id) }} />
+      )}
       {tab === 'comparison'  && <ComparisonsHub />}
       {tab === 'excel'       && (
         <ExcelHub

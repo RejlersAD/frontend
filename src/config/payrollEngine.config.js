@@ -114,6 +114,8 @@ export const ENGINE_TABS = [
   { key: 'runs',        label: 'Payroll runs',  description: 'Generate, review and approve payroll runs' },
   { key: 'employees',   label: 'Employees',     description: 'Master roster of all payroll-eligible staff' },
   { key: 'adjustments', label: 'Adjustments',   description: 'Pending earnings & deductions for upcoming runs' },
+  // Shown only when the server has at least one UAE pay option switched on
+  { key: 'uae-pay',     label: 'UAE pay',       description: 'Joiners, leavers, end of service, sick leave and social insurance', optional: true },
   { key: 'comparison',  label: 'Comparison',    description: 'Reconcile a run against external HR files (ValueFrame, Sympa, etc.)' },
   { key: 'excel',       label: 'Excel Hub',     description: 'Upload / download payroll Excel files' },
 ]

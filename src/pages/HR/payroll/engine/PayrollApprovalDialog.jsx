@@ -1,3 +1,4 @@
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckBadgeIcon, XMarkIcon } from '@heroicons/react/24/outline'
@@ -28,7 +29,7 @@ export default function PayrollApprovalDialog({ action, cycle, onClose, onConfir
     try {
       await onConfirm(note.trim())
     } catch (failure) {
-      setError(failure?.response?.data?.error || failure.message || 'Approval could not be completed.')
+      setError(payrollError(failure))
       submittingRef.current = false
       setBusy(false)
     }

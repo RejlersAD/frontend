@@ -1,3 +1,4 @@
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import payrollEngineService from '../../../../services/payrollEngine.service'
@@ -24,7 +25,7 @@ export default function ExcelHub({ onAfterImport }) {
       setResult(data)
       onAfterImport?.(data.run)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setBusy(false)
     }
@@ -39,7 +40,8 @@ export default function ExcelHub({ onAfterImport }) {
         </h3>
         <p className="text-xs text-slate-500 mb-4">
           Upload the monthly master Excel (same format as the source template) to
-          create or overwrite the Draft PayrollRun for the chosen period in one shot.
+          create or rebuild the draft run for the chosen month. Items added in RADAI
+          are kept. Items from an earlier import are replaced for the people in the file.
         </p>
 
         <div className="flex flex-wrap items-end gap-3">
@@ -89,7 +91,8 @@ export default function ExcelHub({ onAfterImport }) {
             <div>
               Employees: {result.import_summary?.employees_created} created /
               {' '}{result.import_summary?.employees_updated} updated /
-              {' '}{result.import_summary?.adjustments_created} adjustments queued
+              {' '}{result.import_summary?.adjustments_created} pay items added from the file /
+              {' '}{result.import_summary?.items_kept ?? 0} items already in RADAI kept
             </div>
           </div>
         )}

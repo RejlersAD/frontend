@@ -22,13 +22,32 @@ const payrollEngineService = {
   // Employee self-service: the signed-in employee's own payslips from released runs only
   listMyPayslips: (limit = 12) =>
     unwrap(apiClient.get(`${BASE}/payslips/mine/`, { params: { limit } })),
-  downloadMyPayslipXlsx: (id) =>
-    apiClient.get(`${BASE}/payslips/${id}/mine-download/`, { responseType: 'blob' }).then((r) => r.data),
+  downloadMyPayslip: (id) =>
+    apiClient.get(`${BASE}/payslips/${id}/mine-download/`, { params: { file: 'pdf' }, responseType: 'blob' }).then((r) => r.data),
   // ValueFrame -> Payroll: proposed pending 'absent' deductions, and sending them
   getValueFrameProposal: (importId) =>
     unwrap(apiClient.get(`${BASE}/valueframe/${importId}/proposal/`)),
   sendValueFrameToPayroll: (importId, payload) =>
     unwrap(apiClient.post(`${BASE}/valueframe/${importId}/send/`, payload)),
+  // UAE pay options (joiners, end of service, sick leave...): review, then send to Adjustments
+  getPayOption: (key, params) =>
+    unwrap(apiClient.get(`${BASE}/pay-options/${key}/`, { params })),
+  sendPayOption: (key, payload) =>
+    unwrap(apiClient.post(`${BASE}/pay-options/${key}/send/`, payload)),
+  listSalaryAdvances: () =>
+    unwrap(apiClient.get(`${BASE}/pay-options/salary-advance/`)),
+  createSalaryAdvance: (payload) =>
+    unwrap(apiClient.post(`${BASE}/pay-options/salary-advance/`, payload)),
+  saveSkillLevels: (levels) =>
+    unwrap(apiClient.post(`${BASE}/pay-options/emiratisation/`, { levels })),
+  listCompanyCostItems: () =>
+    unwrap(apiClient.get(`${BASE}/pay-options/company-costs/items/`)),
+  addCompanyCost: (payload) =>
+    unwrap(apiClient.post(`${BASE}/pay-options/company-costs/items/`, payload)),
+  removeCompanyCost: (id) =>
+    unwrap(apiClient.delete(`${BASE}/pay-options/company-costs/items/${id}/`)),
+  downloadCompanyCosts: (params) =>
+    apiClient.get(`${BASE}/pay-options/company-costs/`, { params: { ...params, file: 'csv' }, responseType: 'blob' }).then((r) => r.data),
   // Monthly trend, latest run and department breakdown (HR, payroll and finance roles only)
   getPayrollAnalytics: (months) =>
     unwrap(apiClient.get(`${BASE}/analytics/`, { params: months ? { months } : {} })),
@@ -77,9 +96,14 @@ const payrollEngineService = {
   generateRun: ({ year, month, overwrite = false, note = '', working_days = 22 }) =>
     unwrap(apiClient.post(`${BASE}/runs/`, { year, month, overwrite, note, working_days })),
 
-  deleteRun: (id, { force = false, note = '' } = {}) =>
+  // Without discardManual the server refuses (409, code "manual_items") when
+  // lines entered directly on payslips would be lost.
+  deleteRun: (id, { force = false, note = '', discardManual = false } = {}) =>
     unwrap(apiClient.delete(`${BASE}/runs/${id}/`, {
-      params: force ? { force: 'true' } : undefined,
+      params: {
+        ...(force ? { force: 'true' } : {}),
+        ...(discardManual ? { discard_manual: 'true' } : {}),
+      },
       data: force ? { force: true, note } : undefined,
     })),
 
@@ -136,11 +160,25 @@ const payrollEngineService = {
   runComplianceCheck: (id) =>
     unwrap(apiClient.post(`${BASE}/runs/${id}/compliance-check/`)),
 
-  generatePaymentBatch: (id, batchType = 'wps') =>
-    unwrap(apiClient.post(`${BASE}/runs/${id}/payment-batch/`, { batch_type: batchType })),
+  // The server refuses (409, code "already_downloaded") when a changed file would
+  // replace one that was downloaded before.
+  generatePaymentBatch: (id, batchType = 'wps', { replaceDownloaded = false } = {}) =>
+    unwrap(apiClient.post(`${BASE}/runs/${id}/payment-batch/`, {
+      batch_type: batchType,
+      ...(replaceDownloaded ? { replace_downloaded: true } : {}),
+    })),
 
   downloadPaymentFile: (id, batchType = 'wps') =>
-    apiClient.get(`${BASE}/runs/${id}/payment-file/`, { params: { batch_type: batchType }, responseType: 'blob' }).then((r) => r.data),
+    apiClient.get(`${BASE}/runs/${id}/payment-file/`, { params: { batch_type: batchType }, responseType: 'blob' })
+      .then((r) => ({ blob: r.data, name: /filename="([^"]+)"/.exec(r.headers?.['content-disposition'] || '')?.[1] }))
+      .catch(async (error) => {
+        // With responseType blob, a refusal also arrives as a blob: read its reason.
+        const body = error?.response?.data
+        if (typeof body?.text === 'function') {
+          try { error.response.data = JSON.parse(await body.text()) } catch { /* not JSON: keep the status message */ }
+        }
+        throw error
+      }),
 
   updatePaymentBatchStatus: (id, payload) =>
     unwrap(apiClient.post(`${BASE}/runs/${id}/payment-batch-status/`, payload)),
@@ -195,6 +233,10 @@ const payrollEngineService = {
 
   downloadPayslipXlsx: (id) =>
     apiClient.get(`${BASE}/payslips/${id}/download-xlsx/`, { responseType: 'blob' })
+      .then((r) => r.data),
+
+  downloadPayslipPdf: (id) =>
+    apiClient.get(`${BASE}/payslips/${id}/download-xlsx/`, { params: { file: 'pdf' }, responseType: 'blob' })
       .then((r) => r.data),
 
   getPayslipChangeHistory: (id, params = {}) =>

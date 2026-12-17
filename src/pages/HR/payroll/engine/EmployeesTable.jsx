@@ -1,5 +1,6 @@
 import { radaiConfirm } from '../../../../services/radaiDialog'
 import { createPortal } from 'react-dom'
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useSelector } from 'react-redux'
@@ -59,7 +60,7 @@ function AccountLinkModal({ employee, linkedEmployeesByUser, onClose, onLinked }
       }
       onLinked(result)
     } catch (requestError) {
-      setError(requestError?.response?.data?.user?.[0] || requestError?.response?.data?.detail || requestError?.response?.data?.error || requestError?.message || 'The account could not be linked.')
+      setError(requestError?.response?.data?.user?.[0] || requestError?.response?.data?.detail || payrollError(requestError))
     } finally { setSavingId(null) }
   }
 
@@ -175,7 +176,7 @@ export default function EmployeesTable({ actionsTarget }) {
       const data = await payrollEngineService.listEmployees({ is_active: showInactive ? undefined : 'true', page_size: 500 })
       setEmployees(listFrom(data))
     } catch (requestError) {
-      setError(requestError?.response?.data?.error || requestError?.message || 'Payroll employees could not be loaded.')
+      setError(payrollError(requestError))
     } finally { setLoading(false) }
   }
   useEffect(() => { load() /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [showInactive])
@@ -196,12 +197,12 @@ export default function EmployeesTable({ actionsTarget }) {
     const file = event.target.files?.[0]; if (!file) return
     setUploading(true); setError(''); setUploadSummary(null)
     try { setUploadSummary(await payrollEngineService.importEmployeesXlsx(file)); await load() }
-    catch (requestError) { setError(requestError?.response?.data?.error || requestError?.message) }
+    catch (requestError) { setError(payrollError(requestError)) }
     finally { setUploading(false); if (fileInputRef.current) fileInputRef.current.value = '' }
   }
   const handleDownload = async () => {
     try { downloadBlob(await payrollEngineService.exportEmployeesXlsx(), 'payroll_employees.xlsx') }
-    catch (requestError) { setError(requestError?.response?.data?.error || requestError?.message) }
+    catch (requestError) { setError(payrollError(requestError)) }
   }
 
   return <div className="space-y-4">

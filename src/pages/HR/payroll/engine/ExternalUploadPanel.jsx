@@ -5,6 +5,7 @@
  * Soft-coded file types come from EXTERNAL_UPLOAD_FILE_TYPES in payrollEngine.config.js.
  * Each upload immediately applies the data to the run's payslips and stores the file in S3.
  */
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import payrollEngineService from '../../../../services/payrollEngine.service'
@@ -56,7 +57,7 @@ export default function ExternalUploadPanel({ runId, runEditable, onUploaded, on
       await loadUploads()
       onUploaded?.()
     } catch (e) {
-      const msg = e?.response?.data?.error || e.message || 'Upload failed.'
+      const msg = payrollError(e)
       setErrors((er) => ({ ...er, [ft.key]: msg }))
     } finally {
       setUploading((u) => ({ ...u, [ft.key]: false }))
