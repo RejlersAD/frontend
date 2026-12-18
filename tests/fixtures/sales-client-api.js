@@ -401,6 +401,13 @@ export async function prepareClients(page, configuration = {}) {
       state.rows.unshift(created);
       return route.fulfill({ status: 201, json: detailProjection(created) });
     }
+    const derivedMatch = path.match(/\/sales\/clients\/([^/]+)\/(detected-contacts|timeline)\/$/);
+    if (derivedMatch && method === "GET") {
+      const exists = state.rows.some((row) => row.id === derivedMatch[1]);
+      return route.fulfill(exists
+        ? { json: { results: [] } }
+        : { status: 404, json: { detail: "This client is unavailable." } });
+    }
     const clientMatch = path.match(/\/sales\/clients\/([^/]+)\/$/);
     if (clientMatch) {
       const row = state.rows.find((item) => item.id === clientMatch[1]);
@@ -442,6 +449,11 @@ export async function prepareClients(page, configuration = {}) {
         if (body.currency) row.currency = body.currency.toUpperCase();
         return route.fulfill({ json: detailProjection(row) });
       }
+    }
+    const quoteMatch = path.match(/\/sales\/quotes\/([^/]+)\/$/);
+    if (quoteMatch && method === "GET") {
+      const row = state.quotes.find((item) => item.id === quoteMatch[1]);
+      if (row) return route.fulfill({ json: row });
     }
     const relatedMatch = path.match(
       /\/sales\/(deals|quotes|frameworks|activities)\/$/,

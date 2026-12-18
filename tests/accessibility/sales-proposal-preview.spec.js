@@ -753,6 +753,162 @@ test("standard proposals can be edited in the canvas and the PDF is rebuilt as t
   expect(state.pageErrors).toEqual([]);
 });
 
+test("signature and stamp placement is switched ON and OFF from the new version panel", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 1586, height: 992 });
+  const workspace = technicalWorkspace();
+  workspace.current.signing_place = true;
+  workspace.current.signing_switched = { by: "Test Reviewer", at: "2030-03-01T09:00:00Z" };
+  const state = await prepareProposalReview(page, { technicalWorkspace: workspace });
+  await ready(page);
+  await page.getByRole("tab", { name: "New version", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "New proposal version" });
+  const toggle = panel.getByRole("switch", { name: /Signature and stamp/ });
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await expect(panel.getByText("a missing one is flagged, never substituted", { exact: false })).toBeVisible();
+  await expect(panel.getByText("Switched ON by Test Reviewer", { exact: false })).toBeVisible();
+  const shownVersion = workspace.current.version;
+  await toggle.click();
+  await expect(panel.getByText("is ready", { exact: false })).toBeVisible({ timeout: 20000 });
+  const signing = state.mutations.find((item) => item.action === "signing");
+  expect(signing.body).toEqual({
+    expected_version: shownVersion,
+    reason: "Signature and stamp placement OFF",
+    place: false,
+  });
+  expect(state.pageErrors).toEqual([]);
+});
+
+test("signature and stamp switch is OFF until a person switches it ON", async ({ page }) => {
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await prepareProposalReview(page, { technicalWorkspace: technicalWorkspace() });
+  await ready(page);
+  await page.getByRole("tab", { name: "New version", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "New proposal version" });
+  await expect(panel.getByRole("switch", { name: /Signature and stamp/ })).toHaveAttribute("aria-checked", "false");
+  await expect(panel.getByText("left empty, in the same layout", { exact: false })).toBeVisible();
+});
+
+test("edit panel resizes, keeps unsaved edits across sizes and edits whole tables without clipping", async ({
+  page,
+}, testInfo) => {
+  test.setTimeout(120000);
+  await page.setViewportSize({ width: 1586, height: 992 });
+  await page.addInitScript(() => window.localStorage.removeItem("radai.proposalReview.panelWidth"));
+  const workspace = technicalWorkspace();
+  const long = "Bid process and commercial contact for all tender clarifications, submissions and post-bid meetings, reachable during business hours";
+  workspace.current.content.sections[1].blocks[2] = {
+    type: "table",
+    text: "",
+    columns: ["Detail", "Accounting and finance contact", "Bid process and tender contact"],
+    rows: [
+      ["Name", "[Insert name]", long],
+      ["Position", "[Insert position]", "Bid Manager"],
+      ["Telephone", "[Insert telephone]", "+971 2 639 7440"],
+    ],
+    citations: ["T1"],
+  };
+  const state = await prepareProposalReview(page, { technicalWorkspace: workspace });
+  await ready(page);
+  await page.getByRole("tab", { name: "Edit content", exact: true }).click();
+  const editor = page.getByRole("complementary", { name: "Edit proposal content" });
+  const panelWidth = () => editor.evaluate((element) => Math.round(element.getBoundingClientRect().width));
+  const pdfWidth = () => page.locator(".spr-document").evaluate((element) => Math.round(element.getBoundingClientRect().width));
+  const sizes = editor.getByRole("group", { name: "Panel size" });
+
+  // Rows grow to show the whole cell: nothing is clipped inside the field.
+  const longCell = editor.getByLabel("Table 3 row 1 column 3", { exact: true });
+  await expect(longCell).toHaveValue(long);
+  const clipped = (locator) => locator.evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+  expect(await clipped(longCell)).toBe(false);
+  // The panel itself never scrolls sideways.
+  const panelScroll = await editor.locator(".spe-panel").evaluate((element) => element.scrollWidth - element.clientWidth);
+  expect(panelScroll).toBeLessThanOrEqual(1);
+
+  // An unsaved edit, then every panel size: the edit is kept.
+  await editor.getByLabel("Table 3 row 2 column 3", { exact: true }).fill("Senior Bid Manager");
+  const compact = await panelWidth();
+  const compactPdf = await pdfWidth();
+  await sizes.getByRole("button", { name: "Expanded" }).click();
+  await expect(sizes.getByRole("button", { name: "Expanded" })).toHaveAttribute("aria-pressed", "true");
+  expect(await panelWidth()).toBeGreaterThan(compact + 100);
+  expect(await pdfWidth()).toBeLessThan(compactPdf - 100);
+  await expect(mainCanvas(page)).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("edit-panel-expanded.png") });
+  await sizes.getByRole("button", { name: "Full editor" }).click();
+  await expect(page.locator(".spr-document")).toBeHidden();
+  const bodyWidth = await page.locator(".spr-body").evaluate((element) => Math.round(element.getBoundingClientRect().width));
+  expect(await panelWidth()).toBeGreaterThanOrEqual(bodyWidth - 2);
+  await page.screenshot({ path: testInfo.outputPath("edit-panel-full.png") });
+  await sizes.getByRole("button", { name: "Compact" }).click();
+  await expect(page.locator(".spr-document")).toBeVisible();
+  expect(Math.abs((await panelWidth()) - compact)).toBeLessThanOrEqual(2);
+  await expect(editor.getByLabel("Table 3 row 2 column 3", { exact: true })).toHaveValue("Senior Bid Manager");
+
+  // Drag the panel's left border; the PDF takes the remaining width.
+  const handle = editor.getByRole("separator", { name: /Resize the side panel/ });
+  const box = await handle.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x - 240, box.y + 220, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(panelWidth).toBeGreaterThan(compact + 200);
+  await expect(sizes.getByRole("button", { name: "Expanded" })).toHaveAttribute("aria-pressed", "true");
+  await handle.focus();
+  await page.keyboard.press("Home");
+  await expect.poll(panelWidth).toBeLessThanOrEqual(compact + 2);
+
+  // Columns resize from their header border (editor display only).
+  const column = editor.locator(".spe-table th").nth(1);
+  const before = await column.evaluate((element) => element.getBoundingClientRect().width);
+  const columnHandle = editor.getByRole("separator", { name: "Resize column 2" });
+  const columnBox = await columnHandle.boundingBox();
+  await page.mouse.move(columnBox.x + columnBox.width / 2, columnBox.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(columnBox.x + 80, columnBox.y + 5, { steps: 4 });
+  await page.mouse.up();
+  expect(await column.evaluate((element) => element.getBoundingClientRect().width)).toBeGreaterThan(before + 40);
+
+  // Expand table: a large editor on the same unsaved state.
+  await editor.getByRole("button", { name: "Expand Table 3" }).click();
+  const dialog = page.getByRole("dialog", { name: "Table 3" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Table 3 row 2 column 3", { exact: true })).toHaveValue("Senior Bid Manager");
+  await dialog.getByLabel("Table 3 row 3 column 2", { exact: true }).fill("+971 2 639 7441");
+  await dialog.getByRole("button", { name: "Insert a row below Table 3 row 1" }).click();
+  await dialog.getByLabel("Table 3 row 2 column 1", { exact: true }).fill("Mobile");
+  await dialog.getByRole("button", { name: "Move Table 3 row 2 down" }).click();
+  await dialog.getByRole("button", { name: "Remove Table 3 row 4" }).click();
+  const dialogAxe = await new AxeBuilder({ page }).include(".spe-table-dialog").withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+  expect(dialogAxe.violations).toEqual([]);
+  await page.screenshot({ path: testInfo.outputPath("edit-table-expanded.png") });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(editor.getByLabel("Table 3 row 3 column 1", { exact: true })).toHaveValue("Mobile");
+
+  // Save stays reachable at the end of a long scroll, and saves the existing block structure.
+  await editor.getByLabel("Reason for the edit").fill("Contact details completed");
+  await editor.locator(".spe-panel").evaluate((element) => { element.scrollTop = 0; });
+  await expect(editor.getByRole("button", { name: "Save & update PDF" })).toBeInViewport();
+  await editor.getByRole("button", { name: "Save & update PDF" }).click();
+  await expect(editor.getByText("Saved as proposal version 4.", { exact: false })).toBeVisible({ timeout: 20000 });
+  const edit = state.mutations.find((item) => item.action === "edit");
+  expect(edit.body.blocks[2]).toMatchObject({
+    type: "table",
+    ref: 2,
+    columns: ["Detail", "Accounting and finance contact", "Bid process and tender contact"],
+    rows: [
+      ["Name", "[Insert name]", long],
+      ["Position", "[Insert position]", "Senior Bid Manager"],
+      ["Mobile", "", ""],
+    ],
+  });
+  expect(JSON.stringify(edit.body)).not.toContain("width");
+  const bounds = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
+  expect(bounds.scroll).toBeLessThanOrEqual(bounds.width + 1);
+  expect(state.pageErrors).toEqual([]);
+});
+
 test("sections are approved and rewritten from the review canvas, following the PDF page", async ({
   page,
 }) => {

@@ -943,6 +943,13 @@ function RecordDrawer({
 
 export default function SalesLifecycleArea() {
   const { area } = useParams();
+  const [workspaceCounts, setWorkspaceCounts] = useState({});
+
+  // A new route area must render with fresh state before its children load records.
+  return <SalesAreaWorkspace key={area} area={area} workspaceCounts={workspaceCounts} setWorkspaceCounts={setWorkspaceCounts} />;
+}
+
+function SalesAreaWorkspace({ area, workspaceCounts, setWorkspaceCounts }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [clientFormOptions, setClientFormOptions] = useState(null);
   const config = AREAS[area];
@@ -962,7 +969,6 @@ export default function SalesLifecycleArea() {
   const [editEpoch, setEditEpoch] = useState(0);
   const editBaseline = useRef(null);
   const [saving, setSaving] = useState(false);
-  const [workspaceCounts, setWorkspaceCounts] = useState({});
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [actionDialog, setActionDialog] = useState(null);
   const handleBidReadiness = useCallback((ready) => {
@@ -989,13 +995,6 @@ export default function SalesLifecycleArea() {
     return false;
   }, []);
 
-  useEffect(() => {
-    ++recordRequest.current;
-    setRecord(null); setRecordError(""); setRecordLoading(false); setFullRecordOpen(false);
-    setRows([]); setQuery(""); setError(""); setEditing(false); setSaving(false);
-    setRegistrationOpen(false); setActionDialog(null); setActionWarnings([]);
-  }, [area]);
-
   const load = useCallback(async () => {
     if (!config) return;
     const request = ++listRequest.current;
@@ -1019,7 +1018,7 @@ export default function SalesLifecycleArea() {
     } finally {
       if (request === listRequest.current) setLoading(false);
     }
-  }, [area, config]);
+  }, [area, config, setWorkspaceCounts]);
 
   useEffect(() => {
     const requests = [listRequest, recordRequest];
@@ -1045,7 +1044,7 @@ export default function SalesLifecycleArea() {
     return () => {
       mounted = false;
     };
-  }, [area]);
+  }, [area, setWorkspaceCounts]);
 
   const openRecord = useCallback(
     async (rowOrId, showFull = true, workspaceView = null) => {
@@ -2206,6 +2205,12 @@ export default function SalesLifecycleArea() {
     </div>
   );
 }
+
+SalesAreaWorkspace.propTypes = {
+  area: PropTypes.string,
+  workspaceCounts: PropTypes.objectOf(PropTypes.number).isRequired,
+  setWorkspaceCounts: PropTypes.func.isRequired,
+};
 
 Metric.propTypes = {
   label: PropTypes.string.isRequired,

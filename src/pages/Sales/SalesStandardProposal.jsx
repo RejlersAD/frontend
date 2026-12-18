@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   Loader2,
+  PencilLine,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -18,6 +19,7 @@ import {
 import salesService from "../../services/sales.service";
 import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
+import SalesProposalFields from "./SalesProposalFields";
 import SalesProposalFolderSource from "./SalesProposalFolderSource";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { scanProgress, scanStage } from "./backgroundProgressPresentation";
@@ -286,6 +288,9 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
 
   const current = workspace?.current?.content || null;
   const version = workspace?.current?.version || null;
+  // Submission-order proposals record their open "[Insert …]" fields; they are filled and finalized here.
+  const hasFields = Array.isArray(current?.build_meta?.open_fields);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const status = useMemo(() => proposalStatus(current, job), [current, job]);
   const sections = useMemo(() => reviewSections(current), [current]);
   // Sections that accept uploaded documents: evidence sections, and authored sections such as
@@ -598,18 +603,19 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
         ? `${section.title} approved.`
         : `${section.title} returned for changes.`,
     );
-  const rebuild = (section, reason = note.trim()) =>
+  const rebuild = (section, reason = note.trim(), evidenceOnly = false) =>
     run(
       `rebuild-${section.key}`,
       async () => {
         const result = await salesService.regenerateTechnicalProposalSection(
           quoteId,
           section.key,
-          { expected_version: version, reason },
+          { expected_version: version, reason, ...(evidenceOnly && { evidence_only: true }) },
         );
         setJob(result.job);
+        return result.job;
       },
-      `${section.title} is being rebuilt.`,
+      evidenceOnly ? `Adding documents to ${section.title}.` : `${section.title} is being rebuilt.`,
     );
   const download = (format) =>
     run(`download-${format}`, async () => {
@@ -797,6 +803,18 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   <RefreshCw size={15} aria-hidden="true" />
                   {busy === "folder-preview" ? "Checking…" : "Proposal folder"}
                 </button>
+                {hasFields && (
+                  <button
+                    type="button"
+                    className={`spg-button ${fieldsOpen ? "spg-active" : ""}`}
+                    aria-expanded={fieldsOpen}
+                    onClick={() => setFieldsOpen((open) => !open)}
+                    title="Fill the open fields and finalize the proposal"
+                  >
+                    <PencilLine size={15} aria-hidden="true" />
+                    Fields ({current.build_meta.open_fields.length})
+                  </button>
+                )}
                 <button type="button" className="spg-button" disabled={Boolean(busy)} onClick={reviewSummary}>
                   <FileText size={15} aria-hidden="true" />
                   {busy === "review-summary" ? "Preparing…" : "Review summary"}
@@ -816,6 +834,19 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
           </div>
 
           {folderPreview && <FolderUpdatePanel preview={folderPreview} busy={busy} onApply={applyFolder} onClose={() => setFolderPreview(null)} />}
+
+          {hasFields && fieldsOpen && (
+            <SalesProposalFields
+              quoteId={quoteId}
+              version={version}
+              disabled={generating || Boolean(busy)}
+              onQueued={(queued) => {
+                setJob(queued);
+                setNotice("The proposal is being updated. Word, PDF and the section files follow.");
+              }}
+              onClose={() => setFieldsOpen(false)}
+            />
+          )}
 
           {(generating || (job?.status === "failed" && !status.system)) && (
             <Progress
@@ -1241,8 +1272,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                       disabled={generating}
                       onInclude={async (item) => {
                         const ready = await run(`include-${item.key}`, () => includeEvidence(quoteId, dealId, item.key, setNotice));
-                        if (ready) rebuild(item, note.trim() || "Company evidence updated");
-                        return Boolean(ready);
+                        return Boolean(ready && await rebuild(item, note.trim() || "Company evidence updated", true));
                       }}
                     />
                   )}
