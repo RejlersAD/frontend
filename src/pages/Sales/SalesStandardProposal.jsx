@@ -9,6 +9,7 @@ import {
   Eye,
   FileText,
   Loader2,
+  PencilLine,
   RefreshCw,
   RotateCcw,
   ShieldAlert,
@@ -18,6 +19,7 @@ import {
 import salesService from "../../services/sales.service";
 import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
+import SalesProposalFields from "./SalesProposalFields";
 import SalesProposalFolderSource from "./SalesProposalFolderSource";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { scanProgress, scanStage } from "./backgroundProgressPresentation";
@@ -286,6 +288,9 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
 
   const current = workspace?.current?.content || null;
   const version = workspace?.current?.version || null;
+  // Submission-order proposals record their open "[Insert …]" fields; they are filled and finalized here.
+  const hasFields = Array.isArray(current?.build_meta?.open_fields);
+  const [fieldsOpen, setFieldsOpen] = useState(false);
   const status = useMemo(() => proposalStatus(current, job), [current, job]);
   const sections = useMemo(() => reviewSections(current), [current]);
   // Sections that accept uploaded documents: evidence sections, and authored sections such as
@@ -797,6 +802,18 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   <RefreshCw size={15} aria-hidden="true" />
                   {busy === "folder-preview" ? "Checking…" : "Proposal folder"}
                 </button>
+                {hasFields && (
+                  <button
+                    type="button"
+                    className={`spg-button ${fieldsOpen ? "spg-active" : ""}`}
+                    aria-expanded={fieldsOpen}
+                    onClick={() => setFieldsOpen((open) => !open)}
+                    title="Fill the open fields and finalize the proposal"
+                  >
+                    <PencilLine size={15} aria-hidden="true" />
+                    Fields ({current.build_meta.open_fields.length})
+                  </button>
+                )}
                 <button type="button" className="spg-button" disabled={Boolean(busy)} onClick={reviewSummary}>
                   <FileText size={15} aria-hidden="true" />
                   {busy === "review-summary" ? "Preparing…" : "Review summary"}
@@ -816,6 +833,19 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
           </div>
 
           {folderPreview && <FolderUpdatePanel preview={folderPreview} busy={busy} onApply={applyFolder} onClose={() => setFolderPreview(null)} />}
+
+          {hasFields && fieldsOpen && (
+            <SalesProposalFields
+              quoteId={quoteId}
+              version={version}
+              disabled={generating || Boolean(busy)}
+              onQueued={(queued) => {
+                setJob(queued);
+                setNotice("The proposal is being updated. Word, PDF and the section files follow.");
+              }}
+              onClose={() => setFieldsOpen(false)}
+            />
+          )}
 
           {(generating || (job?.status === "failed" && !status.system)) && (
             <Progress

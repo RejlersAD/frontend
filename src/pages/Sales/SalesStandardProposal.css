@@ -860,3 +860,89 @@ section.ssp .ssp-note {
 .ssp-folder-source { display: grid; gap: 8px; }
 .ssp-folder-source select { min-height: 34px; max-width: 100%; border: 1px solid #dde5f2; border-radius: 6px; }
 .ssp-folder-source .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Fields and Finalize (submission-order proposals) */
+.spf-panel {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.spf-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.spf-head h4 {
+  margin: 0;
+}
+.spf-head .ssp-actions {
+  margin-top: 0;
+}
+.spf-section {
+  border: 1px solid #dce3ee;
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+.spf-section summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.spf-field {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid #eef1f7;
+}
+.spf-field label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.spf-field label small {
+  color: #53627b;
+}
+.spf-field input,
+.spf-person input {
+  width: 100%;
+  max-width: 640px;
+  padding: 6px 8px;
+  border: 1px solid #c8d1df;
+  border-radius: 6px;
+}
+.spf-suggestions,
+.spf-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.spf-person {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  background: #f8faff;
+  border-radius: 6px;
+}
+.spf-person label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #3c4a63;
+}
+.spf-open {
+  color: #922b35;
+  background: #fff2f3;
+  border-radius: 6px;
+  padding: 8px 12px;
+  max-height: 260px;
+  overflow: auto;
+}
