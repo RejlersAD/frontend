@@ -158,10 +158,20 @@ const EligibilityBadge = ({ value, compact = false }) => value === 'eligible'
     ? <ToneBadge tone="amber"><ExclamationTriangleIcon className="h-3 w-3" />{compact ? 'Conditional' : 'Eligible with conditions'}</ToneBadge>
     : <ToneBadge tone="red"><XMarkIcon className="h-3 w-3" />{compact ? 'Blocked' : 'Not eligible'}</ToneBadge>;
 
-const Kpi = ({ label, value, icon: Icon, tone, active, onClick }) => (
+const NO_FILTERS = { eligibility: 'all', compliance: 'all', category: 'all', country: 'all', readiness: 'all', risk: 'all', duplicates: 'all' };
+// One rule per summary card, used for both its number and the list it opens, so the two always agree.
+const CARD_RULES = {
+  eligible: (state) => state.eligibility === 'eligible',
+  review: (state) => state.eligibility !== 'eligible' || state.readiness.score < 75,
+  expiring: (state) => state.expiring,
+  incomplete: (state) => state.readiness.score < 85,
+  highRisk: (state) => state.risk === 'high',
+};
+
+const Kpi = ({ label, value, hint, icon: Icon, tone, active, onClick }) => (
   <button type="button" onClick={onClick} aria-pressed={active} className={cx('flex min-h-16 items-center gap-2.5 rounded-lg border bg-white px-3 py-2 text-left shadow-sm transition hover:border-blue-300 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500', active ? 'border-blue-400 ring-1 ring-blue-100' : 'border-slate-200')}>
     <span className={cx('grid h-8 w-8 shrink-0 place-items-center rounded-md', tone)}><Icon className="h-4 w-4" /></span>
-    <span><span className="metric-label block">{label}</span><span className="metric-value mt-0.5 block text-slate-950">{value}</span></span>
+    <span><span className="metric-label block">{label}</span><span className="metric-value mt-0.5 block text-slate-950">{value}</span>{hint && <span className="metadata block">{hint}</span>}</span>
   </button>
 );
 
@@ -178,6 +188,7 @@ EligibilityBadge.propTypes = {
 Kpi.propTypes = {
   label: PropTypes.string.isRequired,
   value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
+  hint: PropTypes.string,
   icon: PropTypes.elementType.isRequired,
   tone: PropTypes.string.isRequired,
   active: PropTypes.bool.isRequired,
@@ -202,8 +213,8 @@ const SupplierManagementWorkspace = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState({ eligibility: 'all', compliance: 'all', category: 'all', country: 'all', readiness: 'all', risk: 'all' });
-  const [activeView, setActiveView] = useState('suppliers');
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [activeCard, setActiveCard] = useState('');
   const [selected, setSelected] = useState(null);
   const [profileTab, setProfileTab] = useState('overview');
   const [checked, setChecked] = useState([]);
@@ -260,27 +271,14 @@ const SupplierManagementWorkspace = () => {
     return new Set([...groups.values()].filter((ids) => ids.length > 1).flat());
   }, [suppliers]);
 
-  const metrics = useMemo(() => {
-    const enriched = suppliers.map((supplier) => governance(supplier));
-    return {
-      total: suppliers.length,
-      eligible: enriched.filter((item) => item.eligibility === 'eligible').length,
-      review: enriched.filter((item) => item.eligibility !== 'eligible' || item.readiness.score < 75).length,
-      expiring: enriched.filter((item) => item.expiring).length,
-      completeness: enriched.length ? Math.round(enriched.reduce((sum, item) => sum + item.readiness.score, 0) / enriched.length) : 0,
-      highRisk: enriched.filter((item) => item.risk === 'high').length,
-    };
-  }, [suppliers]);
-
   const categories = useMemo(() => [...new Set(suppliers.flatMap((supplier) => supplier.categories || []))].sort(), [suppliers]);
   const countries = useMemo(() => [...new Set(suppliers.map((supplier) => supplier.country).filter(Boolean))].sort(), [suppliers]);
-  const displayed = useMemo(() => suppliers.filter((supplier) => {
-    if (dashboard.ids && !dashboard.ids.has(String(supplier.id))) return false;
-    const state = governance(supplier);
+  const scoped = useMemo(() => suppliers.filter((supplier) => !dashboard.ids || dashboard.ids.has(String(supplier.id))), [dashboard.ids, suppliers]);
+  // Search and dropdown filters only; the summary cards count within this list.
+  const matching = useMemo(() => scoped.map((supplier) => ({ supplier, state: governance(supplier) })).filter(({ supplier, state }) => {
     const haystack = [supplier.name, supplier.vendor_code, supplier.email, supplier.country, supplier.contact_person, ...(supplier.categories || [])].join(' ').toLowerCase();
     if (search && !haystack.includes(search.toLowerCase())) return false;
-    if (activeView === 'compliance' && !state.conditions.length) return false;
-    if (activeView === 'duplicates' && !duplicateIds.has(supplier.id)) return false;
+    if (filters.duplicates === 'only' && !duplicateIds.has(supplier.id)) return false;
     if (filters.eligibility !== 'all' && state.eligibility !== filters.eligibility) return false;
     if (filters.compliance === 'expiring' && !state.expiring) return false;
     if (filters.compliance === 'expired' && !state.expired) return false;
@@ -291,14 +289,25 @@ const SupplierManagementWorkspace = () => {
     if (filters.readiness === 'incomplete' && state.readiness.score >= 85) return false;
     if (filters.risk !== 'all' && state.risk !== filters.risk) return false;
     return true;
-  }), [activeView, dashboard.ids, duplicateIds, filters, search, suppliers]);
+  }), [duplicateIds, filters, scoped, search]);
+  const metrics = useMemo(() => ({
+    ...Object.fromEntries(Object.entries(CARD_RULES).map(([key, rule]) => [key, matching.filter(({ state }) => rule(state)).length])),
+    completeness: matching.length ? Math.round(matching.reduce((sum, { state }) => sum + state.readiness.score, 0) / matching.length) : 0,
+  }), [matching]);
+  const displayed = useMemo(() => matching
+    .filter(({ state }) => !activeCard || CARD_RULES[activeCard](state))
+    .map(({ supplier }) => supplier), [activeCard, matching]);
+  const filtered = Boolean(search) || Object.values(filters).some((value) => value !== 'all');
+  const toggleCard = (key) => setActiveCard((current) => current === key ? '' : key);
+  const showAll = () => { setFilters(NO_FILTERS); setSearch(''); setActiveCard(''); };
+  const cardValue = (value) => loading && !suppliers.length ? '—' : value;
 
   const pageSize = 10;
   const pageCount = Math.max(1, Math.ceil(displayed.length / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pagedSuppliers = displayed.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
-  useEffect(() => { setPage(1); }, [activeView, dashboard.ids, filters, search]);
+  useEffect(() => { setPage(1); }, [activeCard, dashboard.ids, filters, search]);
 
   const exportSuppliers = () => {
     const header = ['Vendor code', 'Legal name', 'Country', 'Contact', 'Email', 'Completeness', 'Eligibility', 'Risk'];
@@ -330,12 +339,6 @@ const SupplierManagementWorkspace = () => {
   };
 
   const selectedState = selected ? governance(selected) : null;
-  const viewTabs = [
-    ['suppliers', 'Vendors', metrics.total],
-    ['compliance', 'Compliance reviews', metrics.review],
-    ['duplicates', 'Duplicates', duplicateIds.size],
-    ['categories', 'Categories', categories.length],
-  ];
 
   return (
     <div className="supplier-workspace min-h-0 bg-slate-50 text-slate-900">
@@ -350,17 +353,13 @@ const SupplierManagementWorkspace = () => {
           </div>
         </header>
 
-        <nav className="supplier-view-tabs flex gap-5 overflow-x-auto border-b border-slate-200" aria-label="Vendor workspace views">
-          {viewTabs.map(([key, label, count]) => <button key={key} type="button" onClick={() => setActiveView(key)} className={cx('flex h-10 shrink-0 items-center gap-1.5 border-b-2 px-1 text-xs font-semibold', activeView === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-800')}>{label}<span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600">{count}</span></button>)}
-        </nav>
-
         <section className="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6" aria-label="Vendor governance metrics">
-          <Kpi label="Total vendors" value={metrics.total} icon={UserGroupIcon} tone="bg-blue-50 text-blue-600" active={activeView === 'suppliers'} onClick={() => setActiveView('suppliers')} />
-          <Kpi label="Eligible for procurement" value={metrics.eligible} icon={CheckCircleIcon} tone="bg-emerald-50 text-emerald-600" active={filters.eligibility === 'eligible'} onClick={() => setFilters((value) => ({ ...value, eligibility: value.eligibility === 'eligible' ? 'all' : 'eligible' }))} />
-          <Kpi label="Needs review" value={metrics.review} icon={ExclamationTriangleIcon} tone="bg-amber-50 text-amber-600" active={activeView === 'compliance'} onClick={() => setActiveView('compliance')} />
-          <Kpi label="Compliance expiring" value={metrics.expiring} icon={ClockIcon} tone="bg-red-50 text-red-600" active={filters.compliance === 'expiring'} onClick={() => setFilters((value) => ({ ...value, compliance: value.compliance === 'expiring' ? 'all' : 'expiring' }))} />
-          <Kpi label="Data completeness (avg)" value={metrics.completeness + '%'} icon={DocumentCheckIcon} tone="bg-sky-50 text-sky-600" active={false} onClick={() => setFilters((value) => ({ ...value, readiness: 'incomplete' }))} />
-          <Kpi label="High-risk vendors" value={metrics.highRisk} icon={ShieldCheckIcon} tone="bg-rose-50 text-rose-600" active={filters.risk === 'high'} onClick={() => setFilters((value) => ({ ...value, risk: value.risk === 'high' ? 'all' : 'high' }))} />
+          <Kpi label="Total vendors" value={cardValue(scoped.length)} hint={filtered ? matching.length + ' match your filters' : ''} icon={UserGroupIcon} tone="bg-blue-50 text-blue-600" active={!activeCard && !filtered} onClick={showAll} />
+          <Kpi label="Eligible for procurement" value={cardValue(metrics.eligible)} icon={CheckCircleIcon} tone="bg-emerald-50 text-emerald-600" active={activeCard === 'eligible'} onClick={() => toggleCard('eligible')} />
+          <Kpi label="Needs review" value={cardValue(metrics.review)} icon={ExclamationTriangleIcon} tone="bg-amber-50 text-amber-600" active={activeCard === 'review'} onClick={() => toggleCard('review')} />
+          <Kpi label="Compliance expiring" value={cardValue(metrics.expiring)} icon={ClockIcon} tone="bg-red-50 text-red-600" active={activeCard === 'expiring'} onClick={() => toggleCard('expiring')} />
+          <Kpi label="Data completeness (avg)" value={cardValue(metrics.completeness + '%')} hint={metrics.incomplete ? metrics.incomplete + ' below 85%' : ''} icon={DocumentCheckIcon} tone="bg-sky-50 text-sky-600" active={activeCard === 'incomplete'} onClick={() => toggleCard('incomplete')} />
+          <Kpi label="High-risk vendors" value={cardValue(metrics.highRisk)} icon={ShieldCheckIcon} tone="bg-rose-50 text-rose-600" active={activeCard === 'highRisk'} onClick={() => toggleCard('highRisk')} />
         </section>
 
         {error && <div className="mt-3 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"><span>{error}</span><button type="button" onClick={() => setError('')} aria-label="Dismiss error"><XMarkIcon className="h-5 w-5" /></button></div>}
@@ -381,8 +380,9 @@ const SupplierManagementWorkspace = () => {
                   ['country', [['all', 'Country'], ...countries.map((value) => [value, value])]],
                   ['readiness', [['all', 'Data readiness'], ['complete', 'Complete 85%+'], ['incomplete', 'Incomplete']]],
                   ['risk', [['all', 'Risk'], ['low', 'Low risk'], ['medium', 'Medium risk'], ['high', 'High risk']]],
+                  ['duplicates', [['all', 'Duplicates'], ['only', 'Possible duplicates (' + duplicateIds.size + ')']]],
                 ].map(([key, options]) => <label key={key} className="relative shrink-0"><span className="sr-only">{key}</span><select value={filters[key]} onChange={(event) => setFilters((value) => ({ ...value, [key]: event.target.value }))} className="h-7 appearance-none rounded-md border border-slate-300 bg-white pl-2.5 pr-6 text-[11px] font-medium text-slate-600 outline-none focus:border-blue-500">{options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><ChevronDownIcon className="pointer-events-none absolute right-1.5 top-1.5 h-3.5 w-3.5 text-slate-400" /></label>)}
-                <button type="button" onClick={() => { setFilters({ eligibility: 'all', compliance: 'all', category: 'all', country: 'all', readiness: 'all', risk: 'all' }); setSearch(''); setActiveView('suppliers'); }} className="h-8 shrink-0 rounded-lg px-3 text-[11px] font-semibold text-blue-700 hover:bg-blue-50">Clear filters</button>
+                <button type="button" onClick={showAll} className="h-8 shrink-0 rounded-lg px-3 text-[11px] font-semibold text-blue-700 hover:bg-blue-50">Clear filters</button>
               </div>
             </div>
 
@@ -394,7 +394,7 @@ const SupplierManagementWorkspace = () => {
                 </tr></thead>
                 <tbody className="table-cell">
                   {loading || dashboard.loading ? <tr className="supplier-directory-grid supplier-grid-state"><td className="h-56 text-center text-slate-500"><ArrowPathIcon className="mx-auto h-6 w-6 animate-spin" /><p className="mt-2">Loading vendor governance data…</p></td></tr>
-                    : displayed.length === 0 ? <tr className="supplier-directory-grid supplier-grid-state"><td className="h-56 text-center text-slate-500"><FunnelIcon className="mx-auto h-7 w-7" /><p className="mt-2 font-semibold">No vendors match this view</p><button type="button" onClick={() => { setSearch(''); setActiveView('suppliers'); }} className="mt-2 text-blue-700 underline">Reset view</button></td></tr>
+                    : displayed.length === 0 ? <tr className="supplier-directory-grid supplier-grid-state"><td className="h-56 text-center text-slate-500"><FunnelIcon className="mx-auto h-7 w-7" /><p className="mt-2 font-semibold">No vendors match this view</p><button type="button" onClick={showAll} className="mt-2 text-blue-700 underline">Reset view</button></td></tr>
                     : pagedSuppliers.map((supplier) => {
                       const state = governance(supplier);
                       const isSelected = selected?.id === supplier.id;
