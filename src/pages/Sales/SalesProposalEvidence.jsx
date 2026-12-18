@@ -233,7 +233,7 @@ export default function SalesProposalEvidence({
           )}
           {busy.startsWith("upload:")
             ? `Uploading ${progress}%`
-            : "Upload evidence"}
+            : "Upload Document"}
         </button>
         {pending && (
           <button

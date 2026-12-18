@@ -4,11 +4,13 @@ import {
   ArrowDown,
   ArrowUp,
   Link2,
+  Maximize2,
   Plus,
   Save,
   Trash2,
   Undo2,
 } from "lucide-react";
+import { AutoTextarea, TableDialog, TableGrid } from "./SalesProposalTableEditor";
 import {
   NEW_BLOCK_TYPES,
   editProblem,
@@ -28,9 +30,10 @@ const TYPE_LABEL = {
   figure: "Tender figure",
 };
 
-function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
+function Row({ row, index, count, disabled, sectionTitle, onChange, onMove, onRemove }) {
   const label = `${TYPE_LABEL[row.type]} ${index + 1}`;
   const set = (changes) => onChange({ ...row, ...changes });
+  const [expanded, setExpanded] = useState(false);
   if (row.type === "part") {
     return (
       <li className="spe-row spe-row-part">
@@ -54,6 +57,18 @@ function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
         )}
         {row.ref === null && <span className="spe-new">New</span>}
         <div className="spe-row-actions">
+          {row.type === "table" && (
+            <button
+              type="button"
+              className="spe-expand"
+              aria-label={`Expand ${label}`}
+              title="Open this table in a larger editor"
+              onClick={() => setExpanded(true)}
+            >
+              <Maximize2 size={14} aria-hidden="true" />
+              <span>Expand table</span>
+            </button>
+          )}
           <button
             type="button"
             aria-label={`Move ${label} up`}
@@ -104,9 +119,9 @@ function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
         </>
       )}
       {row.type === "paragraph" && (
-        <textarea
+        <AutoTextarea
           aria-label={`${label} text`}
-          rows={Math.min(12, Math.max(3, Math.ceil(row.text.length / 90)))}
+          minRows={3}
           value={row.text}
           maxLength={4000}
           disabled={disabled}
@@ -115,9 +130,9 @@ function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
       )}
       {row.type === "bullets" && (
         <>
-          <textarea
+          <AutoTextarea
             aria-label={`${label} introduction`}
-            rows={2}
+            minRows={2}
             placeholder="Introduction (optional)"
             value={row.text}
             maxLength={4000}
@@ -127,9 +142,8 @@ function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
           <ol className="spe-items">
             {row.items.map((item, itemIndex) => (
               <li key={itemIndex}>
-                <textarea
+                <AutoTextarea
                   aria-label={`${label} item ${itemIndex + 1}`}
-                  rows={2}
                   value={item}
                   maxLength={1000}
                   disabled={disabled}
@@ -167,94 +181,26 @@ function Row({ row, index, count, disabled, onChange, onMove, onRemove }) {
       )}
       {row.type === "table" && (
         <>
-          <textarea
+          <AutoTextarea
             aria-label={`${label} introduction`}
-            rows={2}
+            minRows={2}
             placeholder="Introduction (optional)"
             value={row.text}
             maxLength={4000}
             disabled={disabled}
             onChange={(event) => set({ text: event.target.value })}
           />
-          <div className="spe-table-wrap">
-            <table className="spe-table">
-              <thead>
-                <tr>
-                  {row.columns.map((column, c) => (
-                    <th key={c}>
-                      <input
-                        aria-label={`${label} column ${c + 1} name`}
-                        value={column}
-                        maxLength={120}
-                        disabled={disabled}
-                        onChange={(event) =>
-                          set({
-                            columns: row.columns.map((value, i) =>
-                              i === c ? event.target.value : value,
-                            ),
-                          })
-                        }
-                      />
-                    </th>
-                  ))}
-                  <th aria-label="Row actions" />
-                </tr>
-              </thead>
-              <tbody>
-                {row.rows.map((cells, r) => (
-                  <tr key={r}>
-                    {row.columns.map((_, c) => (
-                      <td key={c}>
-                        <textarea
-                          aria-label={`${label} row ${r + 1} column ${c + 1}`}
-                          rows={1}
-                          value={cells[c] || ""}
-                          maxLength={600}
-                          disabled={disabled}
-                          onChange={(event) =>
-                            set({
-                              rows: row.rows.map((values, i) =>
-                                i === r
-                                  ? row.columns.map((__, k) =>
-                                      k === c
-                                        ? event.target.value
-                                        : values[k] || "",
-                                    )
-                                  : values,
-                              ),
-                            })
-                          }
-                        />
-                      </td>
-                    ))}
-                    <td>
-                      <button
-                        type="button"
-                        aria-label={`Remove ${label} row ${r + 1}`}
-                        disabled={disabled || row.rows.length === 1}
-                        onClick={() =>
-                          set({ rows: row.rows.filter((_, i) => i !== r) })
-                        }
-                      >
-                        <Trash2 size={13} aria-hidden="true" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <button
-            type="button"
-            className="spe-link"
-            disabled={disabled || row.rows.length >= 300}
-            onClick={() =>
-              set({ rows: [...row.rows, row.columns.map(() => "")] })
-            }
-          >
-            <Plus size={13} aria-hidden="true" />
-            Add row
-          </button>
+          <TableGrid row={row} label={label} disabled={disabled} onChange={onChange} />
+          {expanded && (
+            <TableDialog
+              row={row}
+              label={label}
+              sectionTitle={sectionTitle}
+              disabled={disabled}
+              onChange={onChange}
+              onClose={() => setExpanded(false)}
+            />
+          )}
         </>
       )}
     </li>
@@ -266,6 +212,7 @@ Row.propTypes = {
   index: PropTypes.number.isRequired,
   count: PropTypes.number.isRequired,
   disabled: PropTypes.bool,
+  sectionTitle: PropTypes.string,
   onChange: PropTypes.func.isRequired,
   onMove: PropTypes.func.isRequired,
   onRemove: PropTypes.func.isRequired,
@@ -324,6 +271,7 @@ export default function SalesProposalSectionEditor({
             index={index}
             count={rows.length}
             disabled={disabled}
+            sectionTitle={section.title}
             onChange={(value) => update(index, value)}
             onMove={(offset) =>
               setRows((previous) => moveRow(previous, index, offset))
@@ -362,9 +310,10 @@ export default function SalesProposalSectionEditor({
       </div>
       <div className="spe-footer">
         <label htmlFor={`spe-reason-${section.key}`}>Reason for the edit</label>
-        <textarea
+        <AutoTextarea
           id={`spe-reason-${section.key}`}
-          rows={2}
+          minRows={2}
+          maxHeight={120}
           maxLength={500}
           value={reason}
           disabled={disabled}

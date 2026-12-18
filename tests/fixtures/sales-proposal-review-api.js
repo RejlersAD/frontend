@@ -504,6 +504,20 @@ export async function prepareProposalReview(page, configuration = {}) {
       const failure = state.generateErrors.shift();
       return route.fulfill({ status: failure.status, json: failure.json });
     }
+    // Signature and stamp placement ON/OFF: a re-render job like Generate.
+    if (
+      state.technicalWorkspace &&
+      path.endsWith(`/quotes/${proposalId}/workspace/signing/`)
+    ) {
+      state.mutations.push({ action: "signing", body, path });
+      state.editJobs = [
+        { id: "edit-job", status: "succeeded", attempts: 1, result_version: state.technicalWorkspace.current.version + 1 },
+      ];
+      return route.fulfill({
+        status: 202,
+        json: { job: { id: "edit-job", status: "queued", attempts: 0, summary: { mode: "edit" } } },
+      });
+    }
     if (
       state.technicalWorkspace &&
       path.endsWith(`/quotes/${proposalId}/workspace/generate/`)

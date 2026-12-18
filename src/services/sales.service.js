@@ -1524,6 +1524,40 @@ class SalesService {
     )).data;
   }
 
+  /** Open "[Insert …]" fields of a submission-order proposal, with company-data suggestions. */
+  async getTechnicalProposalFields(quoteId) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/fields/`,
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  /** Fill fields ({expected_version, reason, values: [{id, value}]} or person: {employee_id, group}). */
+  async fillTechnicalProposalFields(quoteId, payload) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/fields/`,
+      payload,
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  /** People for a person field: Employee Master Data the user may see, work contacts only. */
+  async searchTechnicalProposalFieldPeople(quoteId, query) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/fields/people/`,
+      { ...EMAIL_REQUEST_OPTIONS, params: { q: query } },
+    )).data;
+  }
+
+  /** Finalize: stamp, issue date and "Rev. N"; refused with open_items while anything is open. */
+  async finalizeTechnicalProposal(quoteId, payload) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/finalize/`,
+      payload,
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
   /** Technical Proposal folder updated in place (DEC-TP-001): preview, or store new versions. */
   async previewTechnicalProposalFolderUpdate(quoteId) {
     return (await apiClient.get(
@@ -1588,6 +1622,15 @@ class SalesService {
   async saveTechnicalProposalLayout(quoteId, payload) {
     return (await apiClient.post(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/layout/`,
+      payload,
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  /** Signature and company stamp placement ON/OFF ({ expected_version, reason, place }); re-renders. */
+  async setTechnicalProposalSigning(quoteId, payload) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/signing/`,
       payload,
       EMAIL_REQUEST_OPTIONS,
     )).data;

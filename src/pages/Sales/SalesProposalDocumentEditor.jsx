@@ -504,6 +504,12 @@ function SectionDocument({ section, quoteNumber, versionLabel, editable, busy, t
                   : `Generated ${generated}: edit it directly. Saving keeps your version in the PDF and Word file${section.kind === 'compliance' ? '' : ', in the template layout'}.`}
               </p>
             )}
+            {section.kind === 'evidence' && (
+              <p className="spde-generated-note">
+                Client form, rebuilt from the tender in the client&apos;s wording. Correct its text or layout here; numbering,
+                indents and tables keep the form&apos;s layout, and your version is kept when the proposal is generated again.
+              </p>
+            )}
             <input className="spde-section-title" aria-label="Section title" value={title} maxLength={200} disabled={!can}
               title="The contents page and divider page use this title" onChange={(event) => setTitle(event.target.value)} />
             <EditorContent editor={editor} />

@@ -17,14 +17,16 @@ const AI_JOB_ERRORS = new Set(["ai_provider_unavailable", "ai_provider_billing"]
 // What to do about each kind of gap (DEC-TP-001). Codes come from the build and the pre-generation check.
 const SUGGESTION = {
   RFT_STRUCTURE_UNRESOLVED: "Confirm the governing RFT and review the structure before generating.",
-  REQUIREMENT: "Rewrite the section that should answer it, with the requirement as the note.",
+  REQUIREMENT: "Check the source and existing proposal in Section review. An unmatched requirement is not proof of missing content.",
+  CONFIRMED_GAP: "A reviewer confirmed that the technical response is missing. Edit the returned section or request a rewrite.",
+  SOURCE_REVIEW: "Check the source references in the tender intelligence audit. These candidates are not confirmed obligations.",
   OPEN_POINT: "Get this from the bid team, then rewrite the section with the answer as the note.",
-  TB_AMENDMENT_UNRESOLVED: "Confirm which requirement the bulletin changes and rewrite the affected section with it.",
+  TB_AMENDMENT_UNRESOLVED: "Confirm which requirement the bulletin changes before deciding whether any text is missing.",
   EVIDENCE_REQUIRED: "Enclose the company evidence for this section (Write tab › Evidence), then generate again.",
   SECTION_NO_SOURCE: "Add the SOW/TOR for this section, then generate.",
   META_MISSING: "Select the RFT document, then generate.",
   PLANNING_NOT_CONNECTED: "Connect the Planning project.",
-  REQUIREMENT_NOT_ADDRESSED: "Rewrite the sections listed above.",
+  REQUIREMENT_NOT_ADDRESSED: "Verify the source and existing section text before making changes.",
   TENDER_SOURCE_COVERAGE_INCOMPLETE: "Resolve the document extraction issues before submission.",
   DELIVERABLE_REGISTER_REVIEW: "Check the recovered outputs against the package's discipline lists.",
   DELIVERABLE_REGISTER_UNRESOLVED: "Confirm the package deliverables against the cited scope documents.",
@@ -37,9 +39,8 @@ const SUGGESTION = {
 const PAGE_SIZE = 5;
 const fileName = (path) => String(path || "").split(/[\\/]/).pop();
 const REWRITABLE = new Set([
-  "REQUIREMENT",
+  "CONFIRMED_GAP",
   "OPEN_POINT",
-  "TB_AMENDMENT_UNRESOLVED",
 ]);
 const first = (value) => (Array.isArray(value) ? value[0] : value);
 // The server's own message, whatever field it is under (sources, analysis, detail, …).
@@ -71,16 +72,33 @@ export function missingContent(content, plan) {
     (content?.requirement_matrix || []).map((row) => [row.id, row]),
   );
   const hasIntelligence = content?.requirement_coverage?.schema === 'tender_intelligence_v1';
+  if (content?.requirement_coverage?.source_review) {
+    items.push({
+      id: "source-review",
+      code: "SOURCE_REVIEW",
+      group: "Source text requiring interpretation",
+      text: `${content.requirement_coverage.source_review} candidates need review outside the requirement matrix.`,
+      source: content.requirement_normalization?.artifact,
+    });
+  }
   for (const row of content?.compliance_matrix || []) {
     if (hasIntelligence ? row.release_resolved || !row.release_required : row.compliance_status === "Addressed") continue;
     const requirement = requirements[row.requirement_id] || {};
+    const gap = row.disposition === "confirmed_gap" && row.review?.section_key;
     items.push({
       id: `req-${row.requirement_id}`,
-      code: "REQUIREMENT",
-      group: hasIntelligence ? "Tender requirements awaiting resolution" : "Tender requirements not addressed",
+      code: gap ? "CONFIRMED_GAP" : "REQUIREMENT",
+      group: row.review_group || (row.response_status === "needs_checking"
+        ? "Needs checking: no matching response found"
+        : hasIntelligence ? "Tender requirements awaiting resolution" : "Tender requirements not addressed"),
+      response: row.response_excerpt,
+      possible: row.possible_coverage,
+      note: gap ? row.review_note : "",
       text: requirement.requirement_text || row.requirement_id,
-      section: hasIntelligence ? row.sections?.[0] || row.suggested_sections?.[0] : "",
-      source: [row.authority || requirement.authority, fileName(requirement.source_file)]
+      section: gap || (hasIntelligence ? row.sections?.[0] || row.suggested_sections?.[0] : ""),
+      source: [row.authority || requirement.authority, fileName(requirement.source_file),
+        requirement.source_location || (requirement.page ? `Page ${requirement.page}` : ""),
+        requirement.clause_location && `Clause ${requirement.clause_location}`]
         .filter(Boolean)
         .join(" · "),
     });
@@ -286,14 +304,28 @@ export default function SalesProposalNewVersion({
         rft_correction: rftCorrection,
       }),
     );
+  // Signature and company stamp switch (default OFF): ON places only the signature and stamp
+  // stored in RADAI; OFF leaves the same spaces empty. Later versions keep the setting.
+  const signingOn = current?.signing_place === true;
+  const switched = current?.signing_switched;
+  // RADAI_PROPOSAL_RULES §14 result of this version: always labelled "For Review".
+  const rulesCheck = current?.content?.rules_check;
+  const toggleSigning = () =>
+    start("signing", () =>
+      salesService.setTechnicalProposalSigning(proposalId, {
+        expected_version: current.version,
+        reason: `Signature and stamp placement ${signingOn ? "OFF" : "ON"}`,
+        place: !signingOn,
+      }),
+    );
   const aiUnavailable =
     job?.status === "failed" && job?.error_code === "ai_provider_unavailable";
   const aiBilling =
     job?.status === "failed" && job?.error_code === "ai_provider_billing";
   const rewrite = (item) => {
-    const key = targets[item.id] || item.section || sections[0]?.key;
+    const key = item.code === "CONFIRMED_GAP" ? item.section : targets[item.id] || item.section || sections[0]?.key;
     const prefix =
-      item.code === "REQUIREMENT"
+      item.code === "CONFIRMED_GAP"
         ? "Address this tender requirement"
         : "Address this missing item";
     return start(`rewrite-${item.id}`, () =>
@@ -339,6 +371,49 @@ export default function SalesProposalNewVersion({
             {busy === "generate-no-ai" ? "Starting…" : "Generate without AI"}
           </button>
         </div>
+        <div className="snv-signing">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={signingOn}
+            aria-describedby="snv-signing-help"
+            className={`snv-switch${signingOn ? " is-on" : ""}`}
+            disabled={locked}
+            onClick={toggleSigning}
+          >
+            <span className="snv-switch-track" aria-hidden="true">
+              <span className="snv-switch-thumb" />
+            </span>
+            Signature and stamp: {busy === "signing" ? "Updating…" : signingOn ? "ON" : "OFF"}
+          </button>
+          <span id="snv-signing-help" className="spe-muted">
+            {signingOn
+              ? "The signature and company stamp stored in RADAI are placed; a missing one is flagged, never substituted."
+              : "No signature or stamp is placed; the signing spaces are left empty, in the same layout."}
+            {switched?.by &&
+              ` Switched ${signingOn ? "ON" : "OFF"} by ${switched.by}${
+                switched.at ? ` on ${new Date(switched.at).toLocaleString()}` : ""
+              }.`}
+          </span>
+        </div>
+        {rulesCheck && (
+          <section className="snv-rules" aria-label="Rules check">
+            <p>
+              <span className="snv-rules-label">{rulesCheck.label || "For Review"}</span>{" "}
+              {rulesCheck.passed
+                ? "All rules checks pass."
+                : "Some rules checks fail; see the findings."}
+            </p>
+            <ul>
+              {Object.entries(rulesCheck.checks || {}).map(([area, check]) => (
+                <li key={area}>
+                  <strong>{area.charAt(0).toUpperCase() + area.slice(1)}:</strong>{" "}
+                  {check.pass ? "pass" : "fail"} – {check.detail}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
       {retry && !locked && (
         <div className="ssr-actions">
@@ -395,10 +470,12 @@ export default function SalesProposalNewVersion({
           <p>{checking
             ? "Reviewing the current proposal and tender requirements."
             : items.length
-            ? "Review issues by category. Open a requirement only when you are ready to choose its section and rewrite it."
+            ? "Review issues by category. A draft text match is not confirmation of compliance."
             : "The pre-generation check found no missing content."}</p>
           {current?.content?.requirement_coverage?.schema === 'tender_intelligence_v1' && (
-            <p>{current.content.requirement_coverage.mapped_requirements} mapped · {current.content.requirement_coverage.substantively_addressed} verified</p>
+            <p>{current.content.requirement_coverage.needs_checking !== undefined
+              ? `${current.content.requirement_coverage.answered} draft matches · ${current.content.requirement_coverage.substantively_addressed} verified${current.content.requirement_coverage.confirmed_gaps !== undefined ? ` · ${current.content.requirement_coverage.confirmed_gaps} confirmed gaps` : ""}`
+              : `${current.content.requirement_coverage.mapped_requirements} mapped · ${current.content.requirement_coverage.substantively_addressed} verified`}</p>
           )}
         </div>
       </section>
@@ -455,14 +532,17 @@ export default function SalesProposalNewVersion({
                     {item.source && <small className="snv-source" title={item.source}>{item.source}</small>}
                   </summary>
                   <div className="snv-item-body">
+                    {item.response && <p>Draft match: {item.response}</p>}
+                    {item.possible && <p>Possible coverage in {item.possible.section}: {item.possible.excerpt}</p>}
+                    {item.note && <p>Reviewer: {item.note}</p>}
                     {!hint && <small className="snv-hint">{SUGGESTION[item.code]}</small>}
                     {REWRITABLE.has(item.code) && sections.length > 0 && (
                       <div className="snv-rewrite">
                         <label htmlFor={`snv-${item.id}`}>Section to rewrite</label>
                         <select
                           id={`snv-${item.id}`}
-                          value={targets[item.id] || item.section || sections[0].key}
-                          disabled={locked}
+                          value={item.code === "CONFIRMED_GAP" ? item.section : targets[item.id] || item.section || sections[0].key}
+                          disabled={locked || item.code === "CONFIRMED_GAP"}
                           onChange={(event) => setTargets((previous) => ({ ...previous, [item.id]: event.target.value }))}
                         >
                           {sections.map((section) => <option key={section.key} value={section.key}>{section.title}</option>)}
