@@ -8,6 +8,7 @@ import { API_CONFIG } from '../config/enterpriseDashboard.config'
 import { getApprovalFilters, getEnabledApprovalTypes } from '../config/approvalsSystem.config'
 import { fetchCurrentUser } from '../store/slices/rbacSlice'
 import ApprovalDecisionSummary from '../components/approvals/ApprovalDecisionSummary'
+import ApprovalDeleteDialog, { canDeleteApproval } from '../components/approvals/ApprovalDeleteDialog'
 import ApprovalReviewDialog from '../components/approvals/ApprovalReviewDialog'
 import { QUEUE_LABELS, UNCONNECTED_QUEUES, approvalsCsv, filterApprovals, formatAge, formatDate, normalizeApproval, sortApprovals } from '../components/approvals/approvalQueue'
 import './ApprovalsPage.css'
@@ -28,6 +29,7 @@ export default function ApprovalsCommandCenter() {
   const [selection, setSelection] = useState(undefined)
   const [page, setPage] = useState(1)
   const [review, setReview] = useState(null)
+  const [deleting, setDeleting] = useState(null)
   const [settings, setSettings] = useState(false)
   const [analytics, setAnalytics] = useState(false)
   const [notice, setNotice] = useState('')
@@ -38,10 +40,10 @@ export default function ApprovalsCommandCenter() {
   const reviewOpen = useRef(false)
   const settingsButton = useRef(null)
   const reviewTrigger = useRef(null)
-  reviewOpen.current = !!review
+  reviewOpen.current = !!review || !!deleting
 
   useEffect(() => { if (token && !rbac) dispatch(fetchCurrentUser()) }, [dispatch, token, rbac])
-  useEffect(() => { setReview(null) }, [types, token])
+  useEffect(() => { setReview(null); setDeleting(null) }, [types, token])
 
   const refresh = useCallback(async () => {
     request.current?.abort()
@@ -185,7 +187,7 @@ export default function ApprovalsCommandCenter() {
     {failed.length > 0 && <div className="apc-status-message apc-status-message--error" role="alert"><ExclamationTriangleIcon aria-hidden="true" /><span>{failed.map(type => QUEUE_LABELS[type.id]).join(', ')} could not be loaded. Counts cover available queues only.</span><button className="apc-text-button" type="button" onClick={refresh}>Retry</button></div>}
     {restricted.length > 0 && <div className="apc-status-message" role="status"><InformationCircleIcon aria-hidden="true" /><span>{restricted.map(type => QUEUE_LABELS[type.id] || type.label).join(', ')}: review access is not assigned to your account. Counts include your available queues.</span></div>}
     {types.some(type => sources[type.id]?.truncated) && <div className="apc-status-message" role="status"><InformationCircleIcon aria-hidden="true" /><span>Some queues have more requests than can be loaded at once. Search, metrics and exports cover loaded requests; * marks a full queue count.</span></div>}
-    {notice && <div className="apc-status-message" role="status"><CheckCircleIcon aria-hidden="true" /><span>{notice}</span><button type="button" className="apc-icon-button" onClick={() => setNotice('')} aria-label="Dismiss export notification"><XMarkIcon aria-hidden="true" /></button></div>}
+    {notice && <div className="apc-status-message" role="status"><CheckCircleIcon aria-hidden="true" /><span>{notice}</span><button type="button" className="apc-icon-button" onClick={() => setNotice('')} aria-label="Dismiss notification"><XMarkIcon aria-hidden="true" /></button></div>}
       <section className="apc-table-panel apc-panel" aria-label="Approval requests" aria-busy={loading}>
         {loading ? <EmptyState icon={ArrowPathIcon} title="Loading your approval queues" description="Retrieving requests and their current approval steps." />
           : restrictedQueue ? <EmptyState icon={InformationCircleIcon} title="Review access not assigned" description={restrictedQueue.reason} />
@@ -206,9 +208,10 @@ export default function ApprovalsCommandCenter() {
       </section>
       <section className="apc-queue-health apc-panel" aria-label="Queue health"><h2><ChartBarIcon aria-hidden="true" />Queue health</h2><div><ClockIcon aria-hidden="true" /><span><small>Median decision time</small><strong title="Completed approval history is not connected">— <em>Not available</em></strong></span></div><div><ChartPieIcon aria-hidden="true" /><span><strong title="Completed approval history is not connected">— <em>Not available</em></strong><small>Within SLA</small></span></div><div><ClockIcon aria-hidden="true" /><span><small>Oldest item</small><strong>{noData || oldest === null ? '—' : formatAge(oldest)}</strong></span></div><button type="button" className="apc-text-button" aria-expanded={analytics} aria-controls="apc-queue-analytics" onClick={() => setAnalytics(value => !value)}>{analytics ? 'Hide analytics' : 'View analytics'}<ArrowRightIcon aria-hidden="true" /></button></section>
       {analytics && <section id="apc-queue-analytics" className="apc-analytics apc-panel"><h2>Queue coverage</h2><p>Approval metrics reflect connected queues. Completed decision history is needed for response time, weekly approvals and SLA performance.</p><QueueCoverage types={types} sources={sources} loading={loading} /></section>}
-    </div><ApprovalDecisionSummary item={selected} details={selected?._details} onClose={() => setSelection(null)} onReview={item => openReview(item)} onReject={item => openReview(item, 'reject')} canDecide={selected?._canDecide === true} busy={loading} /></div>
+    </div><ApprovalDecisionSummary item={selected} details={selected?._details} onClose={() => setSelection(null)} onReview={item => openReview(item)} onReject={item => openReview(item, 'reject')} onDelete={canDeleteApproval(selected, rbac) ? setDeleting : undefined} canDecide={selected?._canDecide === true} busy={loading} /></div>
     <footer className="apc-page-footer"><span><i className={failed.length ? 'is-partial' : ''} aria-hidden="true" />{loading ? 'Updating queues…' : updatedAt ? `Last refreshed ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Awaiting queue data'}</span><span>Authorized queues · Amounts in original currency · Record age shown</span></footer>
     {settings && <SettingsDialog onClose={closeSettings}><h2 id="apc-settings-title">Approval settings</h2><p>Your available queues follow the approval routes and permissions set in each workspace.</p><QueueCoverage types={types} sources={sources} loading={loading} /><div className="apc-settings-note"><InformationCircleIcon aria-hidden="true" /><span>Assignment, required signatures and approval stages are managed in the source workflow.</span></div><button type="button" className="apc-button" disabled={loading} onClick={refresh}><ArrowPathIcon aria-hidden="true" />Refresh queues</button></SettingsDialog>}
+    {deleting && <ApprovalDeleteDialog item={deleting} onClose={() => setDeleting(null)} onDeleted={reference => { setDeleting(null); setSelection(undefined); setNotice(`${reference} was deleted.`); refresh() }} />}
   </div>{review && review.types === types && review.token === token && <ApprovalReviewDialog item={review.item} initialAction={review.action} onClose={closeReview} onDecision={refresh} />}</>
 }
 
