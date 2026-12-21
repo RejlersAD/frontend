@@ -719,9 +719,9 @@ test("standard proposals can be edited in the canvas and the PDF is rebuilt as t
   await editor.getByLabel("Table 3 row 1 column 2").fill("6 months");
   await expect(
     editor.getByRole("button", { name: "Save & update PDF" }),
-  ).toBeDisabled();
-  await expect(editor.getByRole("alert")).toContainText(
-    "Add a reason for the edit.",
+  ).toBeEnabled();
+  await expect(editor.getByLabel("Reason for the edit")).toHaveValue(
+    /The work is completed within six months of kick-off\.[\s\S]*FEED \| 6 months/,
   );
   await editor
     .getByLabel("Reason for the edit")

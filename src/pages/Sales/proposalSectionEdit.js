@@ -95,6 +95,33 @@ export function isDirty(blocks, rows) {
   return JSON.stringify(toPayload(toEditable(blocks))) !== JSON.stringify(toPayload(rows));
 }
 
+function editedRowText(row) {
+  if (row.type === 'part') return '';
+  if (row.type === 'bullets') return [row.text, ...row.items].filter(Boolean).join('\n');
+  if (row.type === 'table') {
+    return [row.text, row.columns.join(' | '), ...row.rows.map((cells) => cells.join(' | '))]
+      .filter(Boolean).join('\n');
+  }
+  return row.text || '';
+}
+
+/** Concise audit reason generated from the reviewer's actual changed text. */
+export function automaticEditReason(blocks, rows) {
+  const original = toEditable(blocks);
+  const currentRefs = new Set(rows.filter((row) => row.ref !== null).map((row) => row.ref));
+  const removed = original.filter((row) => row.type !== 'part' && !currentRefs.has(row.ref))
+    .map((row) => `Removed:\n${editedRowText(row)}`);
+  const changed = rows.filter((row) => {
+    if (row.type === 'part') return false;
+    if (row.ref === null) return true;
+    const before = original.find((item) => item.ref === row.ref);
+    return !before || !same(payloadOf(before), payloadOf(row));
+  }).map((row) => editedRowText(row));
+  const details = [...removed, ...changed].filter(Boolean);
+  const text = details.length ? details.join('\n') : 'Reordered proposal content:';
+  return text.length > LIMITS.reason ? `${text.slice(0, LIMITS.reason - 1)}…` : text;
+}
+
 const tooLong = (value, limit) => value.trim().length > limit;
 const hasMarkup = (value) => MARKUP.test(value);
 
