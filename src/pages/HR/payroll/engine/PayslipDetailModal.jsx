@@ -1,4 +1,5 @@
 import { radaiConfirm } from '../../../../services/radaiDialog'
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import payrollEngineService, { downloadBlob } from '../../../../services/payrollEngine.service'
@@ -37,7 +38,7 @@ export default function PayslipDetailModal({ slip: initialSlip, runEditable, onC
       setItems(fresh.line_items || [])
       setRefreshKey(prev => prev + 1)  // Trigger change history reload
       onChanged?.()
-    } catch (e) { setError(e?.response?.data?.error || e.message) }
+    } catch (e) { setError(payrollError(e)) }
   }
 
   const handleDelete = async (id) => {
@@ -46,7 +47,7 @@ export default function PayslipDetailModal({ slip: initialSlip, runEditable, onC
     try {
       await payrollEngineService.deleteLineItem(id)
       await refresh()
-    } catch (e) { setError(e?.response?.data?.error || e.message) }
+    } catch (e) { setError(payrollError(e)) }
     finally { setBusy(false) }
   }
 
@@ -60,7 +61,7 @@ export default function PayslipDetailModal({ slip: initialSlip, runEditable, onC
       }
       setEditing(null)
       await refresh()
-    } catch (e) { setError(e?.response?.data?.error || e.message) }
+    } catch (e) { setError(payrollError(e)) }
     finally { setBusy(false) }
   }
 
@@ -78,18 +79,18 @@ export default function PayslipDetailModal({ slip: initialSlip, runEditable, onC
       setItems(updated.line_items || items)
       onChanged?.()
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
       await refresh()
     } finally {
       setSavingField(null)
     }
   }
 
-  const handleDownload = async () => {
+  const handleDownload = async (type) => {
     try {
-      const blob = await payrollEngineService.downloadPayslipXlsx(slip.id)
-      downloadBlob(blob, `payslip_${slip.employee_no}_${slip.run_cycle}.xlsx`)
-    } catch (e) { setError(e?.response?.data?.error || e.message) }
+      const blob = await (type === 'pdf' ? payrollEngineService.downloadPayslipPdf(slip.id) : payrollEngineService.downloadPayslipXlsx(slip.id))
+      downloadBlob(blob, `payslip_${slip.employee_no}_${slip.run_cycle}.${type}`)
+    } catch (e) { setError(payrollError(e)) }
   }
 
   const earnings = items.filter(i => i.kind === 'earning')
@@ -112,10 +113,16 @@ export default function PayslipDetailModal({ slip: initialSlip, runEditable, onC
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handleDownload}
+              onClick={() => handleDownload('pdf')}
               className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 hover:bg-slate-50"
             >
-              <HeroIcons.ArrowDownTrayIcon className="w-4 h-4" /> Download
+              <HeroIcons.ArrowDownTrayIcon className="w-4 h-4" /> Download PDF
+            </button>
+            <button
+              onClick={() => handleDownload('xlsx')}
+              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-300 hover:bg-slate-50"
+            >
+              <HeroIcons.ArrowDownTrayIcon className="w-4 h-4" /> Download Excel
             </button>
             <button
               onClick={onClose}

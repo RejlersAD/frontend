@@ -185,6 +185,15 @@
 .apc-settings-dialog > h2 { padding-right: 30px; font-size: 20px; }
 .apc-settings-dialog > p { margin-top: 8px; color: var(--apc-muted); font-size: 12px; }
 .apc-dialog-close { position: absolute; top: 16px; right: 16px; }
+.apc-delete-dialog { width: min(480px, calc(100vw - 32px)); }
+.apc-delete-dialog > .apc-delete-warning { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 10px 12px; border-radius: 6px; background: var(--apc-red-soft); color: var(--apc-text); }
+.apc-delete-dialog svg { flex: none; width: 18px; height: 18px; }
+.apc-delete-warning > svg { color: var(--apc-red); }
+.apc-delete-reason { display: grid; gap: 6px; margin-top: 14px; font-size: 12px; font-weight: 600; }
+.apc-delete-reason textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--apc-border); border-radius: 6px; background: var(--apc-surface); color: var(--apc-text); font: inherit; font-weight: 400; resize: vertical; }
+.apc-delete-dialog > .apc-delete-error { color: var(--apc-red); }
+.apc-delete-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.apc-delete-dialog .apc-button--danger { border-color: var(--apc-red); background: var(--apc-red); color: white; }
 .apc-settings-note { display: flex; align-items: flex-start; gap: 8px; background: var(--apc-blue-soft); padding: 12px; border-radius: 5px; margin-bottom: 15px; color: var(--apc-muted); font-size: 11px; }
 .apc-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .apc-spin { animation: apc-spin 1s linear infinite; }

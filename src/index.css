@@ -227,16 +227,6 @@ body {
   line-height: 2.25rem;
   font-weight: 700;
 }
-.supplier-workspace .supplier-view-tabs button {
-  font-size: var(--text-body-size);
-  line-height: var(--text-body-line);
-  font-weight: var(--font-semibold);
-}
-.supplier-workspace .supplier-view-tabs button span {
-  font-size: var(--text-caption-size);
-  line-height: var(--text-caption-line);
-  font-weight: var(--font-medium);
-}
 .supplier-workspace .supplier-search {
   font-size: var(--text-body-size);
   line-height: var(--text-body-line);

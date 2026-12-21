@@ -44,8 +44,10 @@
 .ak-dialog h4 { font-size: 16px; line-height: 22px; margin: 20px 0 8px; }
 .ak-dialog li { margin: 8px 0; color: #526071; }
 .ak-dialog .ak-open { background: #0757ff; color: #fff; border-color: #0757ff; }
+.ak-dialog .ak-open:hover:not(:disabled) { background: #0046d1; border-color: #0046d1; color: #fff; }
 .ak-dialog :focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
 .dark .ak-dialog, .dark .ak-dialog button, .dark .ak-dialog input { background: #172033; border-color: #334155; color: #e2e8f0; }
+.dark .ak-dialog button:not(.ak-open):hover:not(:disabled) { background: #26334a; border-color: #5b8dff; color: #e2e8f0; }
 .dark .ak-dialog :is(p, li) { color: #cbd5e1; }
 .dark .ak-layout article { border-color: #334155; }
 .dark .ak-layout nav button[aria-current=page] { background: #202343; color: #c7d2fe; border-color: #6366f1; }

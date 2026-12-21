@@ -3,9 +3,9 @@ import AxeBuilder from '@axe-core/playwright'
 
 test('Consolidator guidance is a searchable Engineering-only Help knowledge base', async ({ page }) => {
   await page.goto('/tests/fixtures/hmb-contextual-help.html')
-  await page.getByRole('button', { name: 'Open Engineering help' }).click()
+  await page.getByRole('button', { name: 'Open HMB Stream Table Consolidator help' }).click()
 
-  const drawer = page.getByRole('dialog', { name: 'Engineering Help' })
+  const drawer = page.getByRole('dialog', { name: 'Help: HMB Stream Table Consolidator' })
   await expect(drawer).toBeVisible()
   await expect(drawer).toContainText('Engineering only')
   await expect(drawer.getByLabel('Search knowledge base')).toBeVisible()
@@ -24,10 +24,10 @@ test('Consolidator guidance is a searchable Engineering-only Help knowledge base
 
 test('Engineering Help closes with Escape and restores focus', async ({ page }) => {
   await page.goto('/tests/fixtures/hmb-contextual-help.html')
-  const trigger = page.getByRole('button', { name: 'Open Engineering help' })
+  const trigger = page.getByRole('button', { name: 'Open HMB Stream Table Consolidator help' })
   await trigger.click()
-  await expect(page.getByRole('dialog', { name: 'Engineering Help' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Help: HMB Stream Table Consolidator' })).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Engineering Help' })).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Help: HMB Stream Table Consolidator' })).toHaveCount(0)
   await expect(trigger).toBeFocused()
 })

@@ -94,10 +94,10 @@ export default function AdjustmentModal({ open, adjustment, onClose, onSaved }) 
       .catch(() => setCatalog({}))
   }, [open, catalog])
 
-  // Load employees list for picker (cap at 500 — typical org)
+  // Load employees list for picker
   useEffect(() => {
     if (!open || employees.length > 0) return
-    payrollEngineService.listEmployees({ page_size: 500 })
+    payrollEngineService.listEmployees()
       .then((res) => {
         const list = Array.isArray(res) ? res : (res?.results || [])
         setEmployees(list)

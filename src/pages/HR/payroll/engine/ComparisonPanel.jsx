@@ -14,6 +14,7 @@ import { radaiConfirm } from '../../../../services/radaiDialog'
  * Used standalone in `ComparisonsHub` (global tab) and embedded inside
  * `RunDetail`. Soft-coded throughout via `payrollEngine.config.js`.
  */
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useMemo, useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 
@@ -143,7 +144,7 @@ export default function ComparisonPanel({
       setDetails(map)
       setActiveId((cur) => (cur && map[cur]) ? cur : list[0].id)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setLoading(false)
     }
@@ -159,7 +160,7 @@ export default function ComparisonPanel({
       const list = Array.isArray(data) ? data : (data?.results ?? [])
       setFilteredRows(list)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setRowsLoading(false)
     }
@@ -209,7 +210,7 @@ export default function ComparisonPanel({
       } catch (e) {
         updateQueueEntry(entry.id, {
           status: 'error',
-          error: e?.response?.data?.error || e.message,
+          error: payrollError(e),
         })
       }
     }
@@ -229,7 +230,7 @@ export default function ComparisonPanel({
       await refreshHistoryAndDetails()
       if (activeId === id) setActiveId(null)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     }
   }
 
@@ -240,7 +241,7 @@ export default function ComparisonPanel({
       const blob = await payrollEngineService.downloadComparisonXlsx(id)
       downloadBlob(blob, `comparison_${cmp.run_cycle_code}_${cmp.source_profile}_${id}.xlsx`)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     }
   }
 

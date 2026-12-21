@@ -28,7 +28,7 @@ export function ProfileLeaveSummary({ leaveRecord, requests = [], loading, typeC
   const approved = requests.filter(request => request.status?.toUpperCase() === 'APPROVED')
   const pending = requests.filter(request => pendingStatuses.includes(request.status?.toUpperCase()))
   const metrics = [
-    ['Available annual leave', leaveRecord ? `${days(leaveRecord.leave_balance)} days` : '\u2014', leaveRecord ? `${days(leaveRecord.total_earned)} days earned` : 'Balance not configured', 'blue'],
+    ['Available annual leave', leaveRecord ? `${days(leaveRecord.leave_balance)} days` : '\u2014', leaveRecord ? `${days(leaveRecord.total_earned)} days earned in ${leaveRecord.year}${Number(leaveRecord.carryforward) ? ` + ${days(leaveRecord.carryforward)} carried from ${leaveRecord.year - 1}` : ''}` : 'Balance not configured', 'blue'],
     ['Approved leave', duration(approved.reduce((total, request) => total + leaveDaysInYear(request, LEAVE_YEAR), 0)), `All leave types in ${LEAVE_YEAR}`, 'emerald'],
     ['Awaiting approval', pending.length, `${pending.filter(request => request.status?.toUpperCase() === 'PENDING').length} with manager / ${pending.filter(request => request.status?.toUpperCase() === 'RM_APPROVED').length} with HR`, 'amber'],
     ['Encashed annual leave', leaveRecord ? `${days(leaveRecord.total_encashed)} days` : '\u2014', 'Recorded leave encashment', 'indigo'],

@@ -1,3 +1,4 @@
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import payrollEngineService from '../../../../services/payrollEngine.service'
@@ -62,7 +63,7 @@ export default function InlineChangeHistory({ payslipId, kind }) {
       )
       setChanges(filtered)
     } catch (err) {
-      setError(err?.response?.data?.error || err.message || 'Failed to load change history')
+      setError(payrollError(err))
     } finally {
       setLoading(false)
     }

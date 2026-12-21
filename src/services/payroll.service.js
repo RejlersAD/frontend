@@ -131,6 +131,13 @@ const payrollService = {
   runLeaveEncashment: (data = {}) =>
     unwrap(apiClient.post(`${BASE}/leave-encashment/run/`, data)),
 
+  // ── New leave year (super administrator only) ──────────────────────────────
+  previewLeaveYear: (params = {}) =>
+    unwrap(apiClient.get(`${BASE}/leave-year/`, { params, suppressErrorToast: true })),
+
+  openLeaveYear: (data) =>
+    unwrap(apiClient.post(`${BASE}/leave-year/`, data, { suppressErrorToast: true })),
+
   // ── Public Holidays (Abu Dhabi / UAE official calendar + HR-added) ────────
   // List: any authenticated user may read.
   // Create/update/deactivate: HR Manager only (enforced by backend).

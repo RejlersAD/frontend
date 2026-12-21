@@ -56,3 +56,27 @@
   .ai-adoption-workspace.ad-reference-workspace .ad-kpi strong { font-size: 24px; line-height: 30px; }
   .ai-adoption-workspace.ad-reference-workspace .ad-header-actions { width: 100%; }
 }
+
+/* One grid for every tab: shared edges and 16px between blocks. */
+.ai-adoption-workspace.ad-reference-workspace .ad-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 24px; margin-bottom: 16px; }
+.ai-adoption-workspace.ad-reference-workspace .ad-header-actions { margin: 0; padding: 0; flex-wrap: nowrap; }
+.ai-adoption-workspace.ad-reference-workspace .ad-header-actions button { min-height: 40px; white-space: nowrap; }
+.ad-header-filters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.ai-adoption-workspace.ad-reference-workspace .ad-period-control { border-radius: 6px; }
+.ai-adoption-workspace.ad-reference-workspace .ad-period-control select { flex: 1; min-height: 38px; height: 38px; }
+.ai-adoption-workspace.ad-reference-workspace :is(.ad-tabs, .ad-health-strip, .ad-findings, .ad-back) { margin-bottom: 16px; }
+.ai-adoption-workspace.ad-reference-workspace .ad-tabs button { flex: 0 0 auto; }
+.ai-adoption-workspace.ad-reference-workspace .ad-health-strip > span:last-child { border-right: 0; }
+.ai-adoption-workspace.ad-reference-workspace .ad-health-strip .ad-link { color: #92400e; }
+.dark .ai-adoption-workspace.ad-reference-workspace .ad-health-strip .ad-link { color: #fde68a; background: transparent; }
+.ai-adoption-workspace.ad-reference-workspace .ad-contribution-layout { align-items: stretch; }
+@media(max-width: 1000px) {
+  .ai-adoption-workspace.ad-reference-workspace .ad-header { grid-template-columns: minmax(0, 1fr); }
+}
+@media(max-width: 600px) {
+  .ad-header-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ai-adoption-workspace.ad-reference-workspace .ad-header-filters select { width: 100%; max-width: none; padding-inline: 8px; }
+  .ai-adoption-workspace.ad-reference-workspace .ad-header-actions { flex-wrap: wrap; }
+  .ai-adoption-workspace.ad-reference-workspace .ad-tabs { gap: 0; }
+  .ai-adoption-workspace.ad-reference-workspace .ad-tabs button { padding-inline: 8px; }
+}

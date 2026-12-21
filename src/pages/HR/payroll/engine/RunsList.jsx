@@ -1,4 +1,5 @@
 import { radaiConfirm, radaiPrompt } from '../../../../services/radaiDialog'
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useMemo, useState, useRef } from 'react'
 import { useSelector } from 'react-redux'
 import * as HeroIcons from '@heroicons/react/24/outline'
@@ -9,6 +10,7 @@ import {
   RUN_COLUMNS,
   RUN_DELETABLE_STATUSES,
   canForcePayrollRun,
+  WORKFLOW_STATUS,
 } from '../../../../config/payrollEngine.config'
 import StatusBadge from './StatusBadge'
 import MonthYearPicker from './MonthYearPicker'
@@ -66,7 +68,7 @@ export default function RunsList({ onSelectRun }) {
       const data = await payrollEngineService.listRuns({ page_size: 500 })
       setRuns(Array.isArray(data) ? data : (data?.results ?? []))
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setLoading(false)
     }
@@ -74,7 +76,30 @@ export default function RunsList({ onSelectRun }) {
 
   useEffect(() => { load() }, [])
 
+  const draftForPeriod = runs.find((r) => (
+    r.year === period.year && r.month === period.month && r.status === WORKFLOW_STATUS.DRAFT
+  ))
+  const draftWorkingDays = draftForPeriod?.working_days_in_month
+
+  // A rebuild starts from the working days already saved on the draft.
+  useEffect(() => {
+    setWorkingDays(draftWorkingDays ?? DEFAULT_WORKING_DAYS)
+  }, [period.year, period.month, draftWorkingDays])
+
   const handleGenerate = async () => {
+    const importing = genMode === 'import'
+    if (draftForPeriod && (importing ? importFile : overwrite)) {
+      const salarySource = importing ? 'the Excel file' : 'the employee records'
+      const ok = await radaiConfirm(
+        `Rebuild the draft for ${draftForPeriod.cycle_code}?\n\n` +
+        `Salaries, leave and attendance are read again. Salary figures or days typed directly ` +
+        `on a payslip are replaced by ${salarySource}.\n\n` +
+        `Bonuses, deductions and lines added by hand are kept.` +
+        (importing ? ' Items from an earlier Excel import are replaced for the people in the file.' : '') +
+        `\n\nA bulk deduction keeps its current amount. Apply it again if allowances changed.`,
+      )
+      if (!ok) return
+    }
     setGenerating(true)
     setError(null)
     try {
@@ -91,7 +116,7 @@ export default function RunsList({ onSelectRun }) {
       await load()
       onSelectRun?.(run)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setGenerating(false)
     }
@@ -101,13 +126,15 @@ export default function RunsList({ onSelectRun }) {
     try {
       const blob = await payrollEngineService.downloadRunMasterXlsx(run.id)
       downloadBlob(blob, `payroll_master_${run.cycle_code}.xlsx`)
-    } catch (e) { setError(e?.response?.data?.error || e.message) }
+    } catch (e) { setError(payrollError(e)) }
   }
 
   const handleDelete = async (run, { force = false } = {}) => {
     const standardMsg = `Delete payroll run ${run.cycle_code}?\n\n` +
-      `This permanently removes the run, all ${run.employee_count || 0} payslip(s) and ` +
-      `their line items so you can rebuild from scratch. This cannot be undone.`
+      `This permanently removes the run and all ${run.employee_count || 0} payslip(s). ` +
+      `This cannot be undone.\n\n` +
+      `Bonuses and deductions from the Adjustments tab, overtime and Excel go back to waiting, ` +
+      `and are added again when you generate this month.`
     const forceMsg =
       `⚠️  SUPER-ADMIN OVERRIDE\n\n` +
       `Run ${run.cycle_code} is currently "${run.status}" (approved/released).\n` +
@@ -122,10 +149,22 @@ export default function RunsList({ onSelectRun }) {
     }
     setDeletingId(run.id); setError(null)
     try {
-      await payrollEngineService.deleteRun(run.id, { force })
+      try {
+        await payrollEngineService.deleteRun(run.id, { force })
+      } catch (e) {
+        const refusal = e?.response?.data
+        if (refusal?.code !== 'manual_items') throw e
+        const discard = await radaiConfirm(
+          `Run ${run.cycle_code} has ${refusal.count} line(s) entered directly on payslips ` +
+          `(manual lines or bulk deductions).\n\n` +
+          `They will be lost, and you would have to enter them again. Delete anyway?`,
+        )
+        if (!discard) return
+        await payrollEngineService.deleteRun(run.id, { force, discardManual: true })
+      }
       setRuns((prev) => prev.filter((r) => r.id !== run.id))
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setDeletingId(null)
     }
@@ -143,7 +182,7 @@ export default function RunsList({ onSelectRun }) {
       const updated = await payrollEngineService.forceRevertRun(run.id)
       setRuns((prev) => prev.map((r) => (r.id === run.id ? updated : r)))
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally {
       setRevertingId(null)
     }
@@ -200,7 +239,7 @@ export default function RunsList({ onSelectRun }) {
                 {/* Overwrite */}
                 <label className="inline-flex items-center gap-2 text-xs text-slate-600">
                   <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} className="rounded" />
-                  Overwrite if Draft exists
+                  Rebuild if a draft exists
                 </label>
               </>
             )}

@@ -5,6 +5,7 @@
  * external HR file (ValueFrame, Sympa, generic XLSX) for diffing.
  * Defaults to the most recent run.
  */
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useEffect, useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 
@@ -31,7 +32,7 @@ export default function ComparisonsHub() {
         setRuns(decorated)
         if (decorated.length) setDefaultRunId(decorated[0].id)
       })
-      .catch((e) => setError(e?.response?.data?.error || e.message))
+      .catch((e) => setError(payrollError(e)))
       .finally(() => setLoading(false))
   }, [])
 

@@ -1,4 +1,5 @@
 import { radaiConfirm } from '../../../../services/radaiDialog'
+import { payrollError } from '../../../../utils/payrollError'
 import React, { useMemo, useState } from 'react'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import payrollEngineService from '../../../../services/payrollEngine.service'
@@ -88,7 +89,7 @@ export default function BulkDeductionModal({ run, payslips = [], onClose, onAppl
       // Brief pause so HR sees the confirmation before the modal disappears.
       setTimeout(() => { onClose?.() }, 1200)
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally { setBusy(false) }
   }
 
@@ -100,7 +101,7 @@ export default function BulkDeductionModal({ run, payslips = [], onClose, onAppl
       await onApplied?.(result)
       onClose?.()
     } catch (e) {
-      setError(e?.response?.data?.error || e.message)
+      setError(payrollError(e))
     } finally { setBusy(false) }
   }
 

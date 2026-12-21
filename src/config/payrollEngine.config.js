@@ -114,6 +114,8 @@ export const ENGINE_TABS = [
   { key: 'runs',        label: 'Payroll runs',  description: 'Generate, review and approve payroll runs' },
   { key: 'employees',   label: 'Employees',     description: 'Master roster of all payroll-eligible staff' },
   { key: 'adjustments', label: 'Adjustments',   description: 'Pending earnings & deductions for upcoming runs' },
+  // Shown only when the server has at least one UAE pay option switched on
+  { key: 'uae-pay',     label: 'UAE pay',       description: 'Joiners, leavers, end of service, sick leave and social insurance', optional: true },
   { key: 'comparison',  label: 'Comparison',    description: 'Reconcile a run against external HR files (ValueFrame, Sympa, etc.)' },
   { key: 'excel',       label: 'Excel Hub',     description: 'Upload / download payroll Excel files' },
 ]
@@ -401,7 +403,9 @@ export const EMPLOYEE_EDIT_FIELDS = [
   { key: 'routing_code',       label: 'Routing Code',     type: 'text',   group: 'Banking' },
   { key: 'default_payment_mode', label: 'Payment Mode',   type: 'select', group: 'Banking', optionsFrom: 'payment_modes' },
 
-  // ── Fixed Earnings ──────────────────────────────────────────────────────  { key: 'hours',              label: 'Hours / Month',    type: 'number', group: 'Fixed Earnings', step: '0.01' },  { key: 'basic',              label: 'Basic',            type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
+  // ── Fixed Earnings ──────────────────────────────────────────────────────
+  { key: 'hours',              label: 'Hours / Month',    type: 'number', group: 'Fixed Earnings', step: '0.01' },
+  { key: 'basic',              label: 'Basic',            type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
   { key: 'housing',            label: 'Housing',          type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
   { key: 'transport',          label: 'Transport',        type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },
   { key: 'home_leave',         label: 'Home Leave',       type: 'number', group: 'Fixed Earnings', currency: true, step: '0.01' },

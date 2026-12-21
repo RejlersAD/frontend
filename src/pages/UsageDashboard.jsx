@@ -75,36 +75,6 @@ const UsageDashboard = () => {
     fetchDashboardData();
   };
 
-  if (loading && !summaryData) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading usage analytics...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error && !summaryData) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center max-w-md">
-          <div className="bg-red-50 border border-red-200 rounded-lg p-6">
-            <h3 className="text-red-800 font-semibold mb-2">Error Loading Dashboard</h3>
-            <p className="text-red-600 text-sm">{error}</p>
-            <button
-              onClick={handleRefresh}
-              className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
-            >
-              Retry
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   // Summary cards data — prefer realtime KPIs whenever available, fall
   // back to the polled summary so the page is never empty.
   const summaryCards = useMemo(() => ([
@@ -151,6 +121,37 @@ const UsageDashboard = () => {
     return { label: 'Polling',     cls: 'bg-yellow-100 text-yellow-700',  Icon: SignalSlashIcon };
   }, [liveEnabled, wsStatus, wsStale]);
   const LiveStatusIcon = liveStatusInfo.Icon;
+
+  // Keep these returns below every hook: returning earlier makes React stop and the page go blank.
+  if (loading && !summaryData) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading usage analytics...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error && !summaryData) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center max-w-md">
+          <div className="bg-red-50 border border-red-200 rounded-lg p-6">
+            <h3 className="text-red-800 font-semibold mb-2">Error Loading Dashboard</h3>
+            <p className="text-red-600 text-sm">{error}</p>
+            <button
+              onClick={handleRefresh}
+              className="mt-4 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50">
