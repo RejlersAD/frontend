@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { fetchCurrentUser } from "../../store/slices/rbacSlice";
 import {
   ArrowDownTrayIcon,
@@ -40,6 +41,8 @@ const stages = [
   "Pending docs",
   "Rejected",
 ];
+// "Hired" is set only by Convert to Employee, so it is shown but never picked by hand.
+const HIRED = "Hired";
 const blank = {
   name: "",
   email: "",
@@ -156,6 +159,7 @@ export default function TalentAcquisition() {
   const [deleting, setDeleting] = useState(null);
   const [notice, setNotice] = useState("");
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const rbacUser = useSelector((state) => state.rbac?.currentUser);
   useEffect(() => {
     if (!rbacUser) dispatch(fetchCurrentUser());
@@ -258,6 +262,36 @@ export default function TalentAcquisition() {
     { label: "Selected", stage: "Selected", icon: UserGroupIcon },
     { label: "Pending Docs", stage: "Pending docs", icon: DocumentTextIcon },
   ];
+  // Convert to Employee opens the Create Employee wizard, filled from the candidate.
+  const [convertTarget, setConvertTarget] = useState(null);
+  const [convertBusy, setConvertBusy] = useState(false);
+  const [convertError, setConvertError] = useState("");
+  const startEmployee = (candidate) =>
+    navigate(`/hr/onboarding?tab=create&candidate=${candidate.id}`);
+  // Ready candidates go straight to the employee wizard; others get a one-click "mark Selected" step.
+  const convert = (candidate) => {
+    if (candidate.conversion?.allowed) return startEmployee(candidate);
+    setConvertError("");
+    setConvertTarget(candidate);
+  };
+  const selectAndConvert = async () => {
+    setConvertBusy(true);
+    setConvertError("");
+    try {
+      await service.saveCandidate({ status: "Selected" }, convertTarget.id);
+      startEmployee(convertTarget);
+    } catch (error) {
+      const body = error.response?.data;
+      setConvertError(
+        body?.status?.[0] ||
+          body?.detail ||
+          "The candidate could not be marked as Selected. Please try again.",
+      );
+      setConvertBusy(false);
+    }
+  };
+  const openEmployee = (employee) =>
+    navigate(`/hr/onboarding?tab=onboarding&user_id=${employee.user_id}`);
   const edit = (candidate) => {
     setDraft(
       candidate
@@ -470,13 +504,16 @@ export default function TalentAcquisition() {
                         </button>
                         <button
                           onClick={() =>
-                            candidate.status === "Selected"
-                              ? (setSelectedId(candidate.id),
-                                setModal("convert"))
+                            candidate.status === "Selected" &&
+                            !candidate.conversion?.employee
+                              ? convert(candidate)
                               : edit(candidate)
                           }
                         >
-                          {candidate.status === "Selected" ? "Convert" : "Edit"}
+                          {candidate.status === "Selected" &&
+                          !candidate.conversion?.employee
+                            ? "Convert"
+                            : "Edit"}
                         </button>
                         <div className="ta-row-menu-wrap">
                           <button
@@ -706,14 +743,23 @@ export default function TalentAcquisition() {
                 <PencilIcon />
                 Edit candidate
               </button>
-              <button
-                className="ta-button ta-primary"
-                disabled={selected.status !== "Selected"}
-                onClick={() => setModal("convert")}
-              >
-                <UserPlusIcon />
-                Convert to Employee
-              </button>
+              {selected.conversion?.employee ? (
+                <button
+                  className="ta-button ta-primary"
+                  onClick={() => openEmployee(selected.conversion.employee)}
+                >
+                  <UserIcon />
+                  View employee {selected.conversion.employee.employee_number}
+                </button>
+              ) : (
+                <button
+                  className="ta-button ta-primary"
+                  onClick={() => convert(selected)}
+                >
+                  <UserPlusIcon />
+                  Convert to Employee
+                </button>
+              )}
             </footer>
           </aside>
         )}
@@ -787,7 +833,7 @@ export default function TalentAcquisition() {
                     }))
                   }
                 >
-                  {stages.map((stage) => (
+                  {(draft.status === HIRED ? [HIRED] : stages).map((stage) => (
                     <option key={stage}>{stage}</option>
                   ))}
                 </select>
@@ -990,6 +1036,50 @@ export default function TalentAcquisition() {
         </Modal>
       )}
       {modal === "document-preview" && documentPreview && <Modal title={documentPreview.name} onClose={() => {setModal(null); setDocumentPreview(null);}}><div className="ta-file-preview">{documentPreview.contentType.startsWith("image/") ? <img src={documentPreview.url} alt={documentPreview.name} /> : <iframe title={documentPreview.name} src={documentPreview.url} />}</div></Modal>}
+      {convertTarget && (
+        <Modal
+          title="Convert to Employee"
+          onClose={() => !convertBusy && setConvertTarget(null)}
+        >
+          <div className="ta-workflow-message">
+            <span className="ta-metric-icon">
+              <UserPlusIcon />
+            </span>
+            <h3>Hire {convertTarget.name}?</h3>
+            <p>
+              {convertTarget.name} is currently <strong>{convertTarget.status}</strong>.
+              Continuing marks them as <strong>Selected</strong> and opens the new
+              employee form with their details already filled in.
+            </p>
+            <p>
+              Nothing is created until you check the details and click
+              &quot;Create employee&quot;.
+            </p>
+            {convertError && (
+              <p className="ta-error" role="alert">
+                {convertError}
+              </p>
+            )}
+          </div>
+          <div className="ta-modal-footer">
+            <button
+              className="ta-button"
+              disabled={convertBusy}
+              onClick={() => setConvertTarget(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className="ta-button ta-primary"
+              disabled={convertBusy}
+              onClick={selectAndConvert}
+            >
+              <UserPlusIcon />
+              {convertBusy ? "Opening…" : "Mark as Selected and continue"}
+            </button>
+          </div>
+        </Modal>
+      )}
       {deleting && (
         <TalentDeleteDialog
           kind={deleting.kind}
@@ -997,30 +1087,6 @@ export default function TalentAcquisition() {
           onClose={() => setDeleting(null)}
           onDeleted={() => deleted(deleting)}
         />
-      )}
-      {modal === "convert" && (
-        <Modal title="Convert to Employee" onClose={() => setModal(null)}>
-          <div className="ta-workflow-message">
-            <span className="ta-metric-icon">
-              <UserPlusIcon />
-            </span>
-            <h3>Employee handoff</h3>
-            <p>
-              {selected?.name || "This candidate"} remains a candidate. After HR
-              verifies pre-onboarding information, employee creation continues
-              through the existing HR onboarding process.
-            </p>
-            <p>No employee account or payroll record has been created.</p>
-          </div>
-          <div className="ta-modal-footer">
-            <button
-              className="ta-button ta-primary"
-              onClick={() => setModal(null)}
-            >
-              Done
-            </button>
-          </div>
-        </Modal>
       )}
     </div>
   );
