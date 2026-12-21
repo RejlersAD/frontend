@@ -69,7 +69,7 @@ const REASON_LABELS = { new_position: 'New Position', replacement: 'Replacement 
 const RequisitionCard = ({ requisition: r, approval, authorizedBy }) => {
   const approved = approval.status === 'approved'
   const rejected = approval.status === 'rejected'
-  return <Card title="Talent requisition">
+  return <Card title="Man power request">
     <div className="grid gap-x-6 sm:grid-cols-2">
       <Info k="Department / Division" v={r.req_department || '—'}/>
       <Info k="Position" v={r.job_title || '—'}/>

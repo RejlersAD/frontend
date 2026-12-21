@@ -28,3 +28,12 @@
 /* Openings that came from an approved talent requisition. */
 .ta-requisition-meta { display: block; margin-top: 2px; color: #5b21b6; }
 .ta-requisition-meta a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+/* Delete confirmation (same pattern as the Approvals delete dialog). */
+.ta-delete-dialog{max-width:480px}.ta-delete-body{padding:18px 22px 22px;color:#4f6485}.ta-delete-body strong{color:#11294e}
+.ta-delete-warning{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border-radius:6px;background:#fff1f1;color:#11294e}.ta-delete-warning>svg{flex:none;width:18px;height:18px;color:#c62f3e}
+.ta-delete-error{margin-top:12px;color:#9f2635;font-size:13px}
+.ta-button.ta-danger{color:#fff;border-color:#c62f3e;background:#c62f3e}.ta-button.ta-danger:hover{background:#a92533}
+.talent-acquisition .ta-row-menu button.ta-menu-danger{color:#b4232f;background:#fff3f3}
+.ta-opening-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}.ta-dialog .ta-icon-button.ta-icon-danger{color:#b4232f}.ta-dialog .ta-icon-button.ta-icon-danger:hover{background:#fff1f1}
+.ta-notice{border:1px solid #bfe5cc;background:#f1fbf4;color:#14633a;border-radius:7px;margin:0 0 13px;padding:10px 13px;font-size:13px}
+.ta-opening-source{margin:14px 22px 0;padding:10px 12px;border-radius:7px;background:#f1f6ff;border:1px solid #d6e4fb;color:#344c70;font-size:13px;line-height:1.5}.ta-opening-source a{color:#0057f6;font-weight:600}
