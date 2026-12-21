@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { AutoTextarea, TableDialog, TableGrid } from "./SalesProposalTableEditor";
 import {
+  automaticEditReason,
   NEW_BLOCK_TYPES,
   editProblem,
   isDirty,
@@ -232,7 +233,13 @@ export default function SalesProposalSectionEditor({
     () => isDirty(section.blocks, rows),
     [section.blocks, rows],
   );
-  const problem = dirty ? editProblem(rows, reason) : "";
+  const automaticReason = useMemo(
+    () => (dirty ? automaticEditReason(section.blocks, rows) : ""),
+    [dirty, section.blocks, rows],
+  );
+  const effectiveReason = reason || automaticReason;
+  const problem = dirty ? editProblem(rows, effectiveReason) : "";
+  const contentProblem = dirty ? editProblem(rows, "reviewer edit") : "";
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -253,8 +260,12 @@ export default function SalesProposalSectionEditor({
     );
   const save = (event) => {
     event.preventDefault();
-    if (!dirty || problem || disabled) return;
-    onSave(toPayload(rows), reason.trim());
+    if (!dirty || disabled || contentProblem) return;
+    if (problem) {
+      document.getElementById(`spe-reason-${section.key}`)?.focus();
+      return;
+    }
+    onSave(toPayload(rows), effectiveReason.trim());
   };
 
   return (
@@ -315,7 +326,7 @@ export default function SalesProposalSectionEditor({
           minRows={2}
           maxHeight={120}
           maxLength={500}
-          value={reason}
+          value={reason || automaticReason}
           disabled={disabled}
           placeholder="For example: clarify the schedule duration requested by the client"
           onChange={(event) => setReason(event.target.value)}
@@ -342,7 +353,7 @@ export default function SalesProposalSectionEditor({
           <button
             type="submit"
             className="spr-button spr-button-primary"
-            disabled={disabled || !dirty || Boolean(problem)}
+            disabled={disabled || !dirty || Boolean(contentProblem)}
           >
             <Save size={14} aria-hidden="true" />
             Save &amp; update PDF

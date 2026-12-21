@@ -381,6 +381,8 @@ const JOB_ERRORS = {
     "The proposal could not be built. Try again; if it fails again, contact support.",
   attempts_exhausted:
     "The proposal could not be built after several attempts. Contact support.",
+  analysis_stage_timeout:
+    "Tender analysis exceeded the allowed time in one stage. Review the selected source files and retry generation.",
   ai_provider_unavailable:
     "The AI service rejected every request, so no new version was saved and the current proposal is unchanged. An administrator should check the AI credential and credit (Admin › AI providers), then generate again, or generate without AI.",
   ai_provider_billing: `${AI_BILLING_MESSAGE} No new version was saved; the current proposal is unchanged.`,
@@ -405,6 +407,8 @@ export function presentJob(job) {
         : "",
     incomplete: incomplete ? AI_BILLING_MESSAGE : "",
     retrying: job.status === "running" && job.attempts > 1,
+    stage: job.summary?.stage || null,
+    message: job.summary?.message || "",
     section: job.section_key || null,
     version: job.result_version || null,
   };
