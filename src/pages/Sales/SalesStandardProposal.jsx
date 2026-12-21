@@ -224,9 +224,9 @@ function Progress({ job, onWithoutAi = null, busy = false }) {
           {state.section ? " (section rebuild)" : ""}
         </strong>
         <small>
-          {job?.summary?.message && <span>{job.summary.message} </span>}
+          {state.message && <span>{state.message} </span>}
           {state.busy
-            ? `This usually takes a few minutes. You can leave this page; generation continues.${state.retrying ? " Retrying after a temporary problem." : ""}`
+            ? `Current stage: ${state.stage || "starting"}${state.retrying ? ". Retrying after a temporary problem." : ". You can leave this page; generation continues."}`
             : state.error ||
               state.incomplete ||
               (state.version
