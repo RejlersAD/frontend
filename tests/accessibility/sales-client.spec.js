@@ -15,6 +15,34 @@ async function ready(page) {
   await expect(selected(page)).toContainText('Engineering Services Framework');
 }
 
+test('switching from a selected proposal loads linked records with the selected client ID', async ({ page }) => {
+  const linkedClient = clientRow(1);
+  const state = await prepareClients(page, { entry: `/sales/clients?record=${linkedClient.id}` });
+  await expect(selected(page).getByRole('heading', { name: linkedClient.company_name, exact: true })).toBeVisible();
+  const proposal = state.quotes[0];
+  await page.getByRole('link', { name: '5.2 Proposal', exact: true }).click();
+  await page.getByRole('button', { name: `Select proposal ${proposal.quote_number} revision ${proposal.version}`, exact: true }).click();
+  await expect(page.getByLabel('Selected proposal').getByRole('heading', { name: proposal.deal_name, exact: true })).toBeVisible();
+
+  const beforeNavigation = state.requests.length;
+  await page.getByRole('link', { name: '5.3 Client', exact: true }).click();
+  await ready(page);
+
+  const selectedClient = clientId(0);
+  const selections = () => state.requests.slice(beforeNavigation).flatMap(({ path, search, method }) => {
+    if (method !== 'GET') return [];
+    const clientRoute = path.match(/\/sales\/clients\/([^/]+)(?:\/(detected-contacts|timeline))?\/$/);
+    if (clientRoute) return [{ source: clientRoute[2] ?? 'client', id: clientRoute[1] }];
+    const collection = path.match(/\/sales\/(deals|quotes|frameworks|activities)\/$/);
+    const client = new URLSearchParams(search).get('client');
+    return collection && client ? [{ source: collection[1], id: client }] : [];
+  });
+  await expect.poll(() => selections().filter(({ id }) => id === selectedClient).map(({ source }) => source)).toEqual(expect.arrayContaining([
+    'client', 'deals', 'quotes', 'frameworks', 'activities', 'detected-contacts', 'timeline',
+  ]));
+  expect(selections().filter(({ id }) => id !== selectedClient)).toEqual([]);
+});
+
 test('client edit saves every requested company field and refreshes the overview', async ({ page }) => {
   const state = await prepareClients(page);
   await ready(page);

@@ -32,7 +32,9 @@ function marksFor(run) {
 }
 
 function inline(text, runs) {
-  const source = runs?.length ? runs : (text ? [{ text }] : []);
+  // A whole-text format stored without its text (a client form's bold label: [{ bold: true }]) formats the text.
+  const bare = runs?.length && runs.every((run) => run.text === undefined);
+  const source = runs?.length && !bare ? runs : (text ? [bare ? { ...runs[0], text } : { text }] : []);
   return source.filter((run) => run.text).flatMap((run) => {
     const marks = marksFor(run);
     // A "\n" in the stored text is a line break (Shift+Enter) inside the same paragraph.
@@ -54,9 +56,9 @@ export function readRuns(node) {
       continue;
     }
     if (child.type !== 'text' || !child.text) continue;
-    // Spaces are kept as typed (two spaces after a full stop stay two); only tabs and stray line
-    // characters become a space.
-    const run = { text: child.text.replace(/[\t\r\n\f\v]/g, ' ') };
+    // Spaces and tabs are kept as typed (two spaces after a full stop stay two; a client form's
+    // "2.1<tab>text" keeps its hanging indent); only stray line characters become a space.
+    const run = { text: child.text.replace(/[\r\n\f\v]/g, ' ') };
     const marks = child.marks || [];
     for (const flag of RUN_FLAGS) if (marks.some((mark) => mark.type === flag)) run[flag] = true;
     const style = marks.find((mark) => mark.type === 'textStyle')?.attrs || {};
@@ -202,7 +204,8 @@ export function blocksToDoc(blocks = []) {
       content.push(...buildLists(items, ref));
     } else if (block.type === 'table') {
       intro();
-      const header = block.header !== false;
+      // No column names (a client form's table without a header row): no header row.
+      const header = block.header !== false && (block.columns || []).length > 0;
       const width = Math.max(block.columns?.length || 0, ...(block.rows || []).map((row) => row.length), 1);
       const pad = (row) => Array.from({ length: width }, (_, index) => row[index] || '');
       const rows = (block.rows?.length ? block.rows : [[]]).map((row, r) => ({

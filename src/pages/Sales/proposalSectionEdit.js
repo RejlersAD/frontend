@@ -1,8 +1,13 @@
 /** Pure helpers for editing one Technical Proposal section in the review canvas. */
 
 export const EDITABLE_KINDS = ['authored', 'not_applicable'];
-/** Sections the Word-style canvas editor opens, generated pages included (they become manual versions). */
-export const DOCUMENT_KINDS = ['authored', 'not_applicable', 'cover', 'letter', 'compliance'];
+/** Sections the Word-style canvas editor opens, generated pages included (they become manual versions),
+ * and client forms rebuilt as text (`evidence` sections without an enclosed document). */
+export const DOCUMENT_KINDS = ['authored', 'not_applicable', 'cover', 'letter', 'compliance', 'evidence'];
+
+/** A client form rebuilt as text, not an enclosed or uploaded document (as the server decides). */
+export const isClientForm = (section) => section?.kind === 'evidence' && !(section.attachments || []).length
+  && (section.blocks || []).some((block) => block?.source === 'client_form');
 export const NEW_BLOCK_TYPES = [
   ['paragraph', 'Paragraph'],
   ['bullets', 'Bullet list'],
@@ -136,5 +141,6 @@ export function sectionForPage(sections, page) {
 }
 
 export function editableSections(content, kinds = EDITABLE_KINDS) {
-  return (content?.sections || []).filter((section) => kinds.includes(section.kind));
+  return (content?.sections || []).filter((section) => kinds.includes(section.kind)
+    && (section.kind !== 'evidence' || isClientForm(section)));
 }

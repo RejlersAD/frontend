@@ -18,7 +18,7 @@ const errorText = (failure, fallback) => {
     || first(data?.requirement_reviews) || first(data?.detail) || fallback;
 };
 
-function requirementChoices(section, requirement) {
+function requirementChoices(section, requirement, canConfirmGap) {
   if (!requirement) return [];
   return [
     ['proposal_content', 'Proposal content'],
@@ -26,7 +26,8 @@ function requirementChoices(section, requirement) {
     ...(section.key === 'qs' ? [['approved_qualification', 'Approved qualification']] : []),
     ...(section.key === 'schedule' ? [['schedule_commitment', 'Schedule commitment']] : []),
     ...(requirement.engineering_deliverable ? [['engineering_deliverable', 'Engineering deliverable']] : []),
-    ...(requirement.applicability === 'conditional' ? [['not_applicable', 'Not applicable']] : []),
+    ...(['conditional', 'optional'].includes(requirement.applicability) ? [['not_applicable', 'Not applicable']] : []),
+    ...(canConfirmGap && section.kind === 'authored' ? [['confirmed_gap', 'Confirmed missing technical response']] : []),
     ...(requirement.kind === 'commercial' ? [['commercial_workflow', 'Commercial workflow']] : []),
     ...(requirement.kind === 'post_award' ? [['post_award', 'Post-award obligation']] : []),
     ['pending_clarification', 'Pending clarification'],
@@ -56,7 +57,9 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   const locked = Boolean(busy) || running;
   const draft = decision?.section === section?.key ? decision : null;
   const selected = current?.content?.requirement_matrix?.find((item) => item.id === draft?.requirement_id);
-  const clauseBasis = ['not_applicable', 'pending_clarification', 'unresolved_mandatory'].includes(draft?.disposition);
+  const assessment = current?.content?.compliance_matrix?.find((row) => row.requirement_id === selected?.id);
+  const confirmingGap = draft?.disposition === 'confirmed_gap';
+  const clauseBasis = confirmingGap || ['not_applicable', 'pending_clarification', 'unresolved_mandatory'].includes(draft?.disposition);
   const workflowBasis = ['commercial_workflow', 'post_award'].includes(draft?.disposition);
   const contentSection = current?.content?.sections?.find((item) => item.key === section?.key);
   const allowedSection = ['authored', 'evidence', 'not_applicable'].includes(section?.kind);
@@ -98,7 +101,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
         const next = (await salesService.getStandardProposalJob(proposalId, job.id)).job;
         setJob(next);
         if (next.status === 'succeeded') {
-          const message = `Rewritten as proposal version ${next.result_version}. The updated PDF is now shown.`;
+          const message = `Saved as proposal version ${next.result_version}. The updated PDF is now shown.`;
           setNotice(message);
           setNote('');
           onUpdated(message);   // the new PDF reopens on this page
@@ -135,7 +138,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     await salesService.reviewTechnicalProposalWorkspace(proposalId, {
       expected_version: current.version, section_key: section.key, approved, reason: note.trim(),
       ...(!intelligence ? { compliance_matrix: current.content?.compliance_matrix || [] } : {}),
-      ...(approved && readyDecision ? { requirement_reviews: [{ requirement_id: draft.requirement_id,
+      ...((approved || confirmingGap) && readyDecision ? { requirement_reviews: [{ requirement_id: draft.requirement_id,
         disposition: draft.disposition, basis: clauseBasis ? draft.requirement_id : draft.basis.trim(), note: note.trim() }] } : {}),
     });
     setNote('');
@@ -153,7 +156,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     await addEvidence(proposalId, dealId, section.key, setNotice);
     setNotice('');
     const result = await salesService.regenerateTechnicalProposalSection(proposalId, section.key, {
-      expected_version: current.version, reason: note.trim() || 'Company evidence updated',
+      expected_version: current.version, reason: note.trim() || 'Company evidence updated', evidence_only: true,
     });
     setJob(result.job);
   });
@@ -265,8 +268,10 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
               <select id="ssr-disposition" value={draft.disposition} disabled={locked}
                 onChange={(event) => setDecision({ ...draft, disposition: event.target.value, basis: '' })}>
                 <option value="">Select a disposition</option>
-                {requirementChoices(section, selected).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                {requirementChoices(section, selected, assessment?.can_confirm_gap).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
+              {assessment?.possible_coverage && <p>Check existing text in {assessment.possible_coverage.section}: {assessment.possible_coverage.excerpt}</p>}
+              {confirmingGap && <p>Confirm only after checking the whole draft. This returns the section for changes and does not approve it.</p>}
               {draft.disposition && !clauseBasis && <>
                 <label className="ssr-note" htmlFor="ssr-basis">{workflowBasis ? 'Workflow reference' : 'Proposal evidence'}</label>
                 {workflowBasis ? <input id="ssr-basis" maxLength={200} value={draft.basis} disabled={locked}
@@ -286,7 +291,10 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
           placeholder="Record the evidence checked or explain the required change"
           onChange={(event) => setNote(event.target.value)} />
         <div className="ssr-actions">
-          {section.approved ? (
+          {confirmingGap ? (
+            <button type="button" className="spr-button" disabled={locked || !note.trim() || !assessment?.can_confirm_gap}
+              onClick={() => review(false)}>Confirm gap and return for changes</button>
+          ) : section.approved ? (
             readyDecision ? (
               <button type="button" className="spr-button spr-button-primary" disabled={locked || !note.trim()}
                 onClick={() => review(true)}><CheckCircle2 size={15} aria-hidden="true" />Save requirement decision</button>
@@ -294,7 +302,8 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
           ) : (
             <button type="button" className="spr-button spr-button-primary" disabled={locked || !note.trim() || (selected && !readyDecision)} onClick={() => review(true)}><CheckCircle2 size={15} aria-hidden="true" />{busy === 'review' ? 'Saving…' : 'Approve section'}</button>
           )}
-          {section.kind === 'authored' && (
+          {section.kind === 'authored' && (!selected || assessment?.disposition === 'confirmed_gap'
+            && assessment.review?.section_key === section.key) && (
             <button type="button" className="spr-button" disabled={locked || !note.trim()} onClick={rewrite}><RefreshCw size={15} aria-hidden="true" />{busy === 'rewrite' ? 'Starting…' : 'Request rewrite'}</button>
           )}
         </div>
