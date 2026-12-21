@@ -252,6 +252,14 @@ test("status, jobs and page labels", () => {
     presentJob({ status: "failed", error_code: "unknown" }).error,
     presentJob({ status: "failed", error_code: "build_failed" }).error,
   );
+  assert.equal(
+    presentJob({
+      status: "running",
+      summary: { stage: "render_documents" },
+    }).percent,
+    88,
+  );
+  assert.equal(presentJob({ status: "succeeded" }).percent, 100);
   assert.equal(pageLabel([9, 91]), "pp. 9–91");
   assert.equal(pageLabel([6, 6]), "p. 6");
   assert.equal(pageLabel(null), "");

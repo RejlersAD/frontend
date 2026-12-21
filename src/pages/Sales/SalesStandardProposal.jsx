@@ -222,6 +222,7 @@ function Progress({ job, onWithoutAi = null, busy = false }) {
         <strong>
           {state.label}
           {state.section ? " (section rebuild)" : ""}
+          {state.busy ? ` — ${state.percent}%` : ""}
         </strong>
         <small>
           {state.message && <span>{state.message} </span>}
@@ -233,6 +234,18 @@ function Progress({ job, onWithoutAi = null, busy = false }) {
                 ? `Version ${state.version} is ready for review.`
                 : "")}
         </small>
+        {state.busy && (
+          <span
+            className="ssp-meter"
+            role="progressbar"
+            aria-label="Proposal generation progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={state.percent}
+          >
+            <span style={{ width: `${state.percent}%` }} />
+          </span>
+        )}
         {onWithoutAi && (
           <span className="ssp-actions">
             <button type="button" className="spg-button" disabled={busy} onClick={onWithoutAi}>
