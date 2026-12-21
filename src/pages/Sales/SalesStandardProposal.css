@@ -275,6 +275,15 @@ section.ssp ol {
   display: block;
   color: #53627b;
 }
+.ssp-progress > span {
+  min-width: 0;
+  flex: 1;
+}
+.ssp-progress > span > .ssp-meter {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
 .ssp-progress-failed {
   background: #fff2f3;
   color: #922b35;

@@ -371,6 +371,23 @@ const JOB_STATES = {
   failed: { label: "Generation failed", busy: false },
 };
 
+const JOB_PROGRESS = {
+  dispatching: 3,
+  dispatch_retry: 3,
+  queued_for_worker: 5,
+  read_sources: 12,
+  classify_sources: 20,
+  submission_order: 27,
+  catalogue_requirements: 35,
+  resolve_facts: 43,
+  tables_forms: 48,
+  analysis_complete: 52,
+  prepare_build: 58,
+  reuse_analysis: 62,
+  write_sections: 70,
+  render_documents: 88,
+};
+
 const JOB_ERRORS = {
   authority_changed: "Your access to this proposal changed during generation.",
   selection_changed:
@@ -408,6 +425,12 @@ export function presentJob(job) {
     incomplete: incomplete ? AI_BILLING_MESSAGE : "",
     retrying: job.status === "running" && job.attempts > 1,
     stage: job.summary?.stage || null,
+    percent:
+      job.status === "succeeded"
+        ? 100
+        : job.status === "failed"
+          ? 0
+          : JOB_PROGRESS[job.summary?.stage] || (job.status === "queued" ? 2 : 8),
     message: job.summary?.message || "",
     section: job.section_key || null,
     version: job.result_version || null,
