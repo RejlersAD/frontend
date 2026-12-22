@@ -263,10 +263,18 @@ export default function OnboardingOffboarding() {
 
   if (detail) return <FullOnboardingOverview {...detail} onClose={closeDetail} />
 
+  // Leaving the wizard drops ?tab=create&candidate=… so the next "Start onboarding" is a fresh employee.
+  const leaveCreate = () => {
+    setActiveTab('overview')
+    if (searchParams.get('tab') || searchParams.get('candidate')) setSearchParams({}, { replace: true })
+  }
+
   if (activeTab === 'create') return <CreateEmployeeWizard
-    onCancel={() => setActiveTab('overview')}
+    key={searchParams.get('candidate') || 'new'}
+    candidateId={searchParams.get('candidate') || undefined}
+    onCancel={leaveCreate}
     onCreated={result => {
-      setActiveTab('overview')
+      leaveCreate()
       setRefreshKey(value => value + 1)
       openDetail({ id: result.onboarding_id, user: result.user_id, employee_name: result.employee_name, employee_id: result.employee_number, employee_email: result.email, department: result.department, position: result.position })
     }}

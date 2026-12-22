@@ -136,8 +136,6 @@ export default function CandidateOnlineForm() {
   const [data, setData] = useState({});
   const [step, setStep] = useState(0);
   const [session, setSession] = useState("");
-  const [verification, setVerification] = useState(false);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -294,9 +292,7 @@ export default function CandidateOnlineForm() {
             controller.signal
           );
 
-          if (result.verification_required) {
-            setVerification(true);
-          } else if (result.closed && result.kind === "cv") {
+          if (result.closed && result.kind === "cv") {
             rememberCompletedCV(); setForm(result);
           } else {
             sessionStorage.setItem(STORAGE_KEY, result.session);
@@ -323,7 +319,6 @@ export default function CandidateOnlineForm() {
               token.current = previousToken;
               const result = await request("access", {token: previousToken}, null, controller.signal);
               if (result.closed && result.kind === "cv") { rememberCompletedCV(); setForm(result); }
-              else if (result.verification_required) setVerification(true);
               else { sessionStorage.setItem(STORAGE_KEY, result.session); await load(result.session, controller.signal); token.current = ""; }
             }
           }
@@ -353,31 +348,6 @@ export default function CandidateOnlineForm() {
     window.addEventListener("beforeunload", handleBeforeUnload);
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [dirty]);
-
-  const verify = async (sendCode) => {
-    setBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await request("access", {
-        token: token.current,
-        ...(sendCode ? { send_code: true } : { code }),
-      });
-
-      if (result.session) {
-        sessionStorage.setItem(STORAGE_KEY, result.session);
-        await load(result.session);
-        token.current = "";
-        setVerification(false);
-      } else {
-        setNotice("A verification code was sent to your email address. It expires in 10 minutes.");
-      }
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const handleChange = (sectionKey, fieldKey, value, index) => {
     setData((previous) => {
@@ -455,15 +425,6 @@ export default function CandidateOnlineForm() {
     } finally { setBusy(false); }
   };
 
-  const verifyFormEmail = async sendCode => {
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const result = await request("session", {action: sendCode ? "send_code" : "verify_email", email: data.contact?.email || "", ...(sendCode ? {} : {code})}, session);
-      if (result.email_verified) { setForm(previous => ({...previous, verified_email: result.verified_email})); setCode(""); setNotice("Your email is confirmed. You can submit the form."); }
-      else setNotice("A verification code was sent to the personal email address entered in your form.");
-    } catch (failure) { setError(failure.message); }
-    finally { setBusy(false); }
-  };
   const isCV = form?.kind === "cv";
   const fullPage = isCV || form?.kind === "pre_onboarding";
   const readonly = Boolean(form && ["submitted", "verified"].includes(form.state));
@@ -613,37 +574,8 @@ export default function CandidateOnlineForm() {
           <section className="cf-access" aria-labelledby="access-heading">
             <div className="cf-eyebrow">REJLERS · HUMAN RESOURCES</div>
             <h1 id="access-heading">
-              {verification ? "Verify your email" : "Candidate online forms"}
+              Candidate online forms
             </h1>
-
-            {verification && (
-              <>
-                <p>
-                  Pre-onboarding contains personal information. Verify access using a code sent to
-                  your email address.
-                </p>
-                <button type="button" disabled={busy} onClick={() => verify(true)}>
-                  Email verification code
-                </button>
-                <label>
-                  Verification code
-                  <input
-                    autoComplete="one-time-code"
-                    inputMode="numeric"
-                    maxLength={6}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.trim())}
-                  />
-                </label>
-                <button
-                  type="button"
-                  disabled={busy || code.length !== 6}
-                  onClick={() => verify(false)}
-                >
-                  Verify and open form
-                </button>
-              </>
-            )}
 
             {busy && <p role="status">Opening your form…</p>}
             {error && (
@@ -697,7 +629,7 @@ export default function CandidateOnlineForm() {
               {notice && <p className="cf-notice" role="status">{notice}</p>}
             </>}
 
-            {form.correction_note && (
+            {form.correction_note && form.state === "correction_requested" && (
               <div className="cf-correction">
                 <strong>HR requested corrections</strong>
                 <p>{form.correction_note}</p>
@@ -761,18 +693,6 @@ export default function CandidateOnlineForm() {
                   sections.map((item, index) => renderSection(item, index))
                 ) : (
                   currentSection && renderSection(currentSection, step)
-                )}
-
-                {reviewing && form.kind === "pre_onboarding" && !readonly && !preview && (
-                  <section className="cf-email-confirm" aria-label="Confirm personal email">
-                    <h3>Confirm your personal email</h3>
-                    {form.verified_email && form.verified_email.toLowerCase() === (data.contact?.email || "").trim().toLowerCase() ? <p className="cf-notice">Email confirmed: {form.verified_email}</p> : <>
-                      <p>Send a verification code to <strong>{data.contact?.email || "the personal email entered in your form"}</strong> before submitting.</p>
-                      <button type="button" className="cf-secondary" disabled={busy || saving || !data.contact?.email} onClick={() => verifyFormEmail(true)}>Email verification code</button>
-                      <label className="cf-field">Verification code<input autoComplete="one-time-code" inputMode="numeric" maxLength={6} value={code} onChange={event => setCode(event.target.value)} /></label>
-                      <button type="button" disabled={busy || saving || code.length !== 6} onClick={() => verifyFormEmail(false)}>Confirm email</button>
-                    </>}
-                  </section>
                 )}
 
                 {error && (
@@ -886,7 +806,7 @@ export default function CandidateOnlineForm() {
                         {reviewing ? (
                           <button
                             type="button"
-                            disabled={busy || saving || (form.kind === "pre_onboarding" && (!form.verified_email || form.verified_email.toLowerCase() !== (data.contact?.email || "").trim().toLowerCase()))}
+                            disabled={busy || saving}
                             onClick={() => save("submit")}
                           >
                             {busy ? "Submitting…" : "Submit to HR"}

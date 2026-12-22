@@ -138,7 +138,7 @@ export default function HRHelpDesk() {
               <FunnelIcon />Filters{used ? ` (${used})` : ''}</button>
           </div>
           {showFilters && <div className="hd-filters">
-            <Select label="Topic" value={filters.topic} onChange={filter('topic')} empty="All topics" options={[...HR_TOPICS, ['unspecified', 'Not specified']]} />
+            <Select label="Topic" value={filters.topic} onChange={filter('topic')} empty="All topics" options={[...HR_TOPICS, ['manpower', 'Man Power Request'], ['unspecified', 'Not specified']]} />
             <Select label="Status" value={filters.status} onChange={filter('status')} empty="All statuses" options={Object.entries(HELP_DESK_STATUSES).map(([key, [label]]) => [key, label])} />
             <Select label="Priority" value={filters.urgency} onChange={filter('urgency')} empty="All priorities" options={Object.entries(HELP_DESK_PRIORITIES)} />
             <Select label="Assigned to" value={filters.assigned_to} onChange={filter('assigned_to')} empty="Anyone"
@@ -249,6 +249,9 @@ function EnquiryPanel({ id, drafts, summary, userId, onChanged, onPassed }) {
   if (!enquiry) return <div className="hd-detail-body" ref={panel} tabIndex={-1}>{back}<span role="status" className="sr-only">Loading enquiry…</span><div className="hd-skeleton" aria-hidden="true"><i /><i /><i /><i /></div></div>
 
   const closed = isCompleted(enquiry.status)
+  const manpower = Boolean(enquiry.is_manpower)
+  // While a Man Power Request is in its approval chain, the chain decides who holds it.
+  const inApproval = Boolean(enquiry.awaiting_approval)
   const confirming = enquiry.status === 'pending_confirmation'
   const messages = conversationOf(enquiry)
   const team = summary?.team || []
@@ -266,19 +269,29 @@ function EnquiryPanel({ id, drafts, summary, userId, onChanged, onPassed }) {
       <div className="hd-detail-top"><div className="hd-row-meta"><span>{enquiry.reference}</span><Badge tone={statusTone(enquiry.status)}>{statusLabel(enquiry.status)}</Badge>
         <span className={enquiry.is_overdue ? 'hd-late' : ''}>{dueText(enquiry)}</span></div>
       {!closed && <div className="hd-detail-actions">
-        <button type="button" className="hd-button" disabled={busy || confirming} onClick={() => setDialog('pass')}>Pass to another team</button>
-        <button type="button" className="hd-button hd-resolve" disabled={busy || confirming} onClick={() => setDialog('resolve')}>Resolve</button></div>}</div>
+        {manpower && <button type="button" className="hd-button" onClick={() => navigate(`/requisition-approvals/${enquiry.id}`)}>Open approval</button>}
+        {!manpower && <button type="button" className="hd-button" disabled={busy || confirming} onClick={() => setDialog('pass')}>Pass to another team</button>}
+        <button type="button" className="hd-button hd-resolve" disabled={busy || confirming || inApproval} title={inApproval ? 'Available once the request is approved or rejected' : undefined} onClick={() => setDialog('resolve')}>Resolve</button></div>}</div>
       <h2>{enquiry.subject}</h2>
       <p className="hd-contact"><span><strong>{enquiry.name}</strong>{about.length > 0 && ` · ${about.join(' · ')}`}</span><a href={`mailto:${enquiry.email}`}>{enquiry.email}</a>{enquiry.phone && <a href={`tel:${enquiry.phone}`}>{enquiry.phone}</a>}</p>
     </header>
     {actionError && !dialog && <div role="alert" className="hd-message hd-error">{actionError}</div>}
+    {manpower && <div className="hd-message hd-info"><ClockIcon /><span>{inApproval
+      ? 'Man Power Request in its approval chain. The approver decides it on the approval page; HR follows it up here once it is decided.'
+      : `Man Power Request ${enquiry.approval_status === 'rejected' ? 'rejected' : 'approved'}. Follow it up with the employee and resolve it here.`}</span></div>}
+    {manpower && enquiry.requisition && <dl className="hd-requisition">{[['Department / Division', enquiry.requisition.req_department], ['Position', enquiry.requisition.job_title],
+      ['No. of positions', enquiry.requisition.num_positions], ['Hiring manager', enquiry.requisition.hiring_manager], ['Target joining', enquiry.requisition.target_join_date],
+      ['Proposed package', enquiry.requisition.proposed_salary], ['Selected candidate', enquiry.requisition.candidate]]
+      .filter(([, value]) => value).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{String(value)}</dd></div>)}</dl>}
     <div className="hd-controls">
       <div><Select label="Assigned to" value={String(enquiry.assigned_to?.id || '')} empty="Unassigned" options={assignees}
-        disabled={busy || closed} onChange={event => update({ assigned_to: event.target.value ? Number(event.target.value) : null })} />
-      {canTake && !closed && <button type="button" className="hd-link" disabled={busy} onClick={() => update({ assigned_to: userId })}>Assign to me</button>}</div>
-      <Select label="Status" value={enquiry.status} options={statuses} disabled={busy || (closed && enquiry.status !== 'spam')} onChange={event => update({ status: event.target.value })} />
+        disabled={busy || closed || inApproval} onChange={event => update({ assigned_to: event.target.value ? Number(event.target.value) : null })} />
+      {canTake && !closed && !inApproval && <button type="button" className="hd-link" disabled={busy} onClick={() => update({ assigned_to: userId })}>Assign to me</button>}</div>
+      <Select label="Status" value={enquiry.status} options={statuses} disabled={busy || inApproval || (closed && enquiry.status !== 'spam')} onChange={event => update({ status: event.target.value })} />
       <Select label="Priority" value={enquiry.urgency} options={Object.entries(HELP_DESK_PRIORITIES)} disabled={busy || closed} onChange={event => update({ urgency: event.target.value })} />
-      <Select label="Topic" value={enquiry.hr_topic || ''} empty={enquiry.hr_topic ? undefined : 'Not specified'} options={HR_TOPICS} disabled={busy || closed} onChange={event => event.target.value && update({ topic: event.target.value })} />
+      {manpower
+        ? <Select label="Topic" value="manpower" options={[['manpower', 'Man Power Request']]} disabled onChange={() => {}} />
+        : <Select label="Topic" value={enquiry.hr_topic || ''} empty={enquiry.hr_topic ? undefined : 'Not specified'} options={HR_TOPICS} disabled={busy || closed} onChange={event => event.target.value && update({ topic: event.target.value })} />}
     </div>
     {confirming && <div className="hd-message hd-info"><ClockIcon /><span>{enquiry.name} has been asked to confirm: “{enquiry.resolution_summary}”</span></div>}
     {closed && enquiry.resolution_summary && <div className="hd-message hd-success"><CheckCircleIcon /><span>{enquiry.resolution_summary}

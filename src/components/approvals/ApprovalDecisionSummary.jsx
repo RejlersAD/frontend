@@ -3,7 +3,7 @@ import React from 'react';
 import { richTextToPlain } from '../../pages/Procurement/requisitionPlainText';
 import {
   ArrowRightIcon, BanknotesIcon, CheckCircleIcon, ChevronRightIcon, ClipboardDocumentCheckIcon,
-  ClockIcon, DocumentTextIcon, InformationCircleIcon, MinusCircleIcon, ShieldCheckIcon, XCircleIcon, XMarkIcon,
+  ClockIcon, DocumentTextIcon, InformationCircleIcon, MinusCircleIcon, ShieldCheckIcon, TrashIcon, XCircleIcon, XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { approvalDecisionEvidence, approvalDecisionTimestamp, approvalDecisionWorkflow, decisionDate } from './approvalDecisionPresentation';
 
@@ -16,7 +16,7 @@ function StepIcon({ state }) {
   return <Icon aria-hidden="true" />;
 }
 
-export default function ApprovalDecisionSummary({ item, details = {}, onClose, onReview, onReject, canDecide, busy = false }) {
+export default function ApprovalDecisionSummary({ item, details = {}, onClose, onReview, onReject, onDelete, canDecide, busy = false }) {
   const workflow = approvalDecisionWorkflow(item);
   const evidence = approvalDecisionEvidence(item);
   const timestamp = approvalDecisionTimestamp(item, details);
@@ -74,7 +74,9 @@ export default function ApprovalDecisionSummary({ item, details = {}, onClose, o
         })}</div>
       </section>
       </div>
-      <footer className="apc-summary-footer">{canDecide === true && item.decisions?.reject !== null && <button type="button" className="apc-button apc-button--reject"
+      <footer className="apc-summary-footer">{onDelete && <button type="button" className="apc-button apc-button--reject"
+        disabled={busy} onClick={() => onDelete(item)}><TrashIcon aria-hidden="true" />Delete</button>}
+        {canDecide === true && item.decisions?.reject !== null && <button type="button" className="apc-button apc-button--reject"
         disabled={busy} onClick={() => onReject?.(item)}><XMarkIcon aria-hidden="true" />Reject</button>}
         <button type="button" className="apc-button apc-button--primary" disabled={busy} onClick={review}>
           {canDecide === true ? 'Review & decide' : 'Review details'}<ArrowRightIcon aria-hidden="true" />

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import { useDispatch, useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
+import { fetchCurrentUser } from "../../store/slices/rbacSlice";
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
@@ -18,6 +21,7 @@ import {
   PlusIcon,
   AcademicCapIcon,
   TableCellsIcon,
+  TrashIcon,
   UserGroupIcon,
   UserIcon,
   UserPlusIcon,
@@ -26,8 +30,8 @@ import {
 import { talentAcquisitionService as service } from "../../services/talentAcquisition.service";
 import "./TalentAcquisition.css";
 import CandidateSubmissionReview from "./CandidateSubmissionReview";
-import CareersPositionSync from "./CareersPositionSync";
 import Modal from "./TalentDialog";
+import TalentDeleteDialog, { canDeleteOpening, canDeleteRecruitment } from "./TalentDeleteDialog";
 
 const stages = [
   "Invited",
@@ -37,6 +41,8 @@ const stages = [
   "Pending docs",
   "Rejected",
 ];
+// "Hired" is set only by Convert to Employee, so it is shown but never picked by hand.
+const HIRED = "Hired";
 const blank = {
   name: "",
   email: "",
@@ -150,6 +156,30 @@ export default function TalentAcquisition() {
   const [documentPreview, setDocumentPreview] = useState(null);
   const [documentError, setDocumentError] = useState("");
   const [documentBusy, setDocumentBusy] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+  const [notice, setNotice] = useState("");
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+  const rbacUser = useSelector((state) => state.rbac?.currentUser);
+  useEffect(() => {
+    if (!rbacUser) dispatch(fetchCurrentUser());
+  }, [dispatch, rbacUser]);
+  const canDelete = canDeleteRecruitment(rbacUser);
+  const askDelete = (kind, item) => {
+    setRowMenu(null);
+    setNotice("");
+    setDeleting({ kind, item });
+  };
+  const deleted = ({ kind, item }) => {
+    setDeleting(null);
+    if (kind === "candidate") {
+      setCandidates((previous) => previous.filter((candidate) => candidate.id !== item.id));
+      setSelectedId((previous) => (previous === item.id ? null : previous));
+      setNotice(`${item.name} was deleted.`);
+    } else {
+      setOpenings((previous) => previous.filter((job) => job.id !== item.id));
+    }
+  };
   useEffect(() => () => {
     if (documentPreview?.url) URL.revokeObjectURL(documentPreview.url);
   }, [documentPreview]);
@@ -190,6 +220,12 @@ export default function TalentAcquisition() {
     load();
   }, [load]);
   const selected = candidates.find((candidate) => candidate.id === selectedId);
+  // Open Jobs come from approved Man Power requests and positions HR adds by hand.
+  // Careers-website positions keep syncing in the background but are not shown or counted here.
+  const jobs = useMemo(
+    () => openings.filter((job) => job.source !== "rejlers_careers"),
+    [openings],
+  );
   const options = (key) =>
     [
       ...new Set(candidates.map((candidate) => candidate[key]).filter(Boolean)),
@@ -213,7 +249,7 @@ export default function TalentAcquisition() {
   const metrics = [
     {
       label: "Open Jobs",
-      count: openings.filter((job) => job.is_open).length,
+      count: jobs.filter((job) => job.is_open).length,
       icon: BriefcaseIcon,
       action: () => {
         setDraft({ title: "", department: "", is_open: true });
@@ -226,6 +262,36 @@ export default function TalentAcquisition() {
     { label: "Selected", stage: "Selected", icon: UserGroupIcon },
     { label: "Pending Docs", stage: "Pending docs", icon: DocumentTextIcon },
   ];
+  // Convert to Employee opens the Create Employee wizard, filled from the candidate.
+  const [convertTarget, setConvertTarget] = useState(null);
+  const [convertBusy, setConvertBusy] = useState(false);
+  const [convertError, setConvertError] = useState("");
+  const startEmployee = (candidate) =>
+    navigate(`/hr/onboarding?tab=create&candidate=${candidate.id}`);
+  // Ready candidates go straight to the employee wizard; others get a one-click "mark Selected" step.
+  const convert = (candidate) => {
+    if (candidate.conversion?.allowed) return startEmployee(candidate);
+    setConvertError("");
+    setConvertTarget(candidate);
+  };
+  const selectAndConvert = async () => {
+    setConvertBusy(true);
+    setConvertError("");
+    try {
+      await service.saveCandidate({ status: "Selected" }, convertTarget.id);
+      startEmployee(convertTarget);
+    } catch (error) {
+      const body = error.response?.data;
+      setConvertError(
+        body?.status?.[0] ||
+          body?.detail ||
+          "The candidate could not be marked as Selected. Please try again.",
+      );
+      setConvertBusy(false);
+    }
+  };
+  const openEmployee = (employee) =>
+    navigate(`/hr/onboarding?tab=onboarding&user_id=${employee.user_id}`);
   const edit = (candidate) => {
     setDraft(
       candidate
@@ -314,6 +380,7 @@ export default function TalentAcquisition() {
           </button>
         </div>
       </header>
+      {notice && <div role="status" className="ta-notice">{notice}</div>}
       {error && <div role="alert" className="ta-error">{error} 
         <button className="ta-button" disabled={loading} onClick={load}>Retry</button></div>}
       <section className="ta-metrics" aria-label="Recruitment summary">
@@ -437,13 +504,16 @@ export default function TalentAcquisition() {
                         </button>
                         <button
                           onClick={() =>
-                            candidate.status === "Selected"
-                              ? (setSelectedId(candidate.id),
-                                setModal("convert"))
+                            candidate.status === "Selected" &&
+                            !candidate.conversion?.employee
+                              ? convert(candidate)
                               : edit(candidate)
                           }
                         >
-                          {candidate.status === "Selected" ? "Convert" : "Edit"}
+                          {candidate.status === "Selected" &&
+                          !candidate.conversion?.employee
+                            ? "Convert"
+                            : "Edit"}
                         </button>
                         <div className="ta-row-menu-wrap">
                           <button
@@ -472,6 +542,14 @@ export default function TalentAcquisition() {
                               >
                                 Review submitted forms
                               </button>
+                              {canDelete && (
+                                <button
+                                  className="ta-menu-danger"
+                                  onClick={() => askDelete("candidate", candidate)}
+                                >
+                                  Delete candidate
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -665,14 +743,23 @@ export default function TalentAcquisition() {
                 <PencilIcon />
                 Edit candidate
               </button>
-              <button
-                className="ta-button ta-primary"
-                disabled={selected.status !== "Selected"}
-                onClick={() => setModal("convert")}
-              >
-                <UserPlusIcon />
-                Convert to Employee
-              </button>
+              {selected.conversion?.employee ? (
+                <button
+                  className="ta-button ta-primary"
+                  onClick={() => openEmployee(selected.conversion.employee)}
+                >
+                  <UserIcon />
+                  View employee {selected.conversion.employee.employee_number}
+                </button>
+              ) : (
+                <button
+                  className="ta-button ta-primary"
+                  onClick={() => convert(selected)}
+                >
+                  <UserPlusIcon />
+                  Convert to Employee
+                </button>
+              )}
             </footer>
           </aside>
         )}
@@ -727,7 +814,7 @@ export default function TalentAcquisition() {
                 </label>
               ))}
               <datalist id="ta-open-positions">
-                {openings
+                {jobs
                   .filter((job) => job.is_open)
                   .map((job) => (
                     <option key={job.id} value={job.title}>
@@ -746,7 +833,7 @@ export default function TalentAcquisition() {
                     }))
                   }
                 >
-                  {stages.map((stage) => (
+                  {(draft.status === HIRED ? [HIRED] : stages).map((stage) => (
                     <option key={stage}>{stage}</option>
                   ))}
                 </select>
@@ -829,10 +916,14 @@ export default function TalentAcquisition() {
             if (!saving) setModal(null);
           }}
         >
-          <CareersPositionSync onSynced={load} />
+          <p className="ta-opening-source">
+            Open jobs come from approved man power requests. To request staff, go to{" "}
+            <a href="/my-enquiries">My requests</a> → Create a request → Human Resources (HR) → Man power request.
+            Once every approver has approved, the position appears here automatically.
+          </p>
           <div className="ta-opening-list">
-            {openings.length ? (
-              openings.map((job) => (
+            {jobs.length ? (
+              jobs.map((job) => (
                 <div key={job.id}>
                   <span>
                     <strong>{job.title}</strong>
@@ -844,14 +935,14 @@ export default function TalentAcquisition() {
                     </small>
                     {job.source === "requisition" && (
                       <small className="ta-requisition-meta">
-                        Approved requisition {job.requisition_reference || ""}
+                        Approved man power request {job.requisition_reference || ""}
                         {` · ${job.positions || 1} position${job.positions === 1 ? "" : "s"}`}
                         {job.hiring_manager ? ` · Hiring manager: ${job.hiring_manager}` : ""}
                         {job.target_join_date ? ` · Join by ${new Date(job.target_join_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}` : ""}
                         {job.requisition && (
                           <>
                             {" · "}
-                            <a href={`/requisition-approvals/${job.requisition}`}>View requisition</a>
+                            <a href={`/requisition-approvals/${job.requisition}`}>View request</a>
                           </>
                         )}
                       </small>
@@ -867,18 +958,31 @@ export default function TalentAcquisition() {
                       View vacancy
                     </a>
                   ) : (
-                    <button
-                      className="ta-button"
-                      disabled={saving}
-                      onClick={() => toggleOpening(job)}
-                    >
-                      {job.is_open ? "Close position" : "Reopen"}
-                    </button>
+                    <span className="ta-opening-actions">
+                      <button
+                        className="ta-button"
+                        disabled={saving}
+                        onClick={() => toggleOpening(job)}
+                      >
+                        {job.is_open ? "Close position" : "Reopen"}
+                      </button>
+                      {canDelete && canDeleteOpening(job) && (
+                        <button
+                          className="ta-icon-button ta-icon-danger"
+                          disabled={saving}
+                          aria-label={`Delete position ${job.title}`}
+                          title="Delete position"
+                          onClick={() => askDelete("opening", job)}
+                        >
+                          <TrashIcon />
+                        </button>
+                      )}
+                    </span>
                   )}
                 </div>
               ))
             ) : (
-              <p>No positions recorded.</p>
+              <p>No open jobs yet. Approved man power requests will appear here.</p>
             )}
           </div>
           <form onSubmit={save}>
@@ -932,29 +1036,57 @@ export default function TalentAcquisition() {
         </Modal>
       )}
       {modal === "document-preview" && documentPreview && <Modal title={documentPreview.name} onClose={() => {setModal(null); setDocumentPreview(null);}}><div className="ta-file-preview">{documentPreview.contentType.startsWith("image/") ? <img src={documentPreview.url} alt={documentPreview.name} /> : <iframe title={documentPreview.name} src={documentPreview.url} />}</div></Modal>}
-      {modal === "convert" && (
-        <Modal title="Convert to Employee" onClose={() => setModal(null)}>
+      {convertTarget && (
+        <Modal
+          title="Convert to Employee"
+          onClose={() => !convertBusy && setConvertTarget(null)}
+        >
           <div className="ta-workflow-message">
             <span className="ta-metric-icon">
               <UserPlusIcon />
             </span>
-            <h3>Employee handoff</h3>
+            <h3>Hire {convertTarget.name}?</h3>
             <p>
-              {selected?.name || "This candidate"} remains a candidate. After HR
-              verifies pre-onboarding information, employee creation continues
-              through the existing HR onboarding process.
+              {convertTarget.name} is currently <strong>{convertTarget.status}</strong>.
+              Continuing marks them as <strong>Selected</strong> and opens the new
+              employee form with their details already filled in.
             </p>
-            <p>No employee account or payroll record has been created.</p>
+            <p>
+              Nothing is created until you check the details and click
+              &quot;Create employee&quot;.
+            </p>
+            {convertError && (
+              <p className="ta-error" role="alert">
+                {convertError}
+              </p>
+            )}
           </div>
           <div className="ta-modal-footer">
             <button
-              className="ta-button ta-primary"
-              onClick={() => setModal(null)}
+              className="ta-button"
+              disabled={convertBusy}
+              onClick={() => setConvertTarget(null)}
             >
-              Done
+              Cancel
+            </button>
+            <button
+              className="ta-button ta-primary"
+              disabled={convertBusy}
+              onClick={selectAndConvert}
+            >
+              <UserPlusIcon />
+              {convertBusy ? "Opening…" : "Mark as Selected and continue"}
             </button>
           </div>
         </Modal>
+      )}
+      {deleting && (
+        <TalentDeleteDialog
+          kind={deleting.kind}
+          item={deleting.item}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => deleted(deleting)}
+        />
       )}
     </div>
   );

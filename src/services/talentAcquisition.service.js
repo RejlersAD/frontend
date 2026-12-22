@@ -46,4 +46,6 @@ export const talentAcquisitionService = {
   saveOpening: (data, id) => id
     ? apiClient.patch(`${base}openings/${id}/`, data).then(response => response.data)
     : apiClient.post(`${base}openings/`, data).then(response => response.data),
+  deleteCandidate: id => apiClient.delete(`${base}candidates/${id}/`, { suppressErrorToast: true }),
+  deleteOpening: id => apiClient.delete(`${base}openings/${id}/`, { suppressErrorToast: true }),
 }
