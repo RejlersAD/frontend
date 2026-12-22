@@ -1,73 +1,68 @@
+/* AI usage card: one-line summary, a failure line when there is one, the breakdown on demand. */
 .sgd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
   border: 1px solid #dce3ee;
-  border-radius: 6px;
-  padding: 8px 12px;
-  background: #fafbfe;
+  border-radius: 8px;
+  background: #fff;
   font-size: 13px;
+  color: #1f2340;
 }
-.sgd > summary {
+.sgd-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  cursor: pointer;
-  color: #2a3550;
+  gap: 6px;
 }
-.sgd > summary > svg {
+.sgd-head > svg {
   color: #62708a;
   flex: none;
+}
+.sgd-head > strong {
+  flex: 1;
+  font-weight: 600;
 }
 .sgd-tag {
   border-radius: 999px;
   padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sgd-tag-ok {
   background: #e7f6ec;
   color: #1d6b3a;
-  font-size: 12px;
-  font-weight: 600;
 }
 .sgd-tag-warn {
   background: #fff4d6;
   color: #8a5a00;
 }
-.sgd-facts {
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 4px 12px;
-  margin: 10px 0 0;
+.sgd-tag-neutral {
+  background: #eef1f6;
+  color: #4a5670;
 }
-.sgd-facts dt {
-  color: #62708a;
-}
-.sgd-facts dd {
+.sgd-metrics {
   margin: 0;
-}
-.sgd-table {
-  width: 100%;
-  margin-top: 10px;
-  border-collapse: collapse;
-}
-.sgd-table caption {
-  text-align: left;
-  color: #62708a;
-  padding-bottom: 4px;
-}
-.sgd-table th,
-.sgd-table td {
-  padding: 4px 6px;
-  border-bottom: 1px solid #e6ebf3;
-  text-align: left;
-}
-.sgd-table td:nth-child(n + 3),
-.sgd-table tfoot td {
-  text-align: right;
+  color: #2a3550;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
-.sgd-note {
-  margin: 8px 0 0;
-  color: #62708a;
+.sgd-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #b42318;
   font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
 }
-
-.snv-intro .sgd {
-  margin-top: 10px;
+.sgd-alert > svg {
+  flex: none;
+  margin-top: 1px;
 }

@@ -902,7 +902,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
             </div>
           )}
 
-          {current && !generating && <SalesProposalGeneration content={current} version={version} />}
+          {current && !generating && <SalesProposalGeneration content={current} />}
 
           {otherIssues > 0 && (
             <details className="ssp-issue-summary">

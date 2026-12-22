@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import salesService from '../../services/sales.service';
 import { includeEvidence as addEvidence } from "./proposalEvidenceInclude";
-import { reviewSections } from './standardProposalPresentation';
+import { findingBullets, issueRows, reviewSections } from './standardProposalPresentation';
 import SalesProposalEvidence from './SalesProposalEvidence';
 
 const POLL_MS = 4000;
@@ -39,7 +39,7 @@ function requirementChoices(section, requirement, canConfirmGap) {
  * "Section review" panel of the review canvas: approve, return or rewrite the section shown on
  * the current page, next to the PDF. Same commands as the Write tab of the proposal workspace.
  */
-export default function SalesProposalSectionReview({ proposalId, dealId = '', workspace, pageNumber, onGoToPage, onUpdated, onReviewed, focus = '' }) {
+export default function SalesProposalSectionReview({ proposalId, dealId = '', workspace, pageNumber, onGoToPage, onUpdated, onReviewed, onEdit = null, focus = '' }) {
   const current = workspace?.current;
   const sections = useMemo(() => reviewSections(current?.content), [current]);
   const [chosen, setChosen] = useState('');
@@ -50,6 +50,8 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [decision, setDecision] = useState(null);
+  const uploadRef = useRef(null);
+  const noteRef = useRef(null);
   const pageSection = onPage(sections, pageNumber);
   const section = sections.find((item) => item.key === chosen) || pageSection || sections[0] || null;
   const index = section ? sections.indexOf(section) : -1;
@@ -161,13 +163,24 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     setJob(result.job);
   });
   const evidenceKeys = new Set(current?.evidence_sections || []);
+  const canUpload = Boolean(section && (section.kind === 'evidence' || evidenceKeys.has(section.key)));
+  const bullets = useMemo(() => findingBullets(section), [section]);
+  const rows = useMemo(() => issueRows(section, { canUpload }), [section, canUpload]);
+  // Each issue's action: Write opens the section in the Edit tab, Upload goes to the section's
+  // document upload, Review to the reviewer decision.
+  const resolve = (action) => {
+    if (action === 'Write' && onEdit) { onEdit(); return; }
+    const target = action === 'Upload' ? uploadRef.current : noteRef.current;
+    const panel = target?.closest('.spe-panel');   // scroll the review panel only, never the page
+    if (panel) panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 24, behavior: 'smooth' });
+    if (action !== 'Upload') noteRef.current?.focus({ preventScroll: true });
+  };
   const replacingKeys = new Set(current?.evidence_replaces || []);
 
   if (!current) return <p className="spe-muted spe-pad">The Technical Proposal has not been generated yet.</p>;
   if (!section) return <p className="spe-muted spe-pad">This proposal has no sections to review.</p>;
   const approved = sections.filter((item) => item.approved).length;
   const state = stateOf(section);
-  const issues = [...section.blockers.map((item) => ['blocker', item]), ...section.checks.map((item) => ['check', item])];
   const remaining = sections.length - approved;
 
   return (
@@ -208,17 +221,35 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
       {state === 'failed' && (
         <p className="spe-muted">Not drafted.</p>
       )}
-      {issues.length > 0 ? (
+      {rows.length > 0 ? (
         <section className="ssr-finding" aria-labelledby="ssr-finding-title">
-          <div className="ssr-finding-heading"><AlertTriangle size={18} aria-hidden="true" /><h3 id="ssr-finding-title">AI finding</h3></div>
-          <ul className="ssr-issues" aria-label="Section issues">
-            {issues.map(([kind, item], position) => (
-              <li key={position} className={`ssr-issue-${kind}`}><span><strong>{item.title}</strong>{item.detail ? ` ${item.detail}` : ''}</span></li>
+          <h3 id="ssr-finding-title" className="ssr-fix-title">Issues to fix <span className="ssr-times">{rows.length}</span></h3>
+          <ul className="ssr-fix-list" aria-label="Issues to fix in this section">
+            {rows.map((row) => (
+              <li key={`${row.action}-${row.label}`} className={`ssr-fix ssr-fix-${row.kind}`}>
+                <span className="ssr-fix-label" title={row.findings.map((item) => item.text).join('\n')}>
+                  {row.kind === 'blocker' && <span className="ssr-sr">Blocker: </span>}{row.label}
+                  {row.count > 1 && <span className="ssr-times"> ×{row.count}</span>}
+                </span>
+                <button type="button" className="ssr-fix-action" disabled={locked} onClick={() => resolve(row.action)}>
+                  {row.action}
+                </button>
+              </li>
             ))}
           </ul>
-          {section.pages && <button type="button" className="spe-link" onClick={() => onGoToPage(section.pages[0])}>View source page</button>}
-        </section>
-      ) : (
+          <details className="ssr-fix-details">
+            <summary>Details</summary>
+            <ul className="ssr-bullets">
+              {bullets.map((item) => (
+                <li key={`${item.kind}-${item.text}`}>
+                  {item.text}{item.count > 1 && <span className="ssr-times"> ×{item.count}</span>}
+                  {item.details.map((detail) => <p key={detail}>{detail}</p>)}
+                </li>
+              ))}
+            </ul>
+            {section.pages && <button type="button" className="spe-link" onClick={() => onGoToPage(section.pages[0])}>View source page</button>}
+          </details>
+        </section>      ) : (
         <section className="ssr-finding ssr-finding-clear"><CheckCircle2 size={18} aria-hidden="true" /><div><h3>No AI issues flagged</h3><p>Review the section and supporting evidence before approving.</p></div></section>
       )}
       <details className="ssr-evidence-used">
@@ -231,8 +262,8 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
           <p className="spe-muted">No tender source was cited for this section.</p>
         )}
       </details>
-      {(section.kind === 'evidence' || evidenceKeys.has(section.key)) && (
-        <SalesProposalEvidence
+      {canUpload && (
+        <div ref={uploadRef}><SalesProposalEvidence
           key={section.key}
           quoteId={proposalId}
           section={section}
@@ -240,7 +271,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
           disabled={locked}
           onInclude={includeEvidence}
           reviewMode
-        />
+        /></div>
       )}
       <section className="ssr-decision" aria-labelledby="ssr-decision-title">
         <h3 id="ssr-decision-title">Reviewer decision</h3>
@@ -287,7 +318,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
           </details>
         )}
         <label className="ssr-note" htmlFor="ssr-note">Review note</label>
-        <textarea id="ssr-note" rows={3} maxLength={500} value={note} disabled={locked}
+        <textarea id="ssr-note" ref={noteRef} rows={3} maxLength={500} value={note} disabled={locked}
           placeholder="Record the evidence checked or explain the required change"
           onChange={(event) => setNote(event.target.value)} />
         <div className="ssr-actions">
@@ -327,6 +358,8 @@ SalesProposalSectionReview.propTypes = {
   onGoToPage: PropTypes.func.isRequired,
   onUpdated: PropTypes.func.isRequired,
   onReviewed: PropTypes.func.isRequired,
+  /** Opens the section in the Edit tab (the Write action of an issue). */
+  onEdit: PropTypes.func,
   /** 'next-unapproved' or 'first-blocked': the section to open first. */
   focus: PropTypes.string,
 };

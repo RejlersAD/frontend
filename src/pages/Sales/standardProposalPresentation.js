@@ -174,99 +174,53 @@ export const AI_BILLING_MESSAGE = `${AI_BILLING_ERROR} ${AI_BILLING_ACTION}`;
 export const billingIncomplete = (content) =>
   content?.build_meta?.ai_incomplete?.reason === "provider_billing";
 
-const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
-const PROVIDER_ERRORS = {
-  provider_billing: "no credit on the AI provider account",
-  provider_incomplete: "answer cut short",
-  timeout: "timed out",
-  provider_rate_limited: "rate limited",
-  provider_unavailable: "provider unavailable",
-};
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString("en-US");
 const usd = (value) => {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "";
   return `$${amount.toFixed(amount > 0 && amount < 0.01 ? 4 : 2)}`;
 };
+const compact = (value) => {
+  const number = Number(value) || 0;
+  if (number < 1000) return String(number);
+  return `${(number / 1000).toFixed(number < 10000 ? 1 : 0).replace(/\.0$/, "")}k`;
+};
 
-// How a version was generated, as its build recorded it: the writing mode and, only when the AI
-// provider was actually called, the provider, model, tokens and estimated cost of those calls.
+// How a version was generated, as its build recorded it, in one line: model, calls, tokens and
+// estimated cost of the AI calls actually made (never usage that did not happen), a status, and
+// `alert`, a failure the user must act on (such as no AI credit).
 export function presentGeneration(content) {
   const meta = content?.build_meta;
   if (!meta) return null;
-  const ai = meta.author_mode === "ai";
-  const writer = meta.tailored ? "Tender-specific writer" : "Older RFT-outline writer";
   const usage = meta.ai_usage;
-  const fallback = meta.ai_writer?.no_ai_sections || [];
-  const result = { mode: ai ? "AI" : "Without AI", writer, outline: !meta.tailored, rows: [], notes: [] };
-  if (!ai) {
-    result.summary = `Without AI · ${writer}`;
-    return result;
-  }
-  if (!usage) {
-    result.summary = `AI selected · ${writer}`;
-    result.notes.push("AI usage was not recorded for this version.");
-    return result;
-  }
+  const sections = meta.ai_writer?.no_ai_sections || [];
+  const result = { alert: null };
+  if (meta.author_mode !== "ai")
+    return { ...result, status: "Without AI", tone: "neutral", metrics: "No AI provider calls" };
+  if (!usage)
+    return { ...result, status: "Not recorded", tone: "neutral", metrics: "AI usage was not recorded for this version" };
   if (!usage.requests) {
-    result.status = "No AI provider call was made";
-    result.tone = "warn";
-    result.summary = `AI selected · no provider call · ${writer}`;
-    result.notes.push("No request reached the AI provider, so no AI usage or cost is reported.");
+    Object.assign(result, { status: "Not called", tone: "warn", metrics: "No request reached the AI provider" });
   } else {
-    const failed = usage.failed || 0;
-    result.status = failed ? `${count(usage.completed)} completed, ${count(failed)} failed` : "All calls completed";
-    result.tone = failed ? "warn" : "ok";
+    const partial = Boolean(usage.failed || sections.length);
     const tokens = (usage.input_tokens || 0) + (usage.output_tokens || 0);
-    const models = (usage.models || []).map((row) => row.model).filter(Boolean);
-    result.summary = [
-      "AI",
-      models.join(", "),
-      `${count(usage.requests)} call${usage.requests === 1 ? "" : "s"}`,
-      `${count(tokens)} tokens`,
-      `est. ${usd(usage.cost_usd)}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    result.rows = (usage.models || []).map((row) => ({
-      provider: PROVIDERS[row.provider] || row.provider || "",
-      model: row.model || "",
-      requests: count(row.requests),
-      input: count(row.input_tokens),
-      output: count(row.output_tokens),
-      cost: usd(row.cost_usd),
-    }));
-    result.total = {
-      requests: count(usage.requests),
-      input: count(usage.input_tokens),
-      output: count(usage.output_tokens),
-      cost: usd(usage.cost_usd),
-    };
-    if (usage.usage_unreported)
-      result.notes.push(`${count(usage.usage_unreported)} call(s) returned no token count and are not costed.`);
-    const errors = Object.entries(usage.errors || {});
-    if (errors.length)
-      result.notes.push(
-        `Failed calls: ${errors.map(([code, n]) => `${PROVIDER_ERRORS[code] || "provider error"} (${n})`).join(", ")}.`,
-      );
-    if (usage.pricing) result.notes.push(usage.pricing);
+    const models = [...new Set((usage.models || []).map((row) => row.model).filter(Boolean))];
+    Object.assign(result, {
+      status: partial ? "Partial" : "Completed",
+      tone: partial ? "warn" : "ok",
+      metrics: [models.join(", "), `${count(usage.requests)} call${usage.requests === 1 ? "" : "s"}`,
+        `${compact(tokens)} tokens`, usd(usage.cost_usd)].filter(Boolean).join(" · "),
+    });
   }
-  if (fallback.length)
-    result.notes.push(
-      `${fallback.length} section${fallback.length === 1 ? " was" : "s were"} written without AI: ${fallback
-        .slice(0, 8)
-        .map((title) => (title.length > 60 ? `${title.slice(0, 59)}…` : title))
-        .join("; ")}${fallback.length > 8 ? "…" : ""}.`,
-    );
-  if (meta.ai_writer?.stopped)
-    result.notes.push(
-      /provider_billing/.test(meta.ai_writer.stopped)
-        ? `The AI writer stopped: the AI provider account has no credit left. ${AI_BILLING_ACTION}`
-        : "The AI writer stopped before all sections were written.",
-    );
+  const without = sections.length
+    ? ` ${sections.length} section${sections.length === 1 ? " was" : "s were"} written without AI.`
+    : "";
+  if (/provider_billing/.test(meta.ai_writer?.stopped || "")) result.alert = `AI credit exhausted. Add credits, then retry generation.${without}`;
+  else if (meta.ai_writer?.stopped) result.alert = `The AI writer stopped early.${without}`;
+  else if (!usage.requests) result.alert = `No AI provider call was made.${without}`;
+  else if (sections.length) result.alert = without.trim();
   return result;
 }
-
 // A section the writing service failed to draft ("<label>: could not be drafted (<error_code>)").
 // The user cannot fix it by editing documents; retrying generation is the remedy.
 const SYSTEM_FAILURE = /^(.+?):\s*could not be drafted \(([^)]*)\)/i;
@@ -300,9 +254,98 @@ export function presentFinding(finding) {
     tone: finding.severity === "ERROR" ? "blocker" : "check",
     title: plainText(text.title),
     detail: text.detail,
+    code: finding.code || "",
   };
 }
 
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Reference codes (requirement and record IDs) mean nothing to a reviewer and are left out.
+const TECHNICAL_ID = /\s*\((?:[A-Z]{1,6}-)+[A-Z0-9]{6,}\)|\b(?:[A-Z]{1,6}-)+[0-9A-F]{8,}\b/g;
+
+/**
+ * A section's findings as short bullets: the section's own name and reference codes are left
+ * out, "Raised while writing <this section>" is dropped, and repeated findings are shown once
+ * with their count. Blockers come first; every finding is kept.
+ */
+export function findingBullets(section) {
+  const name = String(section?.title || "").replace(/^[\d.]+[a-z]?\.?\s+/i, "").trim();
+  const prefix = name ? new RegExp(`^(?:[\\d.]+[a-z]?\\.?\\s+)?${escapeRegExp(name)}\\s*:\\s*`, "i") : null;
+  const tidy = (text) => {
+    let out = String(text || "").replace(TECHNICAL_ID, "");
+    if (prefix) out = out.replace(prefix, "");
+    out = out.replace(/\s+/g, " ").replace(/\s+([,;:]|\.(?!\.))/g, "$1").trim();
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  };
+  const bullets = new Map();
+  const add = (kind, item) => {
+    const text = tidy(item?.title);
+    if (!text) return;
+    const detail = /^Raised while writing /i.test(item?.detail || "") ? "" : tidy(item?.detail);
+    const key = `${kind}|${text.toLowerCase()}`;
+    const found = bullets.get(key);
+    if (found) {
+      found.count += 1;
+      found.full.push(item?.title);
+      if (detail && !found.details.includes(detail)) found.details.push(detail);
+    } else bullets.set(key, { kind, text, count: 1, details: detail ? [detail] : [], code: item?.code || "", full: [item?.title] });
+  };
+  (section?.blockers || []).forEach((item) => add("blocker", item));
+  (section?.checks || []).forEach((item) => add("check", item));
+  return [...bullets.values()];
+}
+// What resolves each kind of finding: Write (text or fields in the proposal), Upload (a document)
+// or Review (a person checks and approves). Labels are short; the full finding stays in Details.
+const ISSUE_ACTIONS = {
+  METHOD_NOT_APPROVED: ["Review", () => "Engineering methodology needs approval"],
+  METHOD_MISSING: ["Write", () => "Methodology missing"],
+  BID_INPUT_REQUIRED: ["Write", () => "Open fields to complete"],
+  CLIENT_FORM_OPEN_FIELDS: ["Write", () => "Client form fields to complete"],
+  PROPOSAL_DEFINITIONS_INCOMPLETE: ["Write", () => "Definitions incomplete"],
+  REQUIREMENT_NOT_ADDRESSED: ["Write", () => "Tender requirement not answered"],
+  AI_ANSWER_MISSING: ["Write", (text) => `${(/^(\d+) of \d+/.exec(text) || [])[1] || "A"} tender requirement(s) without an answer`],
+  REQUIREMENT_NEEDS_CHECKING: ["Review", () => "Tender requirement to check"],
+  COMPLIANCE_TO_CONFIRM: ["Review", () => "Compliance to confirm"],
+  TECHNICAL_CONFLICT: ["Review", () => "Conflicting technical statements"],
+  EDITORIAL_REVIEW_REQUIRED: ["Review", () => "Wording to review"],
+  QUANTITY_ROWS_UNVERIFIED: ["Review", () => "Quantities to verify"],
+  AI_FALLBACK_NO_AI: ["Review", () => "Written without AI"],
+  EVIDENCE_REQUIRED: ["Upload", () => "Company evidence required"],
+  PROJECT_EVIDENCE_REQUIRED: ["Upload", () => "Project evidence required"],
+  HISTORICAL_EVIDENCE_APPROVAL_REQUIRED: ["Upload", () => "Replace a document from another bid"],
+};
+// Documents a writer's open point asks for are uploaded, not typed.
+const DOCUMENT_ASK = /\b(letter|certificate|copy|document|attach|upload|licen[cs]e|registration|signed|stamp)\b/i;
+const shortIssue = (text) => {
+  let out = String(text || "").split(/;|\s\(|\s[–—]\s/)[0].replace(/\.$/, "").trim();
+  out = out.replace(/^Insert (?:the |a |an )?/i, "Missing ")
+    .replace(/^(.+?) (?:is|are) (?:a )?mandatory(?: tender)? requirements?$/i, "$1 required")
+    .replace(/^Provide (?:the |a |an )?/i, "Missing ");
+  return out.charAt(0).toUpperCase() + out.slice(1);
+};
+
+/**
+ * A section's issues as compact rows of issue + action (Write, Upload or Review). Repeated
+ * issues become one row with a count; blockers come first. `canUpload` says whether this
+ * section accepts uploaded documents; otherwise a document request is written as a note.
+ */
+export function issueRows(section, { canUpload = false } = {}) {
+  const rows = new Map();
+  for (const bullet of findingBullets(section)) {
+    const known = ISSUE_ACTIONS[bullet.code];
+    let action = known ? known[0] : "Review";
+    let label = known ? known[1](bullet.text) : shortIssue(bullet.text);
+    if (bullet.code === "OPEN_POINT") action = DOCUMENT_ASK.test(bullet.text) ? "Upload" : "Write";
+    if (action === "Upload" && !canUpload) action = "Write";
+    const key = `${action}|${label.toLowerCase()}`;
+    const found = rows.get(key);
+    if (found) {
+      found.count += bullet.count;
+      found.findings.push(bullet);
+      if (bullet.kind === "blocker") found.kind = "blocker";
+    } else rows.set(key, { kind: bullet.kind, label, action, count: bullet.count, findings: [bullet] });
+  }
+  return [...rows.values()].sort((a, b) => (a.kind === "blocker" ? 0 : 1) - (b.kind === "blocker" ? 0 : 1));
+}
 export function presentFindings(findings) {
   const shown = (findings || []).map(presentFinding).filter(Boolean);
   const seen = new Set();
