@@ -1,0 +1,73 @@
+.sgd {
+  border: 1px solid #dce3ee;
+  border-radius: 6px;
+  padding: 8px 12px;
+  background: #fafbfe;
+  font-size: 13px;
+}
+.sgd > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  cursor: pointer;
+  color: #2a3550;
+}
+.sgd > summary > svg {
+  color: #62708a;
+  flex: none;
+}
+.sgd-tag {
+  border-radius: 999px;
+  padding: 1px 8px;
+  background: #e7f6ec;
+  color: #1d6b3a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sgd-tag-warn {
+  background: #fff4d6;
+  color: #8a5a00;
+}
+.sgd-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+}
+.sgd-facts dt {
+  color: #62708a;
+}
+.sgd-facts dd {
+  margin: 0;
+}
+.sgd-table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+}
+.sgd-table caption {
+  text-align: left;
+  color: #62708a;
+  padding-bottom: 4px;
+}
+.sgd-table th,
+.sgd-table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #e6ebf3;
+  text-align: left;
+}
+.sgd-table td:nth-child(n + 3),
+.sgd-table tfoot td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.sgd-note {
+  margin: 8px 0 0;
+  color: #62708a;
+  font-size: 12px;
+}
+
+.snv-intro .sgd {
+  margin-top: 10px;
+}

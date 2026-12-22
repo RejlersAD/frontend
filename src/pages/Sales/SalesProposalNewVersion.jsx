@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import salesService from "../../services/sales.service";
+import SalesProposalGeneration from "./SalesProposalGeneration";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { AI_BILLING_MESSAGE, reviewSections } from "./standardProposalPresentation";
 
@@ -349,7 +350,15 @@ export default function SalesProposalNewVersion({
       <div className="snv-intro">
         <h2>
           New version{" "}
-          <span className="snv-version">Current: v{current.version}</span>
+          <span className="snv-version">
+            Current: v{current.version}
+            {rulesCheck && (
+              <>
+                {" "}
+                <span className="snv-rules-label">{rulesCheck.label || "For Review"}</span>
+              </>
+            )}
+          </span>
         </h2>
         <div className="snv-actions">
           <button
@@ -396,24 +405,7 @@ export default function SalesProposalNewVersion({
               }.`}
           </span>
         </div>
-        {rulesCheck && (
-          <section className="snv-rules" aria-label="Rules check">
-            <p>
-              <span className="snv-rules-label">{rulesCheck.label || "For Review"}</span>{" "}
-              {rulesCheck.passed
-                ? "All rules checks pass."
-                : "Some rules checks fail; see the findings."}
-            </p>
-            <ul>
-              {Object.entries(rulesCheck.checks || {}).map(([area, check]) => (
-                <li key={area}>
-                  <strong>{area.charAt(0).toUpperCase() + area.slice(1)}:</strong>{" "}
-                  {check.pass ? "pass" : "fail"} – {check.detail}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <SalesProposalGeneration content={current.content} version={current.version} open />
       </div>
       {retry && !locked && (
         <div className="ssr-actions">
