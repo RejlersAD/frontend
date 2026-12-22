@@ -427,7 +427,7 @@ function ImportedEmailIntakes() {
       setError(
         fieldError("classification_code") || fieldError("classification_confirmed") || fieldError("client") ||
           Object.values(registrationErrors)[0] || fieldError("status") ||
-          (sourceChanged ? "Reload email details and confirm the classification. Your entries have been kept." : typeof data?.detail === "string" ? data.detail : "") ||
+          (sourceChanged ? fieldError("source_token") || "Reload email details and confirm the classification. Your entries have been kept." : typeof data?.detail === "string" ? data.detail : "") ||
           "The opportunity could not be created.",
       );
     } finally {
