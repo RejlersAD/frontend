@@ -189,45 +189,48 @@ const usd = (value) => {
   return `$${amount.toFixed(amount > 0 && amount < 0.01 ? 4 : 2)}`;
 };
 
+const compact = (value) => {
+  const number = Number(value) || 0;
+  if (number < 1000) return String(number);
+  return `${(number / 1000).toFixed(number < 10000 ? 1 : 0).replace(/\.0$/, "")}k`;
+};
+
 // How a version was generated, as its build recorded it: the writing mode and, only when the AI
 // provider was actually called, the provider, model, tokens and estimated cost of those calls.
+// `metrics` is the one-line summary, `alert` a failure the user must act on, the rest is detail.
 export function presentGeneration(content) {
   const meta = content?.build_meta;
   if (!meta) return null;
   const ai = meta.author_mode === "ai";
   const writer = meta.tailored ? "Tender-specific writer" : "Older RFT-outline writer";
   const usage = meta.ai_usage;
-  const fallback = meta.ai_writer?.no_ai_sections || [];
-  const result = { mode: ai ? "AI" : "Without AI", writer, outline: !meta.tailored, rows: [], notes: [] };
+  const sections = meta.ai_writer?.no_ai_sections || [];
+  const billing = /provider_billing/.test(meta.ai_writer?.stopped || "");
+  const result = {
+    mode: ai ? "AI" : "Without AI", writer, outline: !meta.tailored,
+    rows: [], notes: [], sections, alert: null,
+  };
   if (!ai) {
-    result.summary = `Without AI · ${writer}`;
+    Object.assign(result, { status: "Without AI", tone: "neutral", metrics: "No AI provider calls" });
     return result;
   }
   if (!usage) {
-    result.summary = `AI selected · ${writer}`;
-    result.notes.push("AI usage was not recorded for this version.");
+    Object.assign(result, { status: "Not recorded", tone: "neutral", metrics: "AI usage was not recorded for this version" });
     return result;
   }
   if (!usage.requests) {
-    result.status = "No AI provider call was made";
-    result.tone = "warn";
-    result.summary = `AI selected · no provider call · ${writer}`;
-    result.notes.push("No request reached the AI provider, so no AI usage or cost is reported.");
+    Object.assign(result, { status: "Not called", tone: "warn", metrics: "No request reached the AI provider" });
   } else {
     const failed = usage.failed || 0;
-    result.status = failed ? `${count(usage.completed)} completed, ${count(failed)} failed` : "All calls completed";
-    result.tone = failed ? "warn" : "ok";
     const tokens = (usage.input_tokens || 0) + (usage.output_tokens || 0);
-    const models = (usage.models || []).map((row) => row.model).filter(Boolean);
-    result.summary = [
-      "AI",
-      models.join(", "),
-      `${count(usage.requests)} call${usage.requests === 1 ? "" : "s"}`,
-      `${count(tokens)} tokens`,
-      `est. ${usd(usage.cost_usd)}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
+    const models = [...new Set((usage.models || []).map((row) => row.model).filter(Boolean))];
+    Object.assign(result, {
+      status: failed || sections.length ? "Partial" : "Completed",
+      tone: failed || sections.length ? "warn" : "ok",
+      metrics: [models.join(", "), `${count(usage.requests)} call${usage.requests === 1 ? "" : "s"}`,
+        `${compact(tokens)} tokens`, usd(usage.cost_usd)].filter(Boolean).join(" · "),
+      calls: `${count(usage.completed)} completed · ${count(failed)} failed`,
+    });
     result.rows = (usage.models || []).map((row) => ({
       provider: PROVIDERS[row.provider] || row.provider || "",
       model: row.model || "",
@@ -242,31 +245,24 @@ export function presentGeneration(content) {
       output: count(usage.output_tokens),
       cost: usd(usage.cost_usd),
     };
-    if (usage.usage_unreported)
-      result.notes.push(`${count(usage.usage_unreported)} call(s) returned no token count and are not costed.`);
     const errors = Object.entries(usage.errors || {});
     if (errors.length)
       result.notes.push(
         `Failed calls: ${errors.map(([code, n]) => `${PROVIDER_ERRORS[code] || "provider error"} (${n})`).join(", ")}.`,
       );
+    if (usage.usage_unreported)
+      result.notes.push(`${count(usage.usage_unreported)} call(s) returned no token count and are not costed.`);
     if (usage.pricing) result.notes.push(usage.pricing);
   }
-  if (fallback.length)
-    result.notes.push(
-      `${fallback.length} section${fallback.length === 1 ? " was" : "s were"} written without AI: ${fallback
-        .slice(0, 8)
-        .map((title) => (title.length > 60 ? `${title.slice(0, 59)}…` : title))
-        .join("; ")}${fallback.length > 8 ? "…" : ""}.`,
-    );
-  if (meta.ai_writer?.stopped)
-    result.notes.push(
-      /provider_billing/.test(meta.ai_writer.stopped)
-        ? `The AI writer stopped: the AI provider account has no credit left. ${AI_BILLING_ACTION}`
-        : "The AI writer stopped before all sections were written.",
-    );
+  const without = sections.length
+    ? ` ${sections.length} section${sections.length === 1 ? " was" : "s were"} written without AI.`
+    : "";
+  if (billing) result.alert = `AI credit exhausted. Add credits, then retry generation.${without}`;
+  else if (meta.ai_writer?.stopped) result.alert = `The AI writer stopped early.${without}`;
+  else if (!usage.requests) result.alert = `No AI provider call was made.${without}`;
+  else if (sections.length) result.alert = without.trim();
   return result;
 }
-
 // A section the writing service failed to draft ("<label>: could not be drafted (<error_code>)").
 // The user cannot fix it by editing documents; retrying generation is the remedy.
 const SYSTEM_FAILURE = /^(.+?):\s*could not be drafted \(([^)]*)\)/i;
