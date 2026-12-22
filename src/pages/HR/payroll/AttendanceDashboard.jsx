@@ -17,6 +17,7 @@ import { useSelector } from 'react-redux'
 import * as HeroIcons from '@heroicons/react/24/outline'
 import ts from '../../../services/timesheet.service'
 import payrollService from '../../../services/payroll.service'
+import LeaveWorkbookImportDialog from '../../../components/HR/LeaveWorkbookImportDialog'
 import {
   ATTENDANCE_VIEWS, ATTENDANCE_DEFAULT_VIEW,
   MONTH_FULL,
@@ -37,7 +38,7 @@ import {
   SUMMARY_ANNUAL_LEAVE_LABEL, SUMMARY_UNPAID_LEAVE_LABEL,
   SUMMARY_AL_SHOW_BALANCE,
 } from '../../../config/hrAttendance.config'
-import { getLeaveType, leaveApiError, ABSENT_SYMBOL, BRANCHES } from '../../../config/hrLeave.config'
+import { getLeaveType, ABSENT_SYMBOL, BRANCHES } from '../../../config/hrLeave.config'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared micro-components  (defined outside main component — stable references)
@@ -334,13 +335,11 @@ function SummaryTab({ initialDate, initialSearch = '', onOpenValueFrame }) {
   const [annualLeaveDb,     setAnnualLeaveDb]     = useState({})  // { employee_code: { balance, ... } }
   const [annualLeaveByName, setAnnualLeaveByName] = useState({})  // { norm_name: { balance, ... } } — fallback
   const [annualLeaveLoading, setAnnualLeaveLoading] = useState(false)
-  // Sync upload state (HR Manager only)
-  const [syncUploading, setSyncUploading] = useState(false)
-  const [syncMsg,       setSyncMsg]       = useState('')
+  // Leave workbook import dialog (HR Manager only)
+  const [leaveImporting, setLeaveImporting] = useState(false)
   const [attendanceUploading, setAttendanceUploading] = useState(false)
   const [attendanceUploadMsg, setAttendanceUploadMsg] = useState('')
   const attendanceFileRef = useRef(null)
-  const leaveFileRef = useRef(null)
   const [summaryBranch,        setSummaryBranch]        = useState(null)   // null = All | 'RAD' | 'RIN'
   // Set of employee_codes for the selected branch; null = no filter (show All)
   const [branchCodes,           setBranchCodes]           = useState(null)
@@ -600,29 +599,9 @@ function SummaryTab({ initialDate, initialSearch = '', onOpenValueFrame }) {
     return annualLeaveByName[norm] || null
   }
 
-  // HR Manager: upload Excel to seed/refresh leave data on production
-  const handleSyncUpload = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setSyncUploading(true); setSyncMsg('')
-    try {
-      const fd = new FormData()
-      fd.append('file', file)
-      fd.append('year', String(year))
-      fd.append('branch', summaryBranch || 'RAD')
-      const result = await payrollService.syncLeaveData(fd)
-      e.target.value = ''
-      setSyncMsg(`✅ Synced: ${result.created} created, ${result.updated} updated, ${result.computed} computed`)
-      // Refresh the annual leave balance data
-      payrollService.getAnnualLeaveBalanceSummary(year, month)
-        .then(d => { setAnnualLeaveDb(d?.balances || {}); setAnnualLeaveByName(d?.balances_by_name || {}) })
-        .catch(() => {})
-    } catch (err) {
-      setSyncMsg(`❌ Sync failed: ${leaveApiError(err, err?.message || 'Unknown error')}`)
-    } finally {
-      setSyncUploading(false)
-    }
-  }
+  const refreshAnnualLeave = () => payrollService.getAnnualLeaveBalanceSummary(year, month)
+    .then(d => { setAnnualLeaveDb(d?.balances || {}); setAnnualLeaveByName(d?.balances_by_name || {}) })
+    .catch(() => {})
 
   const handleAttendanceUpload = async (e) => {
     const file = e.target.files?.[0]
@@ -790,6 +769,7 @@ function SummaryTab({ initialDate, initialSearch = '', onOpenValueFrame }) {
 
   return (
     <div className="att-matrix" data-density={density}>
+      {leaveImporting && <LeaveWorkbookImportDialog year={year} onClose={() => setLeaveImporting(false)} onImported={refreshAnnualLeave} />}
       <section className="att-filter-panel" aria-label="Attendance filters">
         <div className="att-filters">
           <label className="att-field att-search">
@@ -806,7 +786,7 @@ function SummaryTab({ initialDate, initialSearch = '', onOpenValueFrame }) {
           <label className="att-field"><span>Year</span><select aria-label="Year" value={year} onChange={event => setYear(Number(event.target.value))}>{yearOpts.map(value => <option key={value}>{value}</option>)}</select></label>
           <div className="att-filter-actions">
             <div className="att-primary-actions">{actions}</div>
-            {canEdit && <label className="att-button att-sync"><HeroIcons.ArrowPathIcon aria-hidden="true" />{syncUploading ? 'Syncing…' : 'Sync leave'}<input ref={leaveFileRef} className="att-file-input" aria-label="Sync leave" type="file" accept=".xlsx,.xls" onChange={handleSyncUpload} disabled={syncUploading} /></label>}
+            {canEdit && <button type="button" className="att-button att-sync" onClick={() => setLeaveImporting(true)}><HeroIcons.ArrowPathIcon aria-hidden="true" />Sync leave</button>}
             <button type="button" className="att-button att-holidays" aria-expanded={showHolidayPanel} onClick={() => setShowHolidayPanel(value => !value)}><HeroIcons.CalendarDaysIcon aria-hidden="true" />Public holidays</button>
             <details className="att-columns"><summary className="att-button"><HeroIcons.ViewColumnsIcon aria-hidden="true" />Columns</summary><div className="att-columns-panel"><label><input type="checkbox" checked={showDetails} onChange={event => setShowDetails(event.target.checked)} />Detailed totals</label><p>Days, leave balances, normal hours and difference.</p></div></details>
             <label className="att-density"><span className="sr-only">Density</span><select aria-label="Density" value={density} onChange={event => setDensity(event.target.value)}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></label>
@@ -821,7 +801,6 @@ function SummaryTab({ initialDate, initialSearch = '', onOpenValueFrame }) {
             <span><b className="att-absent">A</b>Absent</span><span><b className="att-leave">L</b>Leave</span><span><b className="att-holiday">PH</b>Holiday</span><span><b className="att-unscheduled">—</b>No hours recorded</span>
           </div>
         </div>
-        {syncMsg && <div role="status" className="att-message flex items-center gap-3 text-xs text-slate-700">{syncMsg}{syncMsg.startsWith('❌') && <button type="button" className="att-button" disabled={syncUploading} onClick={() => handleSyncUpload({ target: leaveFileRef.current })}>Retry sync</button>}</div>}
         {attendanceUploadMsg && <div role="status" className={`att-message flex items-center gap-3 text-xs ${attendanceUploadMsg.startsWith('Imported') ? 'text-emerald-700' : 'text-rose-700'}`}>{attendanceUploadMsg}{!attendanceUploadMsg.startsWith('Imported') && <button type="button" className="att-button" disabled={attendanceUploading} onClick={() => handleAttendanceUpload({ target: attendanceFileRef.current })}>Retry upload</button>}</div>}
       </section>
       <dl className="att-summary" aria-label="Filtered attendance summary">
