@@ -39,6 +39,38 @@ const manualOpportunityTypes = new Set([
   "techno_commercial",
   "other",
 ]);
+// Form field -> unified evidence key. The server never fills a conflicting
+// value; the reviewer chooses it here or leaves it blank.
+const conflictKeys = {
+  deal_name: "project_name",
+  client_reference: "tender_reference",
+  estimated_value: "estimated_value",
+  currency: "currency",
+  submission_due_date: "due_date",
+  expected_close_date: "expected_award_date",
+  scope_type: "scope_type",
+  description: "scope_summary",
+};
+
+export function evidenceConflicts(information) {
+  const selected = information?.unified_evidence?.selected;
+  if (!selected || typeof selected !== "object") return {};
+  return Object.fromEntries(
+    Object.entries(conflictKeys).flatMap(([name, key]) => {
+      const item = selected[key];
+      if (item?.status !== "manual_review_required") return [];
+      const values = Array.isArray(item.sources)
+        ? [...new Set(item.sources.map((source) => (typeof source?.value === "string" ? source.value.trim() : "")).filter(Boolean))]
+        : [];
+      const shown = values.slice(0, 3).map((value) => {
+        const text = name === "scope_type" ? value.replaceAll("_", " ") : value;
+        return text.length > 40 ? `${text.slice(0, 40)}…` : text;
+      });
+      const list = shown.length ? `: ${shown.join(", ")}${values.length > 3 ? ` (+${values.length - 3} more)` : ""}` : "";
+      return [[name, `Sources disagree${list}. Choose the correct value or leave it blank.`]];
+    }),
+  );
+}
 
 export default function SalesEmailOpportunityForm({
   subject,
@@ -138,20 +170,38 @@ export default function SalesEmailOpportunityForm({
     const value = fieldErrors?.[name];
     return typeof value === "string" ? value : "";
   };
+  const conflicts = evidenceConflicts(extracted);
+  const describedBy = (name, ...ids) =>
+    [
+      ...ids,
+      conflicts[name] ? `${formId}-${name}-conflict` : "",
+      errorFor(name) ? `${formId}-${name}-error` : "",
+    ].filter(Boolean).join(" ") || undefined;
   const fieldProps = (name) => ({
     id: `${formId}-${name}`,
     "aria-invalid": Boolean(errorFor(name)),
-    "aria-describedby": errorFor(name) ? `${formId}-${name}-error` : undefined,
+    "aria-describedby": describedBy(name),
   });
-  const fieldError = (name) =>
-    errorFor(name) && (
-      <span
-        id={`${formId}-${name}-error`}
-        className="mt-1 block text-xs font-normal text-rose-800"
-      >
-        {errorFor(name)}
-      </span>
-    );
+  const fieldError = (name) => (
+    <>
+      {conflicts[name] && (
+        <span
+          id={`${formId}-${name}-conflict`}
+          className="mt-1 block text-xs font-normal text-amber-800"
+        >
+          {conflicts[name]}
+        </span>
+      )}
+      {errorFor(name) && (
+        <span
+          id={`${formId}-${name}-error`}
+          className="mt-1 block text-xs font-normal text-rose-800"
+        >
+          {errorFor(name)}
+        </span>
+      )}
+    </>
+  );
   const field = (name, label, input) => (
     <div key={name} className="min-w-0 text-sm font-semibold text-slate-700">
       <label htmlFor={`${formId}-${name}`}>{label}</label>
@@ -490,7 +540,7 @@ export default function SalesEmailOpportunityForm({
                   "Scope type",
                   <><select
                     {...fieldProps("scope_type")}
-                    aria-describedby={`${formId}-scope_type-help${errorFor("scope_type") ? ` ${formId}-scope_type-error` : ""}`}
+                    aria-describedby={describedBy("scope_type", `${formId}-scope_type-help`)}
                     name="scope_type"
                     defaultValue={
                       scopeTypes.includes(extracted.scope_type)
