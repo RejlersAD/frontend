@@ -98,6 +98,14 @@ export default function SalesLetterModal({
   const [letterDetails, setLetterDetails] = useState({});
   const [contextLoading, setContextLoading] = useState(false);
   const preparing = useRef(false);
+  const dialogRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [open]);
 
   useEffect(() => {
     if (initialLetterType && step === "select") {
@@ -599,57 +607,51 @@ export default function SalesLetterModal({
     </div>
   );
 
-  if (error && step !== "preview" && step !== "edit") {
-    return (
-      <div className="sl-modal-overlay" onClick={handleClose}>
-        <div className="sl-modal" onClick={(e) => e.stopPropagation()}>
-          <header className="sl-modal-header">
-            <h2>Prepare Letter</h2>
-            <button
-              type="button"
-              className="sl-modal-close"
-              onClick={handleClose}
-              aria-label="Close"
-            >
-              <X size={20} />
-            </button>
-          </header>
-          <main className="sl-modal-body">
-            <div className="sl-modal-error">
-              <AlertCircle size={32} />
-              <p>{error}</p>
-              <button
-                type="button"
-                className="sl-btn sl-btn--primary"
-                onClick={() => {
-                  setError("");
-                  setStep("select");
-                }}
-              >
-                Try Again
-              </button>
-              <button
-                type="button"
-                className="sl-btn sl-btn--secondary"
-                onClick={handleClose}
-              >
-                Cancel
-              </button>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
+  const showError = error && step !== "preview" && step !== "edit";
+  const renderError = () => (
+    <div className="sl-modal-error">
+      <AlertCircle size={32} />
+      <p>{error}</p>
+      <button
+        type="button"
+        className="sl-btn sl-btn--primary"
+        onClick={() => {
+          setError("");
+          setStep("select");
+        }}
+      >
+        Try Again
+      </button>
+      <button
+        type="button"
+        className="sl-btn sl-btn--secondary"
+        onClick={handleClose}
+      >
+        Cancel
+      </button>
+    </div>
+  );
 
   return (
-    <div className="sl-modal-overlay" onClick={handleClose}>
+    <dialog
+      ref={dialogRef}
+      className="sl-modal-overlay"
+      aria-labelledby="sales-letter-dialog-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        if (previewFullscreen) setPreviewFullscreen(false);
+        else handleClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) handleClose();
+      }}
+    >
       <div
         className={`sl-modal ${step === "preview" || step === "edit" ? "sl-modal--wide" : ""}`}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="sl-modal-header">
-          <h2>Prepare Letter</h2>
+          <h2 id="sales-letter-dialog-title">Prepare Letter</h2>
           <button
             type="button"
             className="sl-modal-close"
@@ -664,13 +666,14 @@ export default function SalesLetterModal({
             step === "preview" || step === "edit" ? "sl-modal-body--fill" : ""
           }`}
         >
-          {step === "select" && renderSelectStep()}
+          {showError && renderError()}
+          {!showError && step === "select" && renderSelectStep()}
           {step === "preview" && generatedLetter && renderPreviewStep()}
           {step === "edit" && generatedLetter && renderEditStep()}
-          {step === "sent" && renderSentStep()}
+          {!showError && step === "sent" && renderSentStep()}
         </main>
       </div>
-    </div>
+    </dialog>
   );
 }
 
