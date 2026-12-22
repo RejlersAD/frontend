@@ -5,6 +5,7 @@ import salesService from '../../services/sales.service';
 import { includeEvidence as addEvidence } from "./proposalEvidenceInclude";
 import { findingBullets, issueRows, reviewSections } from './standardProposalPresentation';
 import SalesProposalEvidence from './SalesProposalEvidence';
+import SalesTenderWorkTypeConfirm from './SalesTenderWorkTypeConfirm';
 
 const POLL_MS = 4000;
 const STATE_LABEL = { failed: 'Not drafted', blocked: 'Issues to fix', approved: 'Approved', review: 'To review' };
@@ -52,6 +53,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   const [decision, setDecision] = useState(null);
   const uploadRef = useRef(null);
   const noteRef = useRef(null);
+  const workTypeRef = useRef(null);
   const pageSection = onPage(sections, pageNumber);
   const section = sections.find((item) => item.key === chosen) || pageSection || sections[0] || null;
   const index = section ? sections.indexOf(section) : -1;
@@ -170,10 +172,10 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   // document upload, Review to the reviewer decision.
   const resolve = (action) => {
     if (action === 'Write' && onEdit) { onEdit(); return; }
-    const target = action === 'Upload' ? uploadRef.current : noteRef.current;
+    const target = action === 'Upload' ? uploadRef.current : action === 'Confirm' ? workTypeRef.current : noteRef.current;
     const panel = target?.closest('.spe-panel');   // scroll the review panel only, never the page
     if (panel) panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 24, behavior: 'smooth' });
-    if (action !== 'Upload') noteRef.current?.focus({ preventScroll: true });
+    if (action !== 'Upload' && action !== 'Confirm') noteRef.current?.focus({ preventScroll: true });
   };
   const replacingKeys = new Set(current?.evidence_replaces || []);
 
@@ -251,6 +253,9 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
           </details>
         </section>      ) : (
         <section className="ssr-finding ssr-finding-clear"><CheckCircle2 size={18} aria-hidden="true" /><div><h3>No AI issues flagged</h3><p>Review the section and supporting evidence before approving.</p></div></section>
+      )}
+      {rows.some((row) => row.action === 'Confirm') && (
+        <SalesTenderWorkTypeConfirm ref={workTypeRef} proposalId={proposalId} disabled={locked} />
       )}
       <details className="ssr-evidence-used">
         <summary><span>Evidence used <strong>({section.sources.length})</strong></span><small>Tender source files used by AI</small></summary>
