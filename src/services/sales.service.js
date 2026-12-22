@@ -1400,6 +1400,23 @@ class SalesService {
     )).data;
   }
 
+  /** The latest tender analysis (classification with confidence, work type options). */
+  async getTenderAnalysis(quoteId, { signal } = {}) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/tender-analysis/`,
+      { ...EMAIL_REQUEST_OPTIONS, signal },
+    )).data;
+  }
+
+  /** A person confirms the tender's type of work (one to three work types); the next generation follows it. */
+  async confirmTenderWorkType(quoteId, workTypes) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/tender-analysis/work-type/`,
+      { work_types: workTypes },
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
   async getStandardProposalPlan(quoteId, { signal } = {}) {
     return (await apiClient.get(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/plan/`,
