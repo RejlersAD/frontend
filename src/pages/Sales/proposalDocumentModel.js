@@ -376,7 +376,8 @@ const LIMITS = { paragraph: 4000, item: 1000, heading: 200, cell: 600, column: 1
 const MARKUP = /<\s*[a-zA-Z/!?]/;
 
 /** First problem that would stop the server accepting the blocks, or ''. A generated paragraph
- *  longer than the limit may keep its stored length (`original`, the section's stored blocks). */
+ *  longer than the limit may keep its stored length (`original`, the section's stored blocks), and a
+ *  client's own form table its stored columns and cell lengths. */
 export function blocksProblem(blocks, original = []) {
   if (!blocks.some((block) => block.type !== 'part' && !isBlank(block))) return 'Keep at least one paragraph, list, table or heading.';
   if (blocks.length > LIMITS.blocks) return `Keep the section under ${LIMITS.blocks} blocks.`;
@@ -393,11 +394,14 @@ export function blocksProblem(blocks, original = []) {
       if (block.items.some((item) => item.length > LIMITS.item)) return `${at}: a list item is longer than ${LIMITS.item} characters.`;
     }
     if (block.type === 'table') {
-      if (block.columns.length > LIMITS.columns) return `${at}: a table has at most ${LIMITS.columns} columns.`;
+      const stored = source?.rows || [];
+      const mostColumns = Math.max(LIMITS.columns, ...stored.map((row) => row.length));
+      const longestCell = Math.max(LIMITS.cell, ...stored.flat().map((value) => String(value).length));
+      if (block.columns.length > mostColumns) return `${at}: a table has at most ${mostColumns} columns.`;
       if (block.header !== false && block.columns.some((column) => !column)) return `${at}: every table column needs a name in the header row.`;
       if (block.columns.some((column) => column.length > LIMITS.column)) return `${at}: a column name is longer than ${LIMITS.column} characters.`;
       if (block.rows.length > LIMITS.rows) return `${at}: a table has at most ${LIMITS.rows} rows.`;
-      if (block.rows.flat().some((value) => value.length > LIMITS.cell)) return `${at}: a table cell is longer than ${LIMITS.cell} characters.`;
+      if (block.rows.flat().some((value) => value.length > longestCell)) return `${at}: a table cell is longer than ${longestCell} characters.`;
     }
   }
   return '';
