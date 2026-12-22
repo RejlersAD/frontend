@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import salesService from '../../services/sales.service';
 import { includeEvidence as addEvidence } from "./proposalEvidenceInclude";
 import { findingBullets, issueRows, reviewSections } from './standardProposalPresentation';
@@ -171,7 +171,8 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   const resolve = (action) => {
     if (action === 'Write' && onEdit) { onEdit(); return; }
     const target = action === 'Upload' ? uploadRef.current : noteRef.current;
-    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const panel = target?.closest('.spe-panel');   // scroll the review panel only, never the page
+    if (panel) panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 24, behavior: 'smooth' });
     if (action !== 'Upload') noteRef.current?.focus({ preventScroll: true });
   };
   const replacingKeys = new Set(current?.evidence_replaces || []);

@@ -1,8 +1,9 @@
 @font-face { font-family: 'Sales Proposal Roboto'; src: url('../../assets/fonts/receivables/roboto-latin.woff2') format('woff2'); font-style: normal; font-weight: 100 900; font-display: swap; }
 
-/* The document canvas and review rail own desktop scrolling. Bound every
-   route host to one viewport so long PDFs and requirement lists cannot grow
-   the document/body and create a second vertical scrollbar. */
+/* The document canvas, page thumbnails and review rail own desktop scrolling. Bound the route
+   host (only the shell that holds the preview, never siblings such as the toast container) to one
+   viewport, and clip the outer containers: `overflow: clip` cannot be scrolled even by code
+   (focus, scrollIntoView), so the workspace never shifts up and leaves a blank band below. */
 @media (min-width: 801px) {
   html:has(.spr-page),
   body:has(.spr-page),
@@ -10,23 +11,25 @@
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    overflow: clip;
   }
 
-  #root:has(.spr-page) > div,
+  #root:has(.spr-page) > div:has(.spr-page),
   #application-content:has(.spr-page) {
     height: 100dvh;
     max-height: 100dvh;
     min-height: 0;
     overflow: hidden;
+    overflow: clip;
   }
 
   #application-content > main.main-content:has(> .spr-page) {
     height: 100%;
     min-height: 0;
     overflow: hidden;
+    overflow: clip;
   }
 }
-
 .spr-page { --spr-ink: #0b1c49; --spr-muted: #52648e; --spr-purple: #4b16ff; --spr-line: #dde5f2; --spr-review-width: 460px; display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; background: #fff; color: var(--spr-ink); font-family: 'Sales Proposal Roboto', 'Segoe UI', Arial, sans-serif; font-size: 14px; line-height: 1.45; }
 .spr-page *, .spr-page *::before, .spr-page *::after { box-sizing: border-box; }
 .spr-page button, .spr-page input, .spr-page select, .spr-page textarea { font: inherit; }
