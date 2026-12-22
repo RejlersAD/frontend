@@ -3,10 +3,11 @@ import PropTypes from 'prop-types';
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, FileText, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 import salesService from '../../services/sales.service';
 import { includeEvidence as addEvidence } from "./proposalEvidenceInclude";
-import { reviewSections } from './standardProposalPresentation';
+import { findingBullets, reviewSections } from './standardProposalPresentation';
 import SalesProposalEvidence from './SalesProposalEvidence';
 
 const POLL_MS = 4000;
+const FINDINGS_SHOWN = 5;   // findings listed before "Show all"
 const STATE_LABEL = { failed: 'Not drafted', blocked: 'Issues to fix', approved: 'Approved', review: 'To review' };
 const stateOf = (section) => (section.system.length ? 'failed' : section.blockers.length ? 'blocked' : section.approved ? 'approved' : 'review');
 const pageLabel = (pages) => (Array.isArray(pages) ? (pages[0] === pages[1] ? `p. ${pages[0]}` : `pp. ${pages[0]}–${pages[1]}`) : '');
@@ -50,6 +51,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   const [notice, setNotice] = useState('');
   const [query, setQuery] = useState('');
   const [decision, setDecision] = useState(null);
+  const [allFindings, setAllFindings] = useState(false);
   const pageSection = onPage(sections, pageNumber);
   const section = sections.find((item) => item.key === chosen) || pageSection || sections[0] || null;
   const index = section ? sections.indexOf(section) : -1;
@@ -118,7 +120,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   const select = (target) => {
     if (!target) return;
     setChosen(target.key); setError(''); setNotice('');
-    setDecision(null); setQuery('');
+    setDecision(null); setQuery(''); setAllFindings(false);
     if (target.pages) onGoToPage(target.pages[0]);
   };
   const act = async (name, action, success) => {
@@ -160,6 +162,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     });
     setJob(result.job);
   });
+  const bullets = useMemo(() => findingBullets(section), [section]);
   const evidenceKeys = new Set(current?.evidence_sections || []);
   const replacingKeys = new Set(current?.evidence_replaces || []);
 
@@ -167,7 +170,7 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
   if (!section) return <p className="spe-muted spe-pad">This proposal has no sections to review.</p>;
   const approved = sections.filter((item) => item.approved).length;
   const state = stateOf(section);
-  const issues = [...section.blockers.map((item) => ['blocker', item]), ...section.checks.map((item) => ['check', item])];
+  const toFix = bullets.filter((item) => item.kind === 'blocker').length;
   const remaining = sections.length - approved;
 
   return (
@@ -208,15 +211,36 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
       {state === 'failed' && (
         <p className="spe-muted">Not drafted.</p>
       )}
-      {issues.length > 0 ? (
+      {bullets.length > 0 ? (
         <section className="ssr-finding" aria-labelledby="ssr-finding-title">
-          <div className="ssr-finding-heading"><AlertTriangle size={18} aria-hidden="true" /><h3 id="ssr-finding-title">AI finding</h3></div>
-          <ul className="ssr-issues" aria-label="Section issues">
-            {issues.map(([kind, item], position) => (
-              <li key={position} className={`ssr-issue-${kind}`}><span><strong>{item.title}</strong>{item.detail ? ` ${item.detail}` : ''}</span></li>
+          <div className="ssr-finding-heading">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <h3 id="ssr-finding-title">Findings</h3>
+            {toFix > 0 && <span className="ssr-pill ssr-pill-blocker">{toFix} to fix</span>}
+            {bullets.length - toFix > 0 && <span className="ssr-pill">{bullets.length - toFix} to check</span>}
+          </div>
+          <ul className="ssr-bullets" aria-label="Section findings">
+            {(allFindings ? bullets : bullets.slice(0, FINDINGS_SHOWN)).map((item) => (
+              <li key={`${item.kind}-${item.text}`} className={`ssr-bullet ssr-bullet-${item.kind}`}>
+                {item.details.length ? (
+                  <details>
+                    <summary>{item.text}{item.count > 1 && <span className="ssr-times"> ×{item.count}</span>}</summary>
+                    {item.details.map((detail) => <p key={detail}>{detail}</p>)}
+                  </details>
+                ) : (
+                  <span>{item.text}{item.count > 1 && <span className="ssr-times"> ×{item.count}</span>}</span>
+                )}
+              </li>
             ))}
           </ul>
-          {section.pages && <button type="button" className="spe-link" onClick={() => onGoToPage(section.pages[0])}>View source page</button>}
+          <div className="ssr-finding-links">
+            {bullets.length > FINDINGS_SHOWN && (
+              <button type="button" className="spe-link" aria-expanded={allFindings} onClick={() => setAllFindings((open) => !open)}>
+                {allFindings ? 'Show fewer' : `Show all ${bullets.length}`}
+              </button>
+            )}
+            {section.pages && <button type="button" className="spe-link" onClick={() => onGoToPage(section.pages[0])}>View source page</button>}
+          </div>
         </section>
       ) : (
         <section className="ssr-finding ssr-finding-clear"><CheckCircle2 size={18} aria-hidden="true" /><div><h3>No AI issues flagged</h3><p>Review the section and supporting evidence before approving.</p></div></section>

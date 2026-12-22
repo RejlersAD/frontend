@@ -174,90 +174,48 @@ export const AI_BILLING_MESSAGE = `${AI_BILLING_ERROR} ${AI_BILLING_ACTION}`;
 export const billingIncomplete = (content) =>
   content?.build_meta?.ai_incomplete?.reason === "provider_billing";
 
-const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
-const PROVIDER_ERRORS = {
-  provider_billing: "no credit on the AI provider account",
-  provider_incomplete: "answer cut short",
-  timeout: "timed out",
-  provider_rate_limited: "rate limited",
-  provider_unavailable: "provider unavailable",
-};
 const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString("en-US");
 const usd = (value) => {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "";
   return `$${amount.toFixed(amount > 0 && amount < 0.01 ? 4 : 2)}`;
 };
-
 const compact = (value) => {
   const number = Number(value) || 0;
   if (number < 1000) return String(number);
   return `${(number / 1000).toFixed(number < 10000 ? 1 : 0).replace(/\.0$/, "")}k`;
 };
 
-// How a version was generated, as its build recorded it: the writing mode and, only when the AI
-// provider was actually called, the provider, model, tokens and estimated cost of those calls.
-// `metrics` is the one-line summary, `alert` a failure the user must act on, the rest is detail.
+// How a version was generated, as its build recorded it, in one line: model, calls, tokens and
+// estimated cost of the AI calls actually made (never usage that did not happen), a status, and
+// `alert`, a failure the user must act on (such as no AI credit).
 export function presentGeneration(content) {
   const meta = content?.build_meta;
   if (!meta) return null;
-  const ai = meta.author_mode === "ai";
-  const writer = meta.tailored ? "Tender-specific writer" : "Older RFT-outline writer";
   const usage = meta.ai_usage;
   const sections = meta.ai_writer?.no_ai_sections || [];
-  const billing = /provider_billing/.test(meta.ai_writer?.stopped || "");
-  const result = {
-    mode: ai ? "AI" : "Without AI", writer, outline: !meta.tailored,
-    rows: [], notes: [], sections, alert: null,
-  };
-  if (!ai) {
-    Object.assign(result, { status: "Without AI", tone: "neutral", metrics: "No AI provider calls" });
-    return result;
-  }
-  if (!usage) {
-    Object.assign(result, { status: "Not recorded", tone: "neutral", metrics: "AI usage was not recorded for this version" });
-    return result;
-  }
+  const result = { alert: null };
+  if (meta.author_mode !== "ai")
+    return { ...result, status: "Without AI", tone: "neutral", metrics: "No AI provider calls" };
+  if (!usage)
+    return { ...result, status: "Not recorded", tone: "neutral", metrics: "AI usage was not recorded for this version" };
   if (!usage.requests) {
     Object.assign(result, { status: "Not called", tone: "warn", metrics: "No request reached the AI provider" });
   } else {
-    const failed = usage.failed || 0;
+    const partial = Boolean(usage.failed || sections.length);
     const tokens = (usage.input_tokens || 0) + (usage.output_tokens || 0);
     const models = [...new Set((usage.models || []).map((row) => row.model).filter(Boolean))];
     Object.assign(result, {
-      status: failed || sections.length ? "Partial" : "Completed",
-      tone: failed || sections.length ? "warn" : "ok",
+      status: partial ? "Partial" : "Completed",
+      tone: partial ? "warn" : "ok",
       metrics: [models.join(", "), `${count(usage.requests)} call${usage.requests === 1 ? "" : "s"}`,
         `${compact(tokens)} tokens`, usd(usage.cost_usd)].filter(Boolean).join(" · "),
-      calls: `${count(usage.completed)} completed · ${count(failed)} failed`,
     });
-    result.rows = (usage.models || []).map((row) => ({
-      provider: PROVIDERS[row.provider] || row.provider || "",
-      model: row.model || "",
-      requests: count(row.requests),
-      input: count(row.input_tokens),
-      output: count(row.output_tokens),
-      cost: usd(row.cost_usd),
-    }));
-    result.total = {
-      requests: count(usage.requests),
-      input: count(usage.input_tokens),
-      output: count(usage.output_tokens),
-      cost: usd(usage.cost_usd),
-    };
-    const errors = Object.entries(usage.errors || {});
-    if (errors.length)
-      result.notes.push(
-        `Failed calls: ${errors.map(([code, n]) => `${PROVIDER_ERRORS[code] || "provider error"} (${n})`).join(", ")}.`,
-      );
-    if (usage.usage_unreported)
-      result.notes.push(`${count(usage.usage_unreported)} call(s) returned no token count and are not costed.`);
-    if (usage.pricing) result.notes.push(usage.pricing);
   }
   const without = sections.length
     ? ` ${sections.length} section${sections.length === 1 ? " was" : "s were"} written without AI.`
     : "";
-  if (billing) result.alert = `AI credit exhausted. Add credits, then retry generation.${without}`;
+  if (/provider_billing/.test(meta.ai_writer?.stopped || "")) result.alert = `AI credit exhausted. Add credits, then retry generation.${without}`;
   else if (meta.ai_writer?.stopped) result.alert = `The AI writer stopped early.${without}`;
   else if (!usage.requests) result.alert = `No AI provider call was made.${without}`;
   else if (sections.length) result.alert = without.trim();
@@ -299,6 +257,40 @@ export function presentFinding(finding) {
   };
 }
 
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// Reference codes (requirement and record IDs) mean nothing to a reviewer and are left out.
+const TECHNICAL_ID = /\s*\((?:[A-Z]{1,6}-)+[A-Z0-9]{6,}\)|\b(?:[A-Z]{1,6}-)+[0-9A-F]{8,}\b/g;
+
+/**
+ * A section's findings as short bullets: the section's own name and reference codes are left
+ * out, "Raised while writing <this section>" is dropped, and repeated findings are shown once
+ * with their count. Blockers come first; every finding is kept.
+ */
+export function findingBullets(section) {
+  const name = String(section?.title || "").replace(/^[\d.]+[a-z]?\.?\s+/i, "").trim();
+  const prefix = name ? new RegExp(`^(?:[\\d.]+[a-z]?\\.?\\s+)?${escapeRegExp(name)}\\s*:\\s*`, "i") : null;
+  const tidy = (text) => {
+    let out = String(text || "").replace(TECHNICAL_ID, "");
+    if (prefix) out = out.replace(prefix, "");
+    out = out.replace(/\s+/g, " ").replace(/\s+([,;:]|\.(?!\.))/g, "$1").trim();
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  };
+  const bullets = new Map();
+  const add = (kind, item) => {
+    const text = tidy(item?.title);
+    if (!text) return;
+    const detail = /^Raised while writing /i.test(item?.detail || "") ? "" : tidy(item?.detail);
+    const key = `${kind}|${text.toLowerCase()}`;
+    const found = bullets.get(key);
+    if (found) {
+      found.count += 1;
+      if (detail && !found.details.includes(detail)) found.details.push(detail);
+    } else bullets.set(key, { kind, text, count: 1, details: detail ? [detail] : [] });
+  };
+  (section?.blockers || []).forEach((item) => add("blocker", item));
+  (section?.checks || []).forEach((item) => add("check", item));
+  return [...bullets.values()];
+}
 export function presentFindings(findings) {
   const shown = (findings || []).map(presentFinding).filter(Boolean);
   const seen = new Set();

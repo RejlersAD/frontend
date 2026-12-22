@@ -264,7 +264,7 @@
 .ssr-progress-track span { display: block; height: 100%; border-radius: inherit; background: var(--spr-purple); transition: width .2s ease; }
 .ssr-section-title { font-size: 16px !important; line-height: 1.3; color: var(--spr-ink); }
 .ssr-section-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--spr-muted); font-size: 12px; }
-.spe-section-pick select { margin-top: 3px; }
+.spe-section-pick select { margin-top: 3px; width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .ssr-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--spr-muted); font-size: 12px; }
 .ssr-tag { padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: #eef2f8; color: var(--spr-ink); }
 .ssr-approved { background: #effaf4; color: #166346; }
@@ -275,11 +275,21 @@
 .ssr-sources svg, .ssr-issues svg { flex: none; margin-top: 3px; }
 .ssr-issue-blocker { color: #a3122a; }
 .ssr-issue-check { color: #8a5a00; }
-.ssr-finding { display: grid; gap: 8px; padding: 12px; border: 1px solid #f1c36d; border-radius: 8px; background: #fff9eb; color: #704800; }
-.ssr-finding-heading { display: flex; align-items: center; gap: 8px; }
-.ssr-finding h3 { margin: 0; font-size: 14px; color: inherit; }
+.ssr-finding { display: grid; gap: 6px; padding: 2px 0 2px 12px; border-left: 3px solid #f1c36d; color: #704800; }
+.ssr-finding-heading { display: flex; align-items: center; gap: 6px; }
+.ssr-finding h3 { margin: 0 4px 0 0; font-size: 13px; font-weight: 600; color: var(--spr-ink); }
+.ssr-pill { padding: 0 7px; border-radius: 999px; background: #fff4d6; color: #8a5a00; font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.ssr-pill-blocker { background: #fdecea; color: #b42318; }
+.ssr-bullets { display: grid; gap: 4px; margin: 0; padding: 0 0 0 16px; color: var(--spr-ink); font-size: 13px; line-height: 1.45; }
+.ssr-bullet { overflow-wrap: anywhere; }
+.ssr-bullet::marker { color: #c58a00; }
+.ssr-bullet-blocker::marker { color: #b42318; }
+.ssr-bullet details > summary { cursor: pointer; }
+.ssr-bullet details > p { margin: 2px 0 0; color: var(--spr-muted); font-size: 12px; }
+.ssr-times { color: var(--spr-muted); font-size: 12px; }
+.ssr-finding-links { display: flex; flex-wrap: wrap; gap: 12px; }
 .ssr-finding .ssr-issues { font-size: 13px; line-height: 1.45; color: var(--spr-ink); }
-.ssr-finding-clear { grid-template-columns: auto 1fr; border-color: #bcdccb; background: #effaf4; color: #166346; }
+.ssr-finding-clear { grid-template-columns: auto 1fr; border-left-color: #bcdccb; color: #166346; }
 .ssr-finding-clear p { margin: 3px 0 0; color: #365c4e; font-size: 12px; }
 .ssr-evidence-used { border: 1px solid var(--spr-line); border-radius: 8px; background: #fff; }
 .ssr-evidence-used summary { display: grid; gap: 2px; padding: 10px 12px; cursor: pointer; font-size: 13px; }
