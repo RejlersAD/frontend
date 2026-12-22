@@ -652,6 +652,58 @@ section.ssp .ssp-note {
 .ssp-issue-summary .ssp-issues {
   margin-top: 8px;
 }
+.ssp-generation > summary {
+  font-weight: 500;
+  flex-wrap: wrap;
+}
+.ssp-generation > summary > svg {
+  color: #62708a;
+  flex: none;
+}
+.ssp-generation-line {
+  color: #2a3550;
+  font-weight: 600;
+}
+.ssp-generation-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+.ssp-generation-facts dt {
+  color: #62708a;
+}
+.ssp-generation-facts dd {
+  margin: 0;
+}
+.ssp-generation-table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ssp-generation-table caption {
+  text-align: left;
+  color: #62708a;
+  padding-bottom: 4px;
+}
+.ssp-generation-table th,
+.ssp-generation-table td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #e6ebf3;
+  text-align: left;
+}
+.ssp-generation-table td:nth-child(n + 3),
+.ssp-generation-table tfoot td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ssp-generation-note {
+  margin: 8px 0 0;
+  color: #62708a;
+  font-size: 12px;
+}
 .ssp-generate {
   border: 1px solid #d9d0ff;
   border-radius: 8px;

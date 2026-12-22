@@ -278,7 +278,19 @@ function EnquiryPanel({ id, drafts, summary, userId, onChanged, onPassed }) {
     {actionError && !dialog && <div role="alert" className="hd-message hd-error">{actionError}</div>}
     {manpower && <div className="hd-message hd-info"><ClockIcon /><span>{inApproval
       ? 'Man Power Request in its approval chain. The approver decides it on the approval page; HR follows it up here once it is decided.'
-      : `Man Power Request ${enquiry.approval_status === 'rejected' ? 'rejected' : 'approved'}. Follow it up with the employee and resolve it here.`}</span></div>}
+      : enquiry.approval_status === 'rejected'
+        ? 'Man Power Request rejected. Follow it up with the employee and resolve it here.'
+        : closed && enquiry.talent_opening
+          ? `Man Power Request approved and moved to Talent Acquisition as "${enquiry.talent_opening.title}".`
+          : 'Man Power Request approved. Move it to Talent Acquisition to start recruiting; this completes it here and tells the employee.'}</span>
+      {enquiry.approval_status !== 'rejected' && (closed && enquiry.talent_opening
+        ? <button type="button" className="hd-button" onClick={() => navigate(`/hr/talent-acquisition?opening=${enquiry.talent_opening.id}`)}>View in Talent Acquisition</button>
+        : !closed && <button type="button" className="hd-button hd-resolve" disabled={busy || !enquiry.can_move_to_talent}
+          title={enquiry.can_move_to_talent ? undefined : 'Available once every approver has approved the request'}
+          onClick={async () => {
+            const result = await run(() => service.moveToTalent(id), 'The request could not be moved to Talent Acquisition. Please retry.')
+            if (result?.opening_id) { onChanged(); navigate(`/hr/talent-acquisition?opening=${result.opening_id}`) }
+          }}>Move to Talent Acquisition</button>)}</div>}
     {manpower && enquiry.requisition && <dl className="hd-requisition">{[['Department / Division', enquiry.requisition.req_department], ['Position', enquiry.requisition.job_title],
       ['No. of positions', enquiry.requisition.num_positions], ['Hiring manager', enquiry.requisition.hiring_manager], ['Target joining', enquiry.requisition.target_join_date],
       ['Proposed package', enquiry.requisition.proposed_salary], ['Selected candidate', enquiry.requisition.candidate]]

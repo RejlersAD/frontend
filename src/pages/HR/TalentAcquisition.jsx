@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { fetchCurrentUser } from "../../store/slices/rbacSlice";
 import {
   ArrowDownTrayIcon,
@@ -90,6 +90,137 @@ const dateText = (value) =>
     year: "numeric",
   });
 
+// What a recruiter does next at each stage. Statuses also move on their own: sending a CV form
+// sets Invited, a submitted CV sets Applied, a "Suitable" interview outcome sets Selected,
+// sending the pre-onboarding form sets Pending docs and Convert to Employee sets Hired.
+const NEXT_STEPS = {
+  Invited: "Waiting for the candidate to submit the CV form. Resend the link from Candidate forms if needed.",
+  Applied: "Review the CV, then set the status to Interview when an interview is arranged.",
+  Interview: "Record the interview outcome (Edit candidate). \"Suitable\" moves the candidate to Selected.",
+  Selected: "Send the pre-onboarding form from Candidate forms, or click Convert to Employee.",
+  "Pending docs": "Waiting for the pre-onboarding form. Verify it in Candidate forms, then Convert to Employee.",
+  Hired: "Converted to an employee. Onboarding continues in Employee Lifecycle.",
+  Rejected: "No further action. Change the status if the candidate is reconsidered.",
+};
+
+function NextStep({ candidate }) {
+  // For a Pending docs candidate, conversion is only allowed once the pre-onboarding form is verified.
+  const text = candidate.status === "Pending docs" && candidate.conversion?.allowed
+    ? "Pre-onboarding form verified. Click Convert to Employee."
+    : NEXT_STEPS[candidate.status];
+  if (!text) return null;
+  return (
+    <div className="ta-next-step" role="note">
+      <strong>Next step</strong>
+      <span>{text}</span>
+    </div>
+  );
+}
+
+NextStep.propTypes = { candidate: PropTypes.object.isRequired };
+
+const longDate = (value) => (value ? dateText(value) : "Not set");
+
+function OpeningDetail({ job, saving, onBack, onToggle, onOpenCandidate, onAddCandidate, onDelete }) {
+  const request = job.request_details;
+  const people = job.candidates || [];
+  const byStatus = people.reduce((totals, person) => ({ ...totals, [person.status]: (totals[person.status] || 0) + 1 }), {});
+  return (
+    <div className="ta-opening-detail">
+      <button type="button" className="ta-link-button" onClick={onBack}>
+        <ChevronLeftIcon /> All positions
+      </button>
+      <header>
+        <div>
+          <h3>{job.title}</h3>
+          <p>{job.department || "Department not assigned"}{job.location ? ` · ${job.location}` : ""}</p>
+        </div>
+        <span className={`ta-badge ${job.is_open ? "ta-selected" : "ta-rejected"}`}>{job.is_open ? "Open" : "Closed"}</span>
+      </header>
+      <dl className="ta-opening-facts">
+        <div><dt>Headcount</dt><dd>{job.positions || 1}</dd></div>
+        <div><dt>Hiring manager</dt><dd>{job.hiring_manager || "Not set"}</dd></div>
+        <div><dt>Target join date</dt><dd>{longDate(job.target_join_date)}</dd></div>
+        <div><dt>Source</dt><dd>{request ? `Man power request ${request.reference}` : "Added by HR"}</dd></div>
+        {request && <div><dt>Requested by</dt><dd>{request.requested_by || "Unknown"} · {longDate(request.requested_at)}</dd></div>}
+        {request && <div><dt>Fully approved</dt><dd>{longDate(request.approved_at)}</dd></div>}
+        {request?.proposed_salary && <div><dt>Proposed salary</dt><dd>{request.proposed_salary}</dd></div>}
+        {request?.reason && <div><dt>Reason</dt><dd>{[request.reason, request.reason_detail].filter(Boolean).join(" – ")}</dd></div>}
+        {request?.named_candidate && <div><dt>Named candidate</dt><dd>{request.named_candidate}</dd></div>}
+      </dl>
+      {request?.justification && (
+        <section>
+          <h4>Justification</h4>
+          <p className="ta-notes">{request.justification}</p>
+        </section>
+      )}
+      {request && (
+        <section>
+          <h4>Approvals</h4>
+          <ol className="ta-approval-trail">
+            {request.approvals.map((stage, index) => (
+              <li key={`${stage.label}-${index}`} className={`ta-approval-${stage.status}`}>
+                <strong>{stage.label}</strong>
+                <span>
+                  {stage.approver || "No approver"} · {stage.status === "approved" ? "Approved" : stage.status === "rejected" ? "Not approved" : "Pending"}
+                  {stage.decided_at ? ` · ${longDate(stage.decided_at)}` : ""}
+                </span>
+                {stage.comment && <small>“{stage.comment}”</small>}
+              </li>
+            ))}
+          </ol>
+          <a className="ta-link-button" href={`/requisition-approvals/${request.id}`}>Open the full request</a>
+        </section>
+      )}
+      <section>
+        <h4>Candidates for this position ({people.length})</h4>
+        {people.length ? (
+          <>
+            <p className="ta-help">
+              {Object.entries(byStatus).map(([status, total]) => `${total} ${status}`).join(" · ")}
+            </p>
+            <ul className="ta-opening-candidates">
+              {people.map((person) => (
+                <li key={person.id}>
+                  <button type="button" onClick={() => onOpenCandidate(person.id)}>{person.name}</button>
+                  <span className={`ta-badge ta-${tone(person.status)}`}>{person.status}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="ta-help">No candidates yet. Add one, or share an application link from Candidate forms.</p>
+        )}
+      </section>
+      <div className="ta-modal-footer">
+        {onDelete && (
+          <button type="button" className="ta-button ta-danger-outline" disabled={saving} onClick={onDelete}>
+            <TrashIcon /> Delete position
+          </button>
+        )}
+        {job.source !== "rejlers_careers" && (
+          <button type="button" className="ta-button" disabled={saving} onClick={onToggle}>
+            {job.is_open ? "Close position" : "Reopen position"}
+          </button>
+        )}
+        <button type="button" className="ta-button ta-primary" disabled={!job.is_open} onClick={onAddCandidate}>
+          <PlusIcon /> Add candidate
+        </button>
+      </div>
+    </div>
+  );
+}
+
+OpeningDetail.propTypes = {
+  job: PropTypes.object.isRequired,
+  saving: PropTypes.bool,
+  onBack: PropTypes.func.isRequired,
+  onToggle: PropTypes.func.isRequired,
+  onOpenCandidate: PropTypes.func.isRequired,
+  onAddCandidate: PropTypes.func.isRequired,
+  onDelete: PropTypes.func,
+};
+
 function Avatar({ name, candidateId, photo, large = false }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -132,6 +263,9 @@ Section.propTypes = {
 export default function TalentAcquisition() {
   const [candidates, setCandidates] = useState([]);
   const [openings, setOpenings] = useState([]);
+  const [openJobId, setOpenJobId] = useState(null);
+  const [addingPosition, setAddingPosition] = useState(false);
+  const [pendingRequests, setPendingRequests] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const detailBodyRef = useRef(null);
   useEffect(() => {
@@ -220,6 +354,10 @@ export default function TalentAcquisition() {
     load();
   }, [load]);
   const selected = candidates.find((candidate) => candidate.id === selectedId);
+  const openJob = openings.find((job) => job.id === openJobId) || null;
+  // /hr/talent-acquisition?opening=<id> (from the HR Help Desk) opens that position straight away.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedOpening = Number(searchParams.get("opening")) || null;
   // Open Jobs come from approved Man Power requests and positions HR adds by hand.
   // Careers-website positions keep syncing in the background but are not shown or counted here.
   const jobs = useMemo(
@@ -254,14 +392,32 @@ export default function TalentAcquisition() {
       action: () => {
         setDraft({ title: "", department: "", is_open: true });
         setSaveError("");
+        setOpenJobId(null);
+        setAddingPosition(false);
+        setPendingRequests(null);
         setModal("openings");
+        service
+          .pendingRequests()
+          .then(setPendingRequests)
+          .catch(() => setPendingRequests([]));
       },
     },
     { label: "Invited", stage: "Invited", icon: EnvelopeIcon },
     { label: "Applied", stage: "Applied", icon: DocumentTextIcon },
+    { label: "Interview", stage: "Interview", icon: ChartBarIcon },
     { label: "Selected", stage: "Selected", icon: UserGroupIcon },
-    { label: "Pending Docs", stage: "Pending docs", icon: DocumentTextIcon },
+    { label: "Pending Docs", stage: "Pending docs", icon: AcademicCapIcon },
+    { label: "Hired", stage: "Hired", icon: UserPlusIcon },
   ];
+  useEffect(() => {
+    if (!loaded || !requestedOpening) return;
+    if (openings.some((job) => job.id === requestedOpening)) {
+      metrics[0].action();
+      setOpenJobId(requestedOpening);
+    }
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, requestedOpening]);
   // Convert to Employee opens the Create Employee wizard, filled from the candidate.
   const [convertTarget, setConvertTarget] = useState(null);
   const [convertBusy, setConvertBusy] = useState(false);
@@ -387,12 +543,15 @@ export default function TalentAcquisition() {
         {metrics.map(({ label, stage, count, icon: Icon, action }) => (
           <button
             key={label}
-            className="ta-metric"
+            className={`ta-metric${stage && status === stage ? " ta-metric-active" : ""}`}
             disabled={!loaded || loading}
+            aria-pressed={stage ? status === stage : undefined}
+            title={stage ? (status === stage ? "Show all candidates" : `Show only ${label} candidates`) : "Open positions and requests"}
             onClick={
               action ||
               (() => {
-                setStatus(stage);
+                // Clicking the active tile again clears the filter.
+                setStatus((current) => (current === stage ? "" : stage));
                 setPage(1);
               })
             }
@@ -419,6 +578,19 @@ export default function TalentAcquisition() {
             <h2>
               Candidate List <span>({filtered.length})</span>
             </h2>
+            {status && (
+              <button
+                type="button"
+                className="ta-filter-chip"
+                onClick={() => {
+                  setStatus("");
+                  setPage(1);
+                }}
+                aria-label={`Showing ${status} candidates. Clear filter`}
+              >
+                {status} <XMarkIcon aria-hidden="true" />
+              </button>
+            )}
             <label className="ta-search ta-list-search">
               <MagnifyingGlassIcon aria-hidden="true" />
               <input type="search" aria-label="Search candidates" placeholder="Search candidates..." value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} />
@@ -660,6 +832,7 @@ export default function TalentAcquisition() {
             </header>
             <div className="ta-detail-body" ref={detailBodyRef} tabIndex={0} role="region" aria-label="Candidate information">
               <div className="ta-detail-left">
+                <NextStep candidate={selected} />
                 <Section title="Personal Information" icon={UserIcon}>
                   <dl>
                     {[
@@ -916,118 +1089,151 @@ export default function TalentAcquisition() {
             if (!saving) setModal(null);
           }}
         >
-          <p className="ta-opening-source">
-            Open jobs come from approved man power requests. To request staff, go to{" "}
-            <a href="/my-enquiries">My requests</a> → Create a request → Human Resources (HR) → Man power request.
-            Once every approver has approved, the position appears here automatically.
-          </p>
-          <div className="ta-opening-list">
-            {jobs.length ? (
-              jobs.map((job) => (
-                <div key={job.id}>
-                  <span>
-                    <strong>{job.title}</strong>
-                    <small>
-                      {job.location ||
-                        job.department ||
-                        "Department not assigned"}{" "}
-                      · {job.is_open ? "Open" : "Closed"}
-                    </small>
-                    {job.source === "requisition" && (
-                      <small className="ta-requisition-meta">
-                        Approved man power request {job.requisition_reference || ""}
-                        {` · ${job.positions || 1} position${job.positions === 1 ? "" : "s"}`}
-                        {job.hiring_manager ? ` · Hiring manager: ${job.hiring_manager}` : ""}
-                        {job.target_join_date ? ` · Join by ${new Date(job.target_join_date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}` : ""}
-                        {job.requisition && (
-                          <>
-                            {" · "}
-                            <a href={`/requisition-approvals/${job.requisition}`}>View request</a>
-                          </>
-                        )}
-                      </small>
-                    )}
-                  </span>
-                  {job.source === "rejlers_careers" ? (
-                    <a
-                      className="ta-button"
-                      href={job.source_url}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      View vacancy
-                    </a>
-                  ) : (
-                    <span className="ta-opening-actions">
-                      <button
-                        className="ta-button"
-                        disabled={saving}
-                        onClick={() => toggleOpening(job)}
-                      >
-                        {job.is_open ? "Close position" : "Reopen"}
-                      </button>
-                      {canDelete && canDeleteOpening(job) && (
-                        <button
-                          className="ta-icon-button ta-icon-danger"
-                          disabled={saving}
-                          aria-label={`Delete position ${job.title}`}
-                          title="Delete position"
-                          onClick={() => askDelete("opening", job)}
-                        >
-                          <TrashIcon />
-                        </button>
-                      )}
-                    </span>
-                  )}
-                </div>
-              ))
-            ) : (
-              <p>No open jobs yet. Approved man power requests will appear here.</p>
-            )}
-          </div>
-          <form onSubmit={save}>
-            <h3>Add position</h3>
-            <div className="ta-form-grid">
-              <label>
-                Job title *
-                <input
-                  required
-                  maxLength={200}
-                  value={draft.title}
-                  onChange={(event) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      title: event.target.value,
-                    }))
-                  }
-                />
-              </label>
-              <label>
-                Department *
-                <input
-                  required
-                  maxLength={200}
-                  value={draft.department}
-                  onChange={(event) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      department: event.target.value,
-                    }))
-                  }
-                />
-              </label>
-            </div>
-            {saveError && (
-              <p className="ta-error" role="alert">
-                {saveError}
+          {openJob ? (
+            <OpeningDetail
+              job={openJob}
+              saving={saving}
+              onBack={() => setOpenJobId(null)}
+              onToggle={() => toggleOpening(openJob)}
+              onDelete={canDelete && canDeleteOpening(openJob) ? () => askDelete("opening", openJob) : undefined}
+              onOpenCandidate={(id) => {
+                setSelectedId(id);
+                setModal(null);
+                setOpenJobId(null);
+              }}
+              onAddCandidate={() => {
+                edit();
+                setDraft((previous) => ({
+                  ...previous,
+                  position: openJob.title,
+                  department: openJob.department,
+                }));
+                setOpenJobId(null);
+              }}
+            />
+          ) : (
+            <>
+              <p className="ta-opening-source">
+                Open jobs come from approved man power requests. To request staff, go to{" "}
+                <a href="/my-enquiries">My requests</a> → Create a request → Human Resources (HR) → Man power request.
+                Once every approver has approved, the position appears here automatically.
               </p>
-            )}
-            <div className="ta-modal-footer">
-              <button className="ta-button ta-primary" disabled={saving}>
-                {saving ? "Saving…" : "Add position"}
-              </button>
-            </div>
-          </form>
+              <h3 className="ta-opening-heading">
+                Positions <span>({jobs.filter((job) => job.is_open).length} open)</span>
+              </h3>
+              <div className="ta-opening-list">
+                {jobs.length ? (
+                  jobs.map((job) => (
+                    <button
+                      type="button"
+                      key={job.id}
+                      className="ta-opening-card"
+                      onClick={() => setOpenJobId(job.id)}
+                    >
+                      <span>
+                        <strong>{job.title}</strong>
+                        <small>
+                          {job.department || "Department not assigned"}
+                          {` · ${job.positions || 1} position${(job.positions || 1) === 1 ? "" : "s"}`}
+                          {job.requisition_reference ? ` · ${job.requisition_reference}` : " · Added by HR"}
+                        </small>
+                        <small>
+                          {(job.candidates || []).length} candidate
+                          {(job.candidates || []).length === 1 ? "" : "s"}
+                        </small>
+                      </span>
+                      <span className={`ta-badge ${job.is_open ? "ta-selected" : "ta-rejected"}`}>
+                        {job.is_open ? "Open" : "Closed"}
+                      </span>
+                      <ChevronRightIcon className="ta-opening-chevron" />
+                    </button>
+                  ))
+                ) : (
+                  <p>No open jobs yet. Approved man power requests will appear here.</p>
+                )}
+              </div>
+              <h3 className="ta-opening-heading">
+                Waiting for approval <span>({pendingRequests === null ? "…" : pendingRequests.length})</span>
+              </h3>
+              <div className="ta-opening-list">
+                {pendingRequests === null ? (
+                  <p>Loading man power requests…</p>
+                ) : pendingRequests.length ? (
+                  pendingRequests.map((request) => (
+                    <a key={request.id} className="ta-opening-card" href={`/requisition-approvals/${request.id}`}>
+                      <span>
+                        <strong>{request.title}</strong>
+                        <small>
+                          {request.reference} · {request.department || "Department not set"} · requested by{" "}
+                          {request.requested_by || "unknown"} on {dateText(request.requested_at)}
+                        </small>
+                        <small className="ta-pending-step">
+                          Step {request.step} of {request.steps}: waiting for {request.waiting_on}
+                          {request.approver ? ` (${request.approver})` : " (no approver assigned yet)"}
+                        </small>
+                      </span>
+                      <span className="ta-badge ta-applied">Pending</span>
+                      <ChevronRightIcon className="ta-opening-chevron" />
+                    </a>
+                  ))
+                ) : (
+                  <p>No man power requests are waiting for approval.</p>
+                )}
+              </div>
+              {addingPosition ? (
+              <form onSubmit={save}>
+                <h3>Add position</h3>
+                <div className="ta-form-grid">
+                  <label>
+                    Job title *
+                    <input
+                      required
+                      maxLength={200}
+                      value={draft.title}
+                      onChange={(event) =>
+                        setDraft((previous) => ({
+                          ...previous,
+                          title: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <label>
+                    Department *
+                    <input
+                      required
+                      maxLength={200}
+                      value={draft.department}
+                      onChange={(event) =>
+                        setDraft((previous) => ({
+                          ...previous,
+                          department: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                </div>
+                {saveError && (
+                  <p className="ta-error" role="alert">
+                    {saveError}
+                  </p>
+                )}
+                <div className="ta-modal-footer">
+                  <button className="ta-button ta-primary" disabled={saving}>
+                    {saving ? "Saving…" : "Add position"}
+                  </button>
+                </div>
+              </form>
+              ) : (
+                <div className="ta-opening-add">
+                  <button type="button" className="ta-button" onClick={() => setAddingPosition(true)}>
+                    <PlusIcon />
+                    Add a position manually
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </Modal>
       )}
       {modal === "form-review" && selectedId && (

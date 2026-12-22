@@ -40,6 +40,7 @@ export const talentAcquisitionService = {
   candidatePhoto: id => apiClient.get(`/hr/recruitment-candidates/${id}/photo/`, { responseType: 'blob' }).then(response => response.data),
   candidates: () => listAll('candidates'),
   openings: () => listAll('openings'),
+  pendingRequests: () => apiClient.get(`${base}openings/pending-requests/`).then(response => response.data),
   saveCandidate: (data, id) => id
     ? apiClient.patch(`${base}candidates/${id}/`, data).then(response => response.data)
     : apiClient.post(`${base}candidates/`, data).then(response => response.data),

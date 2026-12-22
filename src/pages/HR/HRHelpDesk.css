@@ -287,3 +287,4 @@
 .hd-requisition div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e0e7ff; padding-bottom: 4px; }
 .hd-requisition dt { color: #64748b; }
 .hd-requisition dd { margin: 0; font-weight: 600; color: #1e293b; text-align: right; }
+.hd-info .hd-button{margin-left:auto;flex-shrink:0;white-space:nowrap}
