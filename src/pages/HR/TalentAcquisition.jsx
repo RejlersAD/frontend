@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useDispatch, useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { fetchCurrentUser } from "../../store/slices/rbacSlice";
 import {
   ArrowDownTrayIcon,
@@ -355,6 +355,9 @@ export default function TalentAcquisition() {
   }, [load]);
   const selected = candidates.find((candidate) => candidate.id === selectedId);
   const openJob = openings.find((job) => job.id === openJobId) || null;
+  // /hr/talent-acquisition?opening=<id> (from the HR Help Desk) opens that position straight away.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedOpening = Number(searchParams.get("opening")) || null;
   // Open Jobs come from approved Man Power requests and positions HR adds by hand.
   // Careers-website positions keep syncing in the background but are not shown or counted here.
   const jobs = useMemo(
@@ -406,6 +409,15 @@ export default function TalentAcquisition() {
     { label: "Pending Docs", stage: "Pending docs", icon: AcademicCapIcon },
     { label: "Hired", stage: "Hired", icon: UserPlusIcon },
   ];
+  useEffect(() => {
+    if (!loaded || !requestedOpening) return;
+    if (openings.some((job) => job.id === requestedOpening)) {
+      metrics[0].action();
+      setOpenJobId(requestedOpening);
+    }
+    setSearchParams({}, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, requestedOpening]);
   // Convert to Employee opens the Create Employee wizard, filled from the candidate.
   const [convertTarget, setConvertTarget] = useState(null);
   const [convertBusy, setConvertBusy] = useState(false);
