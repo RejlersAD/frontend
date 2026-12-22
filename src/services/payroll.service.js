@@ -291,12 +291,18 @@ const payrollService = {
   getAnnualLeaveBalanceSummary: (year, month, params = {}) =>
     unwrap(apiClient.get(`${BASE}/annual-leave-balance/`, { params: { year, month, ...params } })),
 
-  // ── Sync Leave Data (HR Manager upload) ────────────────────────────────────
-  // POST multipart with field "file" (xlsx). Imports + computes accruals.
-  syncLeaveData: (formData) =>
-    unwrap(apiClient.post(`${BASE}/sync-leave-data/`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
-    })),
+  // ── Leave workbook import (HR Manager) ─────────────────────────────────────
+  // mode "preview" changes nothing; mode "apply" saves, only for the previewed file (file_hash).
+  importLeaveWorkbook: ({ file, year, mode = 'preview', fileHash = '' }) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('year', String(year))
+    formData.append('mode', mode)
+    if (fileHash) formData.append('file_hash', fileHash)
+    return unwrap(apiClient.post(`${BASE}/sync-leave-data/`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300000, suppressErrorToast: true,
+    }))
+  },
 
   // ── Daily Work Log (Daily Tracker) ─────────────────────────────────────────
   getDailyLogs:          (params = {}) =>

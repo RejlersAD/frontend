@@ -21,6 +21,7 @@ import {
 } from 'recharts'
 import payrollService from '../../../services/payroll.service'
 import LeaveYearDialog, { canOpenLeaveYear } from '../../../components/HR/LeaveYearDialog'
+import LeaveWorkbookImportDialog from '../../../components/HR/LeaveWorkbookImportDialog'
 import { BRANCHES, getBranch, LEAVE_YEAR, DEFAULT_ANNUAL_ENTITLEMENT, LEAVE_ENCASHMENT_WORKING_DAYS, ESS_LEAVE_FORM_FIELDS, leaveApiError, leaveDaysInYear, todayISO } from '../../../config/hrLeave.config'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -278,6 +279,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
   useEffect(() => { if (authUser && !rbacUser) dispatch(fetchCurrentUser()) }, [dispatch, authUser, rbacUser])
   const canOpenYear = canOpenLeaveYear(rbacUser)
   const [yearOpening, setYearOpening] = useState(null) // { employee: record | null } while the dialog is open
+  const [importing, setImporting] = useState(false)
   // ── Load requests whenever requests tab is active ──────────────────────────
   useEffect(() => {
     if (!['overview', 'requests'].includes(view)) return
@@ -1379,6 +1381,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
       <label className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Year<select aria-label="Year" value={view === 'encashment' ? encYear : YEAR} onChange={event => { if (view === 'encashment') { setEncYear(Number(event.target.value)); setEncPage(1) } }} className="mt-1 block w-28 rounded border border-slate-200 bg-white px-2 py-2 text-xs font-normal normal-case text-slate-800">{(view === 'encashment' ? [encYear - 1, encYear, encYear + 1] : [YEAR]).map(year => <option key={year} value={year}>{year}</option>)}</select></label>
       <label className="text-[9px] font-semibold uppercase tracking-wide text-slate-500">Branch<select aria-label="Branch" value={branch || ''} onChange={event => { setBranch(event.target.value || null); setPage(1) }} className="mt-1 block w-44 rounded border border-slate-200 bg-white px-2 py-2 text-xs font-normal normal-case text-slate-800"><option value="">All branches ({branchCounts.ALL})</option>{BRANCHES.map(item => <option key={item.id} value={item.id}>{item.label} ({branchCounts[item.id] ?? 0})</option>)}</select></label>
       <button type="button" onClick={exportCsv} className="inline-flex items-center gap-2 rounded border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"><HeroIcons.ArrowDownTrayIcon className="h-4 w-4" />Export</button>
+      {isHRManager && ['overview', 'overviews', 'list'].includes(view) && <button type="button" onClick={() => setImporting(true)} className="inline-flex items-center gap-2 rounded border border-blue-300 bg-white px-3 py-2 text-xs font-semibold text-blue-700 hover:bg-blue-50"><HeroIcons.ArrowUpTrayIcon className="h-4 w-4" />Import workbook</button>}
       {canOpenYear && ['overview', 'overviews', 'list'].includes(view) && <button type="button" onClick={() => setYearOpening({ employee: null })} className="inline-flex items-center gap-2 rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><HeroIcons.ArrowPathIcon className="h-4 w-4" />New leave year</button>}
       {view === 'requests' && <button type="button" onClick={() => setReqTab('new')} className="inline-flex items-center gap-2 rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"><HeroIcons.PlusIcon className="h-4 w-4" />New request</button>}
       {view === 'encashment' && <button type="button" disabled={!isHRManager} onClick={() => setEncConfirm(true)} className="inline-flex items-center gap-2 rounded bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"><HeroIcons.PlusIcon className="h-4 w-4" />New encashment</button>}
@@ -1410,6 +1413,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     </div>
     {yearOpening && <LeaveYearDialog employee={yearOpening.employee} onClose={() => setYearOpening(null)}
       onOpened={() => { loadRecords(); if (yearOpening.employee) loadDetail(yearOpening.employee) }} />}
+    {importing && <LeaveWorkbookImportDialog year={YEAR} onClose={() => setImporting(false)} onImported={loadRecords} />}
     {encConfirm && createPortal(
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/40 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setEncConfirm(false) }}>
         <section className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="encashment-confirm-title">
