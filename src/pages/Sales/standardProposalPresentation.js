@@ -298,6 +298,10 @@ export function findingBullets(section) {
 const ISSUE_ACTIONS = {
   METHOD_NOT_APPROVED: ["Review", () => "Engineering methodology needs approval"],
   METHOD_MISSING: ["Write", () => "Methodology missing"],
+  WORK_TYPE_UNCONFIRMED: ["Confirm", () => "Type of work to confirm"],
+  INTERNAL_FILE_NAME_PRINTED: ["Write", () => "Internal file name printed"],
+  TENDER_WORDING_PASTED: ["Write", () => "Pasted tender wording to rewrite"],
+  CLIENT_NAME_INCONSISTENT: ["Review", () => "Client name differs from the tender"],
   BID_INPUT_REQUIRED: ["Write", () => "Open fields to complete"],
   CLIENT_FORM_OPEN_FIELDS: ["Write", () => "Client form fields to complete"],
   PROPOSAL_DEFINITIONS_INCOMPLETE: ["Write", () => "Definitions incomplete"],
