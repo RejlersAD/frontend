@@ -254,6 +254,7 @@ export function presentFinding(finding) {
     tone: finding.severity === "ERROR" ? "blocker" : "check",
     title: plainText(text.title),
     detail: text.detail,
+    code: finding.code || "",
   };
 }
 
@@ -284,12 +285,66 @@ export function findingBullets(section) {
     const found = bullets.get(key);
     if (found) {
       found.count += 1;
+      found.full.push(item?.title);
       if (detail && !found.details.includes(detail)) found.details.push(detail);
-    } else bullets.set(key, { kind, text, count: 1, details: detail ? [detail] : [] });
+    } else bullets.set(key, { kind, text, count: 1, details: detail ? [detail] : [], code: item?.code || "", full: [item?.title] });
   };
   (section?.blockers || []).forEach((item) => add("blocker", item));
   (section?.checks || []).forEach((item) => add("check", item));
   return [...bullets.values()];
+}
+// What resolves each kind of finding: Write (text or fields in the proposal), Upload (a document)
+// or Review (a person checks and approves). Labels are short; the full finding stays in Details.
+const ISSUE_ACTIONS = {
+  METHOD_NOT_APPROVED: ["Review", () => "Engineering methodology needs approval"],
+  METHOD_MISSING: ["Write", () => "Methodology missing"],
+  BID_INPUT_REQUIRED: ["Write", () => "Open fields to complete"],
+  CLIENT_FORM_OPEN_FIELDS: ["Write", () => "Client form fields to complete"],
+  PROPOSAL_DEFINITIONS_INCOMPLETE: ["Write", () => "Definitions incomplete"],
+  REQUIREMENT_NOT_ADDRESSED: ["Write", () => "Tender requirement not answered"],
+  AI_ANSWER_MISSING: ["Write", (text) => `${(/^(\d+) of \d+/.exec(text) || [])[1] || "A"} tender requirement(s) without an answer`],
+  REQUIREMENT_NEEDS_CHECKING: ["Review", () => "Tender requirement to check"],
+  COMPLIANCE_TO_CONFIRM: ["Review", () => "Compliance to confirm"],
+  TECHNICAL_CONFLICT: ["Review", () => "Conflicting technical statements"],
+  EDITORIAL_REVIEW_REQUIRED: ["Review", () => "Wording to review"],
+  QUANTITY_ROWS_UNVERIFIED: ["Review", () => "Quantities to verify"],
+  AI_FALLBACK_NO_AI: ["Review", () => "Written without AI"],
+  EVIDENCE_REQUIRED: ["Upload", () => "Company evidence required"],
+  PROJECT_EVIDENCE_REQUIRED: ["Upload", () => "Project evidence required"],
+  HISTORICAL_EVIDENCE_APPROVAL_REQUIRED: ["Upload", () => "Replace a document from another bid"],
+};
+// Documents a writer's open point asks for are uploaded, not typed.
+const DOCUMENT_ASK = /\b(letter|certificate|copy|document|attach|upload|licen[cs]e|registration|signed|stamp)\b/i;
+const shortIssue = (text) => {
+  let out = String(text || "").split(/;|\s\(|\s[–—]\s/)[0].replace(/\.$/, "").trim();
+  out = out.replace(/^Insert (?:the |a |an )?/i, "Missing ")
+    .replace(/^(.+?) (?:is|are) (?:a )?mandatory(?: tender)? requirements?$/i, "$1 required")
+    .replace(/^Provide (?:the |a |an )?/i, "Missing ");
+  return out.charAt(0).toUpperCase() + out.slice(1);
+};
+
+/**
+ * A section's issues as compact rows of issue + action (Write, Upload or Review). Repeated
+ * issues become one row with a count; blockers come first. `canUpload` says whether this
+ * section accepts uploaded documents; otherwise a document request is written as a note.
+ */
+export function issueRows(section, { canUpload = false } = {}) {
+  const rows = new Map();
+  for (const bullet of findingBullets(section)) {
+    const known = ISSUE_ACTIONS[bullet.code];
+    let action = known ? known[0] : "Review";
+    let label = known ? known[1](bullet.text) : shortIssue(bullet.text);
+    if (bullet.code === "OPEN_POINT") action = DOCUMENT_ASK.test(bullet.text) ? "Upload" : "Write";
+    if (action === "Upload" && !canUpload) action = "Write";
+    const key = `${action}|${label.toLowerCase()}`;
+    const found = rows.get(key);
+    if (found) {
+      found.count += bullet.count;
+      found.findings.push(bullet);
+      if (bullet.kind === "blocker") found.kind = "blocker";
+    } else rows.set(key, { kind: bullet.kind, label, action, count: bullet.count, findings: [bullet] });
+  }
+  return [...rows.values()].sort((a, b) => (a.kind === "blocker" ? 0 : 1) - (b.kind === "blocker" ? 0 : 1));
 }
 export function presentFindings(findings) {
   const shown = (findings || []).map(presentFinding).filter(Boolean);
