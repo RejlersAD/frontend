@@ -69,10 +69,13 @@ function Field({ name, label, required, error, children, hint, ...props }) {
   );
 }
 
-export default function CreateEmployeeWizard({ onCancel, onCreated }) {
+export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId }) {
   const user = useSelector((state) => state.auth?.user);
   const userKey = user?.id || user?.user_id || user?.email;
-  const draftKey = userKey ? `employee-create-draft:${userKey}` : null;
+  // A candidate conversion keeps its own draft, apart from the general new-employee draft.
+  const draftKey = userKey
+    ? `employee-create-draft:${userKey}${candidateId ? `:candidate-${candidateId}` : ""}`
+    : null;
   const [initialDraft] = useState(() => {
     try {
       return draftKey
@@ -83,6 +86,9 @@ export default function CreateEmployeeWizard({ onCancel, onCreated }) {
     }
   });
   const [data, setData] = useState(initialDraft?.data || employeeDefaults);
+  // Talent Acquisition "Convert to Employee": the candidate being hired.
+  const [candidate, setCandidate] = useState(null);
+  const [candidateError, setCandidateError] = useState("");
   const {
     catalog,
     loading: catalogLoading,
@@ -173,6 +179,41 @@ export default function CreateEmployeeWizard({ onCancel, onCreated }) {
       active = false;
     };
   }, [managerRetry]);
+
+  useEffect(() => {
+    if (!candidateId) return undefined;
+    let active = true;
+    apiClient
+      .get(`/hr/recruitment-candidates/${candidateId}/employee-prefill/`, {
+        suppressErrorToast: true,
+      })
+      .then((response) => {
+        if (!active) return;
+        setCandidate(response.data.candidate);
+        // A saved draft for this candidate wins; otherwise start from the candidate's details.
+        if (!initialDraft)
+          setData((current) => {
+            const next = { ...current };
+            Object.entries(response.data.employee || {}).forEach(
+              ([key, value]) => {
+                if (key in next && value && !String(next[key]).trim())
+                  next[key] = value;
+              },
+            );
+            return next;
+          });
+      })
+      .catch((error) => {
+        if (active)
+          setCandidateError(
+            error.response?.data?.detail ||
+              "The candidate's details could not be loaded.",
+          );
+      });
+    return () => {
+      active = false;
+    };
+  }, [candidateId, initialDraft]);
 
   useEffect(() => {
     if (selectedManager) setManagerSearch(managerOption(selectedManager));
@@ -346,6 +387,7 @@ export default function CreateEmployeeWizard({ onCancel, onCreated }) {
         if (String(value).trim()) payload.append(key, String(value).trim());
       });
     if (photo) payload.append("photo", photo);
+    if (candidateId) payload.append("candidate_id", String(candidateId));
     try {
       const response = await apiClient.post(
         `${ENDPOINT}/create_employee/`,
@@ -504,8 +546,19 @@ export default function CreateEmployeeWizard({ onCancel, onCreated }) {
           <div className="employee-create-main">
             <header className="employee-create-heading">
               <div>
-                <h1>Create new employee</h1>
-                <p>Set up the employee record and prepare onboarding</p>
+                <h1>
+                  {candidateId ? "Convert candidate to employee" : "Create new employee"}
+                </h1>
+                <p>
+                  {candidate
+                    ? `Details from candidate ${candidate.reference} (${candidate.name}) are filled in. Check them, add the rest, then create the employee.`
+                    : "Set up the employee record and prepare onboarding"}
+                </p>
+                {candidateError && (
+                  <p className="employee-create-candidate-error" role="alert">
+                    {candidateError}
+                  </p>
+                )}
               </div>
               <div className="employee-create-draft-status" role="status">
                 <Icons.CheckCircleIcon aria-hidden="true" />

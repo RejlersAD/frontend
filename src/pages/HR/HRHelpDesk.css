@@ -281,3 +281,9 @@
   .hd-trend .hd-plot { height: 170px; }
   .hd-x { font-size: 10.5px; }
 }
+
+/* Man Power Request details, shown above the conversation. */
+.hd-requisition { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 20px; margin: 0 0 12px; padding: 12px 14px; border: 1px solid #c7d2fe; border-radius: 8px; background: #eef2ff; font-size: 13px; }
+.hd-requisition div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid #e0e7ff; padding-bottom: 4px; }
+.hd-requisition dt { color: #64748b; }
+.hd-requisition dd { margin: 0; font-weight: 600; color: #1e293b; text-align: right; }

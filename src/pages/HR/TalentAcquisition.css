@@ -37,3 +37,4 @@
 .ta-opening-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}.ta-dialog .ta-icon-button.ta-icon-danger{color:#b4232f}.ta-dialog .ta-icon-button.ta-icon-danger:hover{background:#fff1f1}
 .ta-notice{border:1px solid #bfe5cc;background:#f1fbf4;color:#14633a;border-radius:7px;margin:0 0 13px;padding:10px 13px;font-size:13px}
 .ta-opening-source{margin:14px 22px 0;padding:10px 12px;border-radius:7px;background:#f1f6ff;border:1px solid #d6e4fb;color:#344c70;font-size:13px;line-height:1.5}.ta-opening-source a{color:#0057f6;font-weight:600}
+.ta-hired{background:#dff5ea;color:#05603a}

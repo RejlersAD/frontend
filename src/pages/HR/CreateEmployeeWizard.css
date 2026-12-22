@@ -236,3 +236,4 @@
 .dark .employee-create-workspace .employee-create-callout.is-error { background: #4c2435; color: #ffc0cc; }
 .dark .employee-create-workspace .employee-create-callout.is-ready { background: #153b31; color: #96e6c2; }
 .dark .employee-create-steps > button[aria-current] { border-color: #78afff; }
+.employee-create-candidate-error{color:#9f2635;margin-top:6px}
