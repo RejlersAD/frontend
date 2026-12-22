@@ -174,6 +174,99 @@ export const AI_BILLING_MESSAGE = `${AI_BILLING_ERROR} ${AI_BILLING_ACTION}`;
 export const billingIncomplete = (content) =>
   content?.build_meta?.ai_incomplete?.reason === "provider_billing";
 
+const PROVIDERS = { anthropic: "Anthropic", openai: "OpenAI" };
+const PROVIDER_ERRORS = {
+  provider_billing: "no credit on the AI provider account",
+  provider_incomplete: "answer cut short",
+  timeout: "timed out",
+  provider_rate_limited: "rate limited",
+  provider_unavailable: "provider unavailable",
+};
+const count = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0).toLocaleString("en-US");
+const usd = (value) => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "";
+  return `$${amount.toFixed(amount > 0 && amount < 0.01 ? 4 : 2)}`;
+};
+
+// How a version was generated, as its build recorded it: the writing mode and, only when the AI
+// provider was actually called, the provider, model, tokens and estimated cost of those calls.
+export function presentGeneration(content) {
+  const meta = content?.build_meta;
+  if (!meta) return null;
+  const ai = meta.author_mode === "ai";
+  const writer = meta.tailored ? "Tender-specific writer" : "Older RFT-outline writer";
+  const usage = meta.ai_usage;
+  const fallback = meta.ai_writer?.no_ai_sections || [];
+  const result = { mode: ai ? "AI" : "Without AI", writer, outline: !meta.tailored, rows: [], notes: [] };
+  if (!ai) {
+    result.summary = `Without AI · ${writer}`;
+    return result;
+  }
+  if (!usage) {
+    result.summary = `AI selected · ${writer}`;
+    result.notes.push("AI usage was not recorded for this version.");
+    return result;
+  }
+  if (!usage.requests) {
+    result.status = "No AI provider call was made";
+    result.tone = "warn";
+    result.summary = `AI selected · no provider call · ${writer}`;
+    result.notes.push("No request reached the AI provider, so no AI usage or cost is reported.");
+  } else {
+    const failed = usage.failed || 0;
+    result.status = failed ? `${count(usage.completed)} completed, ${count(failed)} failed` : "All calls completed";
+    result.tone = failed ? "warn" : "ok";
+    const tokens = (usage.input_tokens || 0) + (usage.output_tokens || 0);
+    const models = (usage.models || []).map((row) => row.model).filter(Boolean);
+    result.summary = [
+      "AI",
+      models.join(", "),
+      `${count(usage.requests)} call${usage.requests === 1 ? "" : "s"}`,
+      `${count(tokens)} tokens`,
+      `est. ${usd(usage.cost_usd)}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    result.rows = (usage.models || []).map((row) => ({
+      provider: PROVIDERS[row.provider] || row.provider || "",
+      model: row.model || "",
+      requests: count(row.requests),
+      input: count(row.input_tokens),
+      output: count(row.output_tokens),
+      cost: usd(row.cost_usd),
+    }));
+    result.total = {
+      requests: count(usage.requests),
+      input: count(usage.input_tokens),
+      output: count(usage.output_tokens),
+      cost: usd(usage.cost_usd),
+    };
+    if (usage.usage_unreported)
+      result.notes.push(`${count(usage.usage_unreported)} call(s) returned no token count and are not costed.`);
+    const errors = Object.entries(usage.errors || {});
+    if (errors.length)
+      result.notes.push(
+        `Failed calls: ${errors.map(([code, n]) => `${PROVIDER_ERRORS[code] || "provider error"} (${n})`).join(", ")}.`,
+      );
+    if (usage.pricing) result.notes.push(usage.pricing);
+  }
+  if (fallback.length)
+    result.notes.push(
+      `${fallback.length} section${fallback.length === 1 ? " was" : "s were"} written without AI: ${fallback
+        .slice(0, 8)
+        .map((title) => (title.length > 60 ? `${title.slice(0, 59)}…` : title))
+        .join("; ")}${fallback.length > 8 ? "…" : ""}.`,
+    );
+  if (meta.ai_writer?.stopped)
+    result.notes.push(
+      /provider_billing/.test(meta.ai_writer.stopped)
+        ? `The AI writer stopped: the AI provider account has no credit left. ${AI_BILLING_ACTION}`
+        : "The AI writer stopped before all sections were written.",
+    );
+  return result;
+}
+
 // A section the writing service failed to draft ("<label>: could not be drafted (<error_code>)").
 // The user cannot fix it by editing documents; retrying generation is the remedy.
 const SYSTEM_FAILURE = /^(.+?):\s*could not be drafted \(([^)]*)\)/i;
