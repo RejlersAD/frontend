@@ -1390,6 +1390,7 @@
 
 /* Sales Management Briefing */
 .soa-reference {
+  position: relative; /* keeps sr-only citation text inside the analysis, not the page */
   --cp-ink: #172338;
   --cp-muted: #5b6b80;
   --cp-card: #fff;
@@ -1474,6 +1475,18 @@
 .soa-summary-table th, .soa-summary-table td { padding: 10px 12px; border-bottom: 1px solid #e2eaf4; text-align: left; vertical-align: top; }
 .soa-summary-table thead th { background: #f2f6fc; color: #334d70; font-weight: 700; }
 .soa-summary-table tbody th { width: 38%; min-width: 160px; font-weight: 600; }
+.soa-summary-table ul { margin: 0; padding-left: 16px; }
+.soa-capability { margin-top: 12px; }
+.soa-ref-content > p.soa-capability-summary { margin: 0 0 4px; color: #203a5b; font-weight: 600; }
+.soa-ref-content > p.soa-capability-note { margin: 0 0 10px; color: #5b6b80; font-size: 11px; }
+.soa-capability-source { display: block; margin-top: 3px; color: #5b6b80; font-size: 10px; font-weight: 400; }
+.soa-capability-status { display: inline-block; padding: 1px 7px; border-radius: 4px; font-size: 10px; }
+.soa-capability-ok, .soa-capability-found { background: #e6f4ec; color: #17603a; }
+.soa-capability-warn { background: #fdf3e1; color: #7a4b00; }
+.soa-capability-gap { background: #fbe9e9; color: #9b1c1c; }
+.soa-capability-unknown { background: #eef1f5; color: #4a5a70; }
+.soa-capability q { display: block; margin-top: 4px; color: #34445c; font-style: italic; }
+.soa-commercial-evidence { display: block; margin-top: 6px; }
 .soa-ref-questions strong { color: #203a5b; }
 .soa-ref-questions div { margin: 3px 0 0; }
 .soa-ref-questions em { font-weight: 600; }
@@ -1575,3 +1588,59 @@
 .soa-reference.soa-dark .soa-engine-decisions dt, .soa-reference.soa-dark .soa-engine-missing { color: #b2c1d7; }
 .soa-reference.soa-dark .soa-engine-decisions dd { color: #e6edf7; }
 .soa-reference.soa-dark .soa-engine-warning { background: #3a2a10; border-color: #b77a1f; color: #ffd9a0; }
+/* Decision-first Assessment: reason, key facts, scorecard, next steps, collapsible areas. */
+.soa-ref-recommendation > p.soa-decision-reason { margin: 0 0 10px; color: #253146; font-size: 14px; line-height: 1.5; font-weight: 500; text-transform: none; overflow-wrap: anywhere; }
+.soa-decision-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px 12px; margin: 0 0 10px; }
+.soa-decision-facts > div { min-width: 0; padding: 6px 8px; border-radius: 6px; background: rgba(255, 255, 255, .7); }
+.soa-decision-facts dt { color: #53647c; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.soa-decision-facts dd { margin: 2px 0 0; color: #1d2a3f; font-size: 12px; font-weight: 650; overflow-wrap: anywhere; }
+.soa-ref-recommendation > p.soa-decision-warning { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px; padding: 7px 9px; border: 1px solid #f2c27a; border-radius: 6px; background: #fff7e6; color: #7a4b00; font-size: 12px; font-weight: 600; text-transform: none; }
+.soa-decision-warning svg { flex: 0 0 14px; margin-top: 1px; }
+.soa-decision-ask { margin: 0; }
+.soa-decision-ask > span { color: #53647c; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.soa-decision-ask p { margin: 2px 0 0; color: #253146; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.soa-decision-ask details { margin-top: 4px; font-size: 12px; }
+.soa-decision-ask summary { color: #155eb2; cursor: pointer; font-weight: 600; }
+.soa-decision-ask details p { font-size: 12px; color: #34445c; }
+
+.soa-scorecard { padding: 11px 15px 12px; border: 1px solid #dce5f0; border-radius: 8px; background: #fff; }
+.soa-scorecard h4 { margin: 0 0 9px; color: #1d2a3f; font-size: 14px; font-weight: 750; }
+.soa-scorecard ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.soa-scorecard-tile { width: 100%; height: 100%; display: grid; align-content: start; gap: 4px; padding: 8px 10px; border: 1px solid #dce5f0; border-left: 4px solid #a9b6c8; border-radius: 6px; background: #fbfcfe; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.soa-scorecard-tile:hover { background: #f2f6fc; }
+.soa-scorecard-tile:focus-visible { outline: 2px solid #5842ed; outline-offset: 2px; }
+.soa-scorecard-ok { border-left-color: #14925d; }
+.soa-scorecard-gap { border-left-color: #cf3d56; }
+.soa-scorecard-title { color: #23344e; font-size: 12px; font-weight: 700; }
+.soa-scorecard-tile .soa-capability-status { justify-self: start; font-weight: 700; }
+.soa-scorecard-tile small { color: #4a5a70; font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+
+.soa-ref-next ol { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 0; }
+.soa-ref-next li { display: flex; align-items: flex-start; gap: 9px; grid-template-rows: none; font-size: 12px; }
+.soa-ref-next li::before { content: none; }
+.soa-ref-next .soa-ref-step-icon { flex: 0 0 20px; font-size: 11px; font-weight: 700; }
+.soa-step-done .soa-ref-step-icon { background: #14925d; }
+.soa-step-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 1px; }
+.soa-step-text strong { color: #1c2c44; font-weight: 650; overflow-wrap: anywhere; }
+.soa-step-text small { color: #4a5a70; font-size: 11px; overflow-wrap: anywhere; }
+.soa-step-done .soa-step-text strong { color: #17603a; }
+.soa-ref-next li button { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px; white-space: nowrap; }
+
+.soa-ref-detail details.soa-area { border-top: 1px solid #e6edf6; }
+.soa-ref-detail details.soa-area > summary { display: flex; align-items: center; gap: 8px; padding: 10px 0; cursor: pointer; list-style: none; }
+.soa-ref-detail details.soa-area > summary::-webkit-details-marker { display: none; }
+.soa-ref-detail details.soa-area > summary::before { content: "▸"; color: #53647c; font-size: 11px; transition: transform .15s; }
+.soa-ref-detail details.soa-area[open] > summary::before { transform: rotate(90deg); }
+.soa-ref-detail details.soa-area > summary h4 { margin: 0; flex: 1 1 auto; }
+.soa-ref-detail details.soa-area > summary:focus-visible { outline: 2px solid #5842ed; outline-offset: 2px; }
+.soa-ref-detail details.soa-area[open] { padding-bottom: 12px; }
+.soa-ref-detail details.soa-area .soa-capability { margin-top: 10px; padding: 12px; }
+.soa-ref-detail details.soa-area .soa-capability h3 { font-size: 13px; }
+
+@media (max-width: 520px) {
+  .soa-ref-driver-grid { grid-template-columns: 1fr; }
+  .soa-ref-next li { flex-wrap: wrap; }
+  .soa-ref-next li button { margin-left: 29px; }
+}
+.soa-ref-driver-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.soa-ref-driver-card .soa-ref-citations { margin: 0 10px 9px; }

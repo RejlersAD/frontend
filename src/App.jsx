@@ -99,6 +99,7 @@ import SalesLifecycleArea from "./pages/Sales/SalesLifecycleArea";
 import SalesProposalPreviewPage from "./pages/Sales/SalesProposalPreviewPage";
 import SalesEmailIntake from "./pages/Sales/SalesEmailIntake";
 import SalesCompanyEvidenceLibrary from "./pages/Sales/SalesCompanyEvidenceLibrary";
+import SalesCommercialCriteria from "./pages/Sales/SalesCommercialCriteria";
 import AdminDashboard from "./pages/AdminDashboard";
 import UserManagement from "./pages/UserManagement";
 import UserDetail from "./pages/UserDetail";
@@ -1063,6 +1064,14 @@ function App() {
               element={
                 <ModuleProtectedRoute moduleCode="sales">
                   <SalesCompanyEvidenceLibrary />
+                </ModuleProtectedRoute>
+              }
+            />
+            <Route
+              path="sales/commercial-criteria"
+              element={
+                <ModuleProtectedRoute moduleCode="sales">
+                  <SalesCommercialCriteria />
                 </ModuleProtectedRoute>
               }
             />

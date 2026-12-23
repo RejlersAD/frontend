@@ -1,6 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { businessDate, initialProposalDeadline, opportunityMoney, opportunityTotal } from '../src/pages/Sales/salesOpportunityRegistration.js'
+import { businessDate, emailSourcePath, initialProposalDeadline, openEmailSources, opportunityMoney, opportunityTotal } from '../src/pages/Sales/salesOpportunityRegistration.js'
+test('only open saved emails that can still become an opportunity are offered, newest first and once', () => {
+  const rows = [
+    { id: 'old', status: 'received', can_create_opportunity: true, received_at: '2026-10-01T08:00:00Z' },
+    { id: 'new', status: 'under_review', can_create_opportunity: true, received_at: '2026-10-02T08:00:00Z' },
+    { id: 'new', status: 'under_review', can_create_opportunity: true, received_at: '2026-10-02T08:00:00Z' },
+    { id: 'converted', status: 'received', can_create_opportunity: true, opportunity: 'deal-1' },
+    { id: 'rejected', status: 'rejected', can_create_opportunity: true },
+    { id: 'no-access', status: 'received', can_create_opportunity: false },
+    null,
+  ]
+  assert.deepEqual(openEmailSources(rows).map(row => row.id), ['new', 'old'])
+  assert.deepEqual(openEmailSources(undefined), [])
+  assert.equal(emailSourcePath('a b/c'), '/sales/email-intake?view=imported&email=a+b%2Fc')
+})
 test('opening dates follow Dubai midnight and invalid source dates remain unknown', () => {
   assert.equal(businessDate('2026-09-29T22:30:00Z'), '2026-09-30')
   assert.equal(businessDate('invalid'), '')

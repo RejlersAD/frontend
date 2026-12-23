@@ -200,7 +200,7 @@ const shortFact = (items) => (Array.isArray(items) ? items : [])
   .map((item) => text(item?.text))
   .find((value) => value && value.length <= 130 && wordCount(value) <= 17
     && !/https?:|www\.|safelinks|\b(?:from|subject|message-id):/i.test(value)) || '';
-const sentence = (value) => text(value).replace(/[.!?]+$/, '');
+const sentence = (value) => text(value).replace(/[\s.!?,;:]+$/, '');
 const safeName = (value) => {
   const candidate = text(value);
   return candidate.length <= 100 && wordCount(candidate) <= 15
