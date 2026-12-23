@@ -8,6 +8,10 @@ import '../../src/index.css'
 const Layout = lazy(() => import('../../src/components/Layout/Layout'))
 const parameters = new URLSearchParams(window.location.search)
 const useShell = parameters.get('shell') === 'true'
+const initialQuery = new URLSearchParams([
+  ...(parameters.get('view') === 'imported' ? [['view', 'imported']] : []),
+  ...(parameters.get('email') ? [['email', parameters.get('email')]] : []),
+]).toString()
 const actor = { id: 900, user: { id: 11 }, email: 'first-admin@example.test' }
 let state = { auth: { isAuthenticated: true, user: actor }, rbac: { currentUser: actor }, theme: { mode: 'light' } }
 const listeners = new Set()
@@ -43,7 +47,7 @@ function Fixture() {
 
 createRoot(document.getElementById('sales-mailbox-messages-test')).render(
   <Provider store={store}>
-    <MemoryRouter initialEntries={[`/sales/email-intake${parameters.get('view') === 'imported' ? '?view=imported' : ''}`]}>
+    <MemoryRouter initialEntries={[`/sales/email-intake${initialQuery ? `?${initialQuery}` : ''}`]}>
       <style>{'.sales-email-fixture-main { height: 100dvh; min-height: 0; } @media (max-width: 1023px) { .sales-email-fixture-main { height: auto; min-height: 100dvh; } }'}</style>
       {useShell ? <Suspense fallback={<p role="status">Loading application shell</p>}>
         <Routes><Route element={<Layout />}><Route path="/sales/email-intake" element={<Fixture />} /></Route></Routes>

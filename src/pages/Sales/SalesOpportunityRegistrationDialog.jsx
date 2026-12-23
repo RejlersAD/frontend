@@ -1,14 +1,105 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import { useNavigate } from "react-router-dom";
 import salesService from "../../services/sales.service";
 import SalesEmailOpportunityForm from "./SalesEmailOpportunityForm";
 import useSalesEmailClients from "./useSalesEmailClients";
-import { registrationFields } from "./salesOpportunityRegistration";
+import {
+  OPEN_EMAIL_STATUSES,
+  businessDate,
+  emailSourcePath,
+  openEmailSources,
+  registrationFields,
+} from "./salesOpportunityRegistration";
+
+const records = (data) =>
+  Array.isArray(data) ? data : Array.isArray(data?.results) ? data.results : [];
+
+function RegistrationEmailSource({ disabled, onUse }) {
+  const headingId = useId();
+  const selectId = useId();
+  const [emails, setEmails] = useState([]);
+  const [choice, setChoice] = useState("");
+  useEffect(() => {
+    let active = true;
+    Promise.all(
+      OPEN_EMAIL_STATUSES.map((status) =>
+        salesService.getEmailIntakes({
+          status,
+          page_size: 50,
+          ordering: "-received_at",
+        }),
+      ),
+    )
+      .then((pages) => {
+        if (active) setEmails(openEmailSources(pages.flatMap(records)));
+      })
+      .catch(() => {
+        /* No email access or no saved emails: manual registration stays available. */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  if (!emails.length) return null;
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="mb-4 rounded-lg border border-blue-100 bg-blue-50/60 p-3"
+    >
+      <h3 id={headingId} className="text-sm font-semibold text-[#102a47]">
+        From an email
+      </h3>
+      <p className="mt-0.5 text-xs leading-5 text-slate-600">
+        Start from a saved email so the proposal deadline, client and scope
+        are filled in from it. You confirm the email type first.
+      </p>
+      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+        <label htmlFor={selectId} className="sr-only">
+          Saved email
+        </label>
+        <select
+          id={selectId}
+          value={choice}
+          disabled={disabled}
+          onChange={(event) => setChoice(event.target.value)}
+          className="min-w-0 flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
+        >
+          <option value="">Select a saved email</option>
+          {emails.map((email) => (
+            <option key={email.id} value={email.id}>
+              {[
+                email.subject || "(no subject)",
+                email.sender_name || email.sender_email,
+                businessDate(email.received_at),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          disabled={disabled || !choice}
+          onClick={() => onUse(choice)}
+          className="rounded-md border border-blue-600 bg-white px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-300 disabled:text-slate-500"
+        >
+          Use this email
+        </button>
+      </div>
+    </section>
+  );
+}
+RegistrationEmailSource.propTypes = {
+  disabled: PropTypes.bool.isRequired,
+  onUse: PropTypes.func.isRequired,
+};
 
 export default function SalesOpportunityRegistrationDialog({
   onClose,
   onCreated,
 }) {
+  const navigate = useNavigate();
   const clients = useSalesEmailClients();
   const [clientChoice, setClientChoice] = useState("");
   const [state, setState] = useState({
@@ -91,6 +182,15 @@ export default function SalesOpportunityRegistrationDialog({
   return (
     <SalesEmailOpportunityForm
       manual
+      reviewPanel={
+        <RegistrationEmailSource
+          disabled={state.saving}
+          onUse={(id) => {
+            onClose();
+            navigate(emailSourcePath(id));
+          }}
+        />
+      }
       clients={clients.records}
       clientChoice={clientChoice}
       onClientChange={setClientChoice}
