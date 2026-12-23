@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
   AlertTriangle,
@@ -20,14 +21,16 @@ import salesService from "../../services/sales.service";
 import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
 import SalesProposalFields from "./SalesProposalFields";
-import SalesProposalGeneration from "./SalesProposalGeneration";
+import SalesProposalGeneration, { GenerationTag } from "./SalesProposalGeneration";
 import SalesProposalFolderSource from "./SalesProposalFolderSource";
+import { ProposalMenu } from "./SalesProposalParts";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { scanProgress, scanStage } from "./backgroundProgressPresentation";
 import {
   AI_BILLING_ACTION,
   AI_BILLING_ERROR,
   folderLabel,
+  issueRows,
   pageLabel,
   presentFacts,
   presentFindings,
@@ -201,6 +204,44 @@ function IssueList({ issues, empty }) {
 IssueList.propTypes = {
   issues: PropTypes.object.isRequired,
   empty: PropTypes.string,
+};
+
+/** A section's issues as one short line each (repeats counted); a click shows the full text. */
+function SectionIssues({ section, canUpload }) {
+  const rows = useMemo(() => issueRows(section, { canUpload }), [section, canUpload]);
+  if (!rows.length) return null;
+  return (
+    <ul className="ssp-issue-rows" aria-label="Section issues">
+      {rows.map((row) => {
+        const blocker = row.kind === "blocker";
+        const Icon = blocker ? ShieldAlert : AlertTriangle;
+        return (
+          <li key={`${row.action}-${row.label}`}>
+            <details className={`ssp-issue-row ssp-issue-row-${row.kind}`}>
+              <summary>
+                <Icon size={14} aria-hidden="true" />
+                <span className="ssp-issue-row-label">{row.label}</span>
+                {row.count > 1 && <span className="ssp-issue-row-count">×{row.count}</span>}
+                <span className="ssp-tag">{blocker ? "Must fix" : "Check"}</span>
+              </summary>
+              <ul>
+                {row.findings.map((item) => (
+                  <li key={`${item.kind}-${item.text}`}>
+                    {item.text}
+                    {item.details.length > 0 && <small>{item.details.join(" ")}</small>}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+SectionIssues.propTypes = {
+  section: PropTypes.object.isRequired,
+  canUpload: PropTypes.bool,
 };
 
 function Progress({ job, onWithoutAi = null, busy = false }) {
@@ -644,6 +685,13 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
     setPreviewPage(page || 1);
     setPreviewOpen(true);
   };
+  // The toolbar Preview opens the full Preview & comment page at the selected section;
+  // "View p. N" in the section detail keeps the quick side preview.
+  const navigate = useNavigate();
+  const openFullPreview = () => {
+    const focus = section?.key ? `&focus=${encodeURIComponent(section.key)}` : "";
+    navigate(`/sales/proposals/${encodeURIComponent(quoteId)}/preview?panel=sections${focus}`);
+  };
   // Technical Proposal folder updated in place (DEC-TP-001): preview first, then store new versions.
   const [folderPreview, setFolderPreview] = useState(null);
   const folderRequest = useRef(null);
@@ -750,77 +798,22 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
       ) : (
         <>
           <div className="ssp-toolbar">
-            <div className="ssp-toolbar-status">
-              {status.total ? (
-                <>
-                  <div
-                    className="ssp-meter"
-                    role="progressbar"
-                    aria-label="Sections approved"
-                    aria-valuemin={0}
-                    aria-valuemax={status.total}
-                    aria-valuenow={status.approved}
-                    aria-valuetext={`${status.approved} of ${status.total} sections approved`}
-                  >
-                    <span style={{ width: `${Math.round((status.approved / status.total) * 100)}%` }} />
-                  </div>
-                  <span>
-                    <strong>
-                      {status.approved} of {status.total} sections approved
-                    </strong>
-                    <small>
-                      Document v{version}
-                      {current?.title ? ` · ${current.title}` : ""}
-                    </small>
-                  </span>
-                </>
-              ) : (
+            {/* Section progress is shown once, in the proposal header; here only the "no draft" state. */}
+            {!status.total && (
+              <div className="ssp-toolbar-status">
                 <span>
                   <strong>{generating ? "Generating the first draft" : "No draft yet"}</strong>
                   <small>Choose the tender documents, then generate.</small>
                 </span>
-              )}
-            </div>
+              </div>
+            )}
             {current && (
+              // Everyday actions stay visible; downloads and folder upkeep sit in one menu.
               <div className="ssp-actions">
-                <button type="button" className="spg-button" disabled={Boolean(busy)} onClick={() => download("pdf")}>
-                  <Download size={15} aria-hidden="true" />
-                  {busy === "download-pdf" ? "Downloading…" : "PDF"}
-                </button>
-                <button
-                  type="button"
-                  className="spg-button"
-                  disabled={Boolean(busy)}
-                  onClick={() => download("docx")}
-                  title="The Word file is produced on request"
-                >
-                  <Download size={15} aria-hidden="true" />
-                  {busy === "download-docx" ? "Preparing…" : "Word"}
-                </button>
-                <button
-                  type="button"
-                  className={`spg-button ${previewOpen ? "spg-active" : ""}`}
-                  aria-pressed={previewOpen}
-                  onClick={() => (previewOpen ? setPreviewOpen(false) : openPreview(section?.firstPage || 1))}
-                >
-                  <Eye size={15} aria-hidden="true" />
-                  Preview
-                </button>
-                <button
-                  type="button"
-                  className={`spg-button ${folderPreview ? "spg-active" : ""}`}
-                  aria-expanded={Boolean(folderPreview)}
-                  disabled={Boolean(busy)}
-                  onClick={() => (folderPreview ? setFolderPreview(null) : previewFolder())}
-                  title="Update the company Technical Proposal folder files for this bid"
-                >
-                  <RefreshCw size={15} aria-hidden="true" />
-                  {busy === "folder-preview" ? "Checking…" : "Proposal folder"}
-                </button>
                 {hasFields && (
                   <button
                     type="button"
-                    className={`spg-button ${fieldsOpen ? "spg-active" : ""}`}
+                    className={`spg-button ssp-attention ${fieldsOpen ? "spg-active" : ""}`}
                     aria-expanded={fieldsOpen}
                     onClick={() => setFieldsOpen((open) => !open)}
                     title="Fill the open fields and finalize the proposal"
@@ -829,9 +822,14 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                     Fields ({current.build_meta.open_fields.length})
                   </button>
                 )}
-                <button type="button" className="spg-button" disabled={Boolean(busy)} onClick={reviewSummary}>
-                  <FileText size={15} aria-hidden="true" />
-                  {busy === "review-summary" ? "Preparing…" : "Review summary"}
+                <button
+                  type="button"
+                  className="spg-button"
+                  title="Open the full PDF preview at the selected section"
+                  onClick={openFullPreview}
+                >
+                  <Eye size={15} aria-hidden="true" />
+                  Preview
                 </button>
                 <button
                   type="button"
@@ -843,8 +841,42 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   <Sparkles size={15} aria-hidden="true" />
                   New version
                 </button>
+                <ProposalMenu label="Download & more" icon={Download} className="ssp-more-menu">
+                  <button type="button" disabled={Boolean(busy)} onClick={() => download("pdf")}>
+                    <Download size={15} aria-hidden="true" />
+                    {busy === "download-pdf" ? "Downloading…" : "Download PDF"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={() => download("docx")}
+                    title="The Word file is produced on request"
+                  >
+                    <Download size={15} aria-hidden="true" />
+                    {busy === "download-docx" ? "Preparing…" : "Download Word"}
+                  </button>
+                  <button type="button" disabled={Boolean(busy)} onClick={reviewSummary}>
+                    <FileText size={15} aria-hidden="true" />
+                    {busy === "review-summary" ? "Preparing…" : "Review summary"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-expanded={Boolean(folderPreview)}
+                    disabled={Boolean(busy)}
+                    onClick={() => (folderPreview ? setFolderPreview(null) : previewFolder())}
+                    title="Update the company Technical Proposal folder files for this bid"
+                  >
+                    <RefreshCw size={15} aria-hidden="true" />
+                    {busy === "folder-preview"
+                      ? "Checking…"
+                      : folderPreview
+                        ? "Close folder update"
+                        : "Update folder files"}
+                  </button>
+                </ProposalMenu>
               </div>
             )}
+            {current && !generating && <GenerationTag content={current} />}
           </div>
 
           {folderPreview && <FolderUpdatePanel preview={folderPreview} busy={busy} onApply={applyFolder} onClose={() => setFolderPreview(null)} />}
@@ -1170,7 +1202,8 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                   </button>{" "}
                   <button
                     type="button"
-                    className="spg-button"
+                    className="spg-button ssp-quiet-button"
+                    title="Build the draft with the approved company methods only, no AI writing"
                     disabled={
                       Boolean(busy) ||
                       generating ||
@@ -1292,7 +1325,10 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
                       }}
                     />
                   )}
-                  <IssueList issues={{ blockers: section.blockers, checks: section.checks }} />
+                  <SectionIssues
+                    section={section}
+                    canUpload={section.kind === "evidence" || evidenceKeys.has(section.key)}
+                  />
                   <label className="ssp-note">
                     Review note{" "}
 

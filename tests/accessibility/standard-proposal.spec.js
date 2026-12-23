@@ -435,12 +435,9 @@ test("write tab shows document progress and issues, header shows the one next st
   page,
 }) => {
   const { root, workspace } = await open(page);
-  await expect(
-    root.getByText("0 of 5 sections approved", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    root.getByText(/Document v1 · Q-102134 Technical Proposal/),
-  ).toBeVisible();
+  // The Write progress strip is removed once a draft exists; the section list shows each state.
+  await expect(root.getByText("0 of 5 sections approved", { exact: true })).toHaveCount(0);
+  await expect(root.getByText(/Document v1 · Q-102134 Technical Proposal/)).toHaveCount(0);
   await expect(
     workspace.getByRole("button", { name: "Resolve 1 issue", exact: true }),
   ).toBeVisible();
@@ -704,7 +701,8 @@ test("preview opens beside the selected section and follows section changes", as
   page,
 }) => {
   const { state, root } = await open(page);
-  await root.getByRole("button", { name: "Preview", exact: true }).click();
+  // "View p. N" in the section detail opens the quick side preview.
+  await root.getByRole("button", { name: /^View p\. 8/ }).click();
   const frame = root
     .getByRole("complementary", { name: "PDF preview" })
     .locator("iframe");
@@ -717,6 +715,13 @@ test("preview opens beside the selected section and follows section changes", as
   expect(state.calls.filter((call) => call.startsWith("pdf:"))).toEqual([
     "pdf:1",
   ]);
+});
+
+test("toolbar Preview opens the full Preview & comment page", async ({ page }) => {
+  const { root } = await open(page);
+  await root.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(root).toHaveCount(0);
+  await expect(page.getByLabel("Proposal document controls", { exact: true })).toBeVisible();
 });
 
 test("narrow screens keep the workspace usable without horizontal overflow", async ({
