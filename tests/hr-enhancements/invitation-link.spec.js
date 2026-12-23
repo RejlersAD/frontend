@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test'
 const HR_ACTIONS = { hr_onboarding: ['read'], hr_management: ['read', 'create'] }
 const inviteButton = page => page.getByRole('button', { name: 'Create invitation link', exact: true })
 
-async function setup(page, { actions = HR_ACTIONS, profileFails = false, denied = false } = {}) {
+async function setup(page, { actions = HR_ACTIONS, profileFails = false, denied = false, talent = false } = {}) {
   const state = { created: [], errors: [] }
   page.on('pageerror', error => state.errors.push(error.message))
   await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.copiedInvitation = value } }, configurable: true }))
@@ -17,8 +17,8 @@ async function setup(page, { actions = HR_ACTIONS, profileFails = false, denied 
     return route.fulfill({ status: 201, json: { id: 1, link: 'http://localhost:5173/candidate-forms#apply=synthetic-public-link', expires_at: '2026-12-01T12:00:00Z' } })
   })
   const profile = page.waitForResponse('**/rbac/users/me/**')
-  await page.goto('/tests/hr-enhancements/lifecycle.html')
-  await expect(page.getByRole('heading', { name: 'Onboarding & Offboarding', exact: true })).toBeVisible()
+  await page.goto(`/tests/hr-enhancements/${talent ? 'talent' : 'lifecycle'}.html`)
+  await expect(page.getByRole('heading', { name: talent ? 'Talent Acquisition' : 'Onboarding & Offboarding', exact: true })).toBeVisible()
   await profile
   return state
 }
@@ -89,5 +89,45 @@ for (const [label, width, height] of [['desktop', 1440, 900], ['mobile', 390, 84
     await expect(page.getByRole('button', { name: 'Create link', exact: true })).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`invitation-${label}.png`) })
     expect(await fits()).toBe(true)
+  })
+}
+
+test('Talent Acquisition offers the same link dialog as onboarding', async ({ page }) => {
+  const state = await setup(page, { talent: true })
+  for (const [form, kind] of [['Candidate CV Submission Form', 'cv'], ['Pre-Onboarding Employee Form', 'pre_onboarding']]) {
+    await inviteButton(page).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('radio', { name: form, exact: true }).check()
+    await dialog.getByRole('button', { name: 'Create link', exact: true }).click()
+    await expect(dialog.getByLabel('Invitation link', { exact: true })).toHaveValue(/#apply=/)
+    await dialog.getByRole('button', { name: 'Copy link', exact: true }).click()
+    await expect(dialog.getByRole('status')).toHaveText('Link copied.')
+    expect(state.created.at(-1)).toEqual({ kind, opening: null })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  }
+  expect(state.errors).toEqual([])
+})
+
+test('Talent Acquisition hides the link action without Human Resources create access', async ({ page }) => {
+  await setup(page, { talent: true, actions: { hr_management: ['read'] } })
+  await expect(inviteButton(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'New Candidate', exact: true })).toBeVisible()
+})
+
+for (const [label, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]]) {
+  test(`Talent Acquisition ${label} layout fits the header and dialog`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height })
+    await setup(page, { talent: true })
+    for (const button of await page.locator('.ta-heading .ta-actions > *').all()) {
+      const box = await button.boundingBox()
+      expect(box.x).toBeGreaterThanOrEqual(0)
+      expect(box.x + box.width).toBeLessThanOrEqual(width)
+    }
+    await page.screenshot({ path: testInfo.outputPath(`talent-${label}.png`) })
+    await inviteButton(page).click()
+    await expect(page.getByRole('button', { name: 'Create link', exact: true })).toBeVisible()
+    await page.screenshot({ path: testInfo.outputPath(`talent-invitation-${label}.png`) })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   })
 }

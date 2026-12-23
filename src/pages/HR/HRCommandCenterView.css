@@ -252,3 +252,19 @@
   .hr-wi-chart-empty { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .hr-workforce-intelligence { scroll-behavior: auto; } }
+.hr-wi-hiring-stages, .hr-wi-hiring-watch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 13px 8px; }
+.hr-wi-hiring-watch { margin-bottom: 12px; }
+.hr-wi-hiring-stages button, .hr-wi-hiring-watch button { min-width: 0; padding: 8px 10px; border: 1px solid var(--hr-line); border-radius: 6px; background: #fff; text-align: left; font-size: 12px; color: var(--hr-muted); }
+.hr-wi-hiring-stages button:hover, .hr-wi-hiring-watch button:hover { border-color: var(--hr-blue); }
+.hr-wi-hiring-stages button { border-top: 3px solid #b8c6dc; }
+.hr-wi-hiring-stages .is-ready { border-top-color: #2fc98a; }
+.hr-wi-hiring-stages .is-onboarding { border-top-color: #1587ff; }
+.hr-wi-hiring-stages .is-joined { border-top-color: #087443; }
+.hr-wi-hiring-stages .is-dropped { border-top-color: #e0798f; }
+.hr-wi-hiring-stages strong { display: block; font-size: 21px; line-height: 27px; color: var(--hr-ink); font-variant-numeric: tabular-nums; }
+.hr-wi-hiring-watch button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hr-wi-hiring-watch strong { font-size: 15px; color: var(--hr-ink); }
+.hr-wi-hiring-watch .is-due { border-color: #f3cf8f; background: #fff8ea; color: #8a4a00; }
+.hr-wi-hiring-watch .is-due strong { color: #8a4a00; }
+.hr-wi-hiring-role { display: block; color: var(--hr-muted); font-size: 11px; font-weight: 400; }
+@media (max-width: 600px) { .hr-wi-hiring-stages { grid-template-columns: 1fr 1fr; } .hr-wi-hiring-watch { grid-template-columns: 1fr; } }

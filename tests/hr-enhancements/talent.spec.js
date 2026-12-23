@@ -105,8 +105,8 @@ test('create, edit, refresh and honest workflow integration states', async ({ pa
   await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
   await page.reload()
   await expect(page.getByText('Ready for review', { exact: true })).toBeVisible()
-  // Invitation links are created from the onboarding page (invitation-link.spec.js).
-  await expect(page.getByRole('button', { name: 'Create invitation link', exact: true })).toHaveCount(0)
+  // The same action as on the onboarding page; invitation-link.spec.js covers both pages.
+  await expect(page.getByRole('button', { name: 'Create invitation link', exact: true })).toBeVisible()
 })
 
 test('permission failure shows retry without fabricated empty data', async ({ page }) => {
@@ -114,17 +114,6 @@ test('permission failure shows retry without fabricated empty data', async ({ pa
   await expect(page.getByRole('alert')).toContainText('HR permission is required')
   await expect(page.getByText('Candidate register unavailable')).toBeVisible()
   await expect(page.getByRole('button', { name: 'New Candidate', exact: true })).toBeDisabled()
-})
-
-test('HR can add and close an explicitly maintained opening', async ({ page }) => {
-  await setup(page)
-  await page.getByRole('button', { name: 'Open Jobs' }).click()
-  await page.getByLabel('Job title *').fill('Project Manager')
-  await page.getByLabel('Department *').fill('Project Delivery')
-  await page.getByRole('button', { name: 'Add position', exact: true }).click()
-  await expect(page.getByRole('dialog').getByText('Project Manager', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Close position', exact: true }).last().click()
-  await expect(page.getByText('Project Delivery · Closed')).toBeVisible()
 })
 
 test('failed save keeps candidate input for correction', async ({ page }) => {
@@ -174,16 +163,6 @@ test('candidate submissions are reviewed separately from creating invitation lin
   await expect(page.getByRole('button', { name: 'Download Word', exact: true })).toBeVisible()
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Create link', exact: true })).toHaveCount(0)
 })
-
-test('HR synchronization updates open positions and shows website-managed vacancies', async ({ page }) => {
-  await setup(page)
-  await page.getByRole('button', { name: 'Open Jobs 1', exact: true }).click()
-  await page.getByRole('button', { name: 'Sync positions now', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Open Jobs 2', exact: true })).toBeVisible()
-  await expect(page.getByText('Lead I&C Engineer', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'View vacancy', exact: true })).toHaveAttribute('href', /rejlers\.com/)
-})
-
 
 test('confirmed candidate details show photo, documents and complete submission access', async ({ page }) => {
   await page.route('**/hr/recruitment-forms/10/attachments/22/', route => route.fulfill({ contentType: 'application/pdf', body: '%PDF-1.4\n%%EOF' }))

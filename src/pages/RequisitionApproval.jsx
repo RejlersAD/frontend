@@ -78,6 +78,7 @@ export default function RequisitionApproval () {
             <div className="min-w-0 flex-1 border-b border-slate-100 pb-3 last:border-0">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><strong className="text-slate-800">{stage.label}</strong><span className={`font-semibold ${stage.status === 'approved' ? 'text-emerald-600' : stage.status === 'rejected' ? 'text-red-600' : 'text-slate-400'}`}>{label(stage.status)}</span></div>
               <p className="mt-0.5 text-[11px] text-slate-500">{stage.approver_name || 'Assignee pending'}{stage.decided_at ? ` · ${date(stage.decided_at)}` : ''}</p>
+              {(stage.changes || []).map((change) => <p key={change.at} className="mt-1 text-[11px] leading-5 text-slate-500">Moved from {change.from_name} to {change.to_name} by {change.by_name}, {date(change.at)}: {change.reason}</p>)}
               {stage.comment && <p className="mt-1 rounded-lg bg-slate-50 p-2 text-[11px] leading-5 text-slate-600">{stage.comment}</p>}
             </div>
           </li>)}

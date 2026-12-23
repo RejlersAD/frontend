@@ -18,6 +18,7 @@ import OnboardingDashboard from './OnboardingDashboard'
 import LifecycleWorkspace from './LifecycleWorkspace'
 import CreateEmployeeWizard from './CreateEmployeeWizard'
 import CandidateFormsWorkspace from './CandidateFormsWorkspace'
+import { canCreateInvitationLink } from '../../services/talentAcquisition.service'
 import TalentDialog from './TalentDialog'
 import { fetchCurrentUser } from '../../store/slices/rbacSlice'
 import FullOnboardingOverview from './FullOnboardingOverview'
@@ -180,9 +181,7 @@ export default function OnboardingOffboarding() {
   const dispatch = useDispatch()
   const profile = useSelector(state => state.rbac?.currentUser)
   useEffect(() => { if (!profile) dispatch(fetchCurrentUser()) }, [dispatch, profile])
-  // The link API needs the Human Resources create permission, not just onboarding access.
-  // Hide the action only when the profile confirms it is missing; the server still decides.
-  const canInvite = !profile?.module_actions || Boolean(profile.module_actions.hr_management?.includes('create'))
+  const canInvite = canCreateInvitationLink(profile)
   const focusedUserId = searchParams.get('user_id')
   const focusedRecordId = searchParams.get('record_id')
   const requestedAction = searchParams.get('action')
@@ -269,6 +268,12 @@ export default function OnboardingOffboarding() {
     if (searchParams.get('tab') || searchParams.get('candidate')) setSearchParams({}, { replace: true })
   }
 
+  // A verified pre-onboarding form opens the wizard with that person's details filled in.
+  const createFromForm = candidate => {
+    setActiveTab('create')
+    setSearchParams({ tab: 'create', candidate: String(candidate) })
+  }
+
   if (activeTab === 'create') return <CreateEmployeeWizard
     key={searchParams.get('candidate') || 'new'}
     candidateId={searchParams.get('candidate') || undefined}
@@ -287,7 +292,7 @@ export default function OnboardingOffboarding() {
       </nav>
       {activeTab !== 'overview' && <h1>Employee Lifecycle</h1>}
       {exitError && <div role="alert" className="onboarding-notice">{exitError}</div>}
-      {activeTab === 'overview' ? <LifecycleWorkspace onOpenOnboarding={openDetail} onOpenOffboarding={openExitDetail} onOpenRegister={type => setActiveTab(type === 'offboarding' ? 'offboarding-list' : 'onboarding')} onStart={type => type === 'offboarding' ? setShowInitiateExit(true) : setActiveTab('create')} onCreateInvitation={canInvite ? () => setShowInvitation(true) : undefined} refreshKey={refreshKey} /> : activeTab === 'offboarding' ? (
+      {activeTab === 'overview' ? <LifecycleWorkspace onOpenOnboarding={openDetail} onOpenOffboarding={openExitDetail} onOpenRegister={type => setActiveTab(type === 'offboarding' ? 'offboarding-list' : 'onboarding')} onStart={type => type === 'offboarding' ? setShowInitiateExit(true) : setActiveTab('create')} onCreateInvitation={canInvite ? () => setShowInvitation(true) : undefined} onCreateEmployee={createFromForm} openCandidate={Number(searchParams.get('form')) || undefined} onReviewClosed={() => { if (searchParams.get('form')) setSearchParams({}, { replace: true }) }} refreshKey={refreshKey} /> : activeTab === 'offboarding' ? (
         <OnboardingDashboard
           key={activeTab}
           mode={isOffboarding ? 'offboarding' : 'onboarding'}

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { attendanceAvailability, buildDailyObservation, buildAttendancePattern, buildDepartmentReadiness } from "./hrWorkforcePresentation";
 import payrollEngineService from "../../services/payrollEngine.service";
 import useHRHelpDeskAccess from "../../hooks/useHRHelpDeskAccess";
+import { HiringProgressPanels } from "./HiringProgress";
 import "./HRCommandCenterView.css";
 const Icon = ({
   name,
@@ -506,6 +507,7 @@ export default function HRCommandCenterView({
         </div>
       </Panel>
     </div>
+    <HiringProgressPanels navigate={navigate} refreshKey={payrollRefreshKey} />
     <div className="hr-wi-grid hr-wi-middle-grid">
       <Panel title="Attendance pattern" subtitle="Observed records · Missing days remain unavailable" icon="ChartBarIcon" action={<div className="hr-wi-tabs" role="group" aria-label="Attendance history period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([days, label]) => <button type="button" key={days} aria-pressed={period === days} onClick={() => setPeriod(days)}>{label}</button>)}</div>}>
         <AttendanceChart points={chartPoints} loading={loading} />

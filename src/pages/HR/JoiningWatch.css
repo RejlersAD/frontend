@@ -1,0 +1,24 @@
+.ta-views{display:flex;gap:4px;margin:0 0 12px;border-bottom:1px solid var(--ta-border);flex-shrink:0}
+.talent-acquisition .ta-views button{border:0;border-bottom:3px solid transparent;background:none;padding:6px 14px 9px;font-weight:550;color:var(--ta-body)}
+.talent-acquisition .ta-views button[aria-pressed=true]{color:var(--ta-blue);border-color:var(--ta-blue)}
+.jw{flex:1;min-height:0;overflow:auto;padding:2px}
+.jw-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.jw-counts div{background:#fff;border:1px solid var(--ta-border);border-radius:8px;padding:10px 13px}.jw-counts span{display:block;font-size:12.5px;color:var(--ta-body)}.jw-counts strong{font-size:23px;line-height:1.3}
+.jw-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:14px;align-items:start}
+.talent-acquisition .jw-list button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin-bottom:8px;padding:11px 12px;background:#fff;border:1px solid var(--ta-border);border-radius:8px;color:inherit}
+.talent-acquisition .jw-list button:hover{border-color:#9fc1ff}.talent-acquisition .jw-list button[aria-pressed=true]{border-color:#0057f6;background:#edf5ff}
+.jw-list button>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.jw-list small{display:block;margin-top:2px;font-size:12.5px;color:#5b6f8f}.talent-acquisition .jw-list svg{width:16px;height:16px;color:#5b6f8f}
+.jw-level{font-size:12px;font-weight:600;padding:4px 11px;border-radius:12px;white-space:nowrap}
+.jw-high{background:#ffe4e5;color:#9f2635}.jw-medium{background:#fff1c9;color:#74490a}.jw-low{background:#d8f5e1;color:#076a2b}.jw-joined{background:#087443;color:#fff}.jw-closed{background:#e8edf5;color:#44587a}
+.jw-card{background:#fff;border:1px solid var(--ta-border);border-radius:10px;padding:18px 20px;min-width:0}
+.jw-card header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.jw-card h2{font-size:20px;font-weight:650}.jw-card header p{color:#5b6f8f;margin-top:2px}.jw-card header .ta-badge{flex-shrink:0}
+.talent-acquisition .jw-card h3{font-size:14px;font-weight:650;margin:18px 0 7px}.jw-reasons{margin:0;padding-left:19px;list-style:disc;display:grid;gap:4px}
+.jw-done{list-style:none;margin:0;padding:0;display:grid;gap:6px}.jw-done li{display:flex;gap:8px;align-items:flex-start}.talent-acquisition .jw-done svg{width:17px;height:17px;margin-top:1px;color:#0b8a4a;stroke-width:2.4}
+.jw-card dl{margin:16px 0 0;border-top:1px solid var(--ta-border)}.jw-card dl>div{display:grid;grid-template-columns:155px minmax(0,1fr);gap:10px;padding:9px 0;border-bottom:1px solid var(--ta-border)}.jw-card dt{color:#5b6f8f}.jw-card dd{margin:0}.jw-card dd small{display:block;color:#5b6f8f;font-size:12px}
+.jw-actions{display:flex;flex-wrap:wrap;gap:9px}.jw-foot{margin-top:20px}.jw-card p+.jw-actions{margin-top:14px}.talent-acquisition .jw-danger{color:#b4232f;border-color:#f1c4c8}
+.jw-warning{margin-top:12px!important;padding:10px 12px;border-radius:7px;background:#fff8e6;border:1px solid #f4dc9b;color:#5c4307}
+.jw-empty{padding:32px 16px;text-align:center;color:#5b6f8f}.jw-why{margin-top:14px!important;color:var(--ta-body);font-size:13px}
+.talent-acquisition .ta-dialog .jw-dialog-person{margin:0 0 14px;font-weight:600}.ta-form-grid small{color:#5b6f8f}
+.ta-form-grid label.jw-check{flex-direction:row;align-items:flex-start;gap:10px}.ta-form-grid label.jw-check input{width:17px;height:17px;flex:none;margin:1px 0 0}
+@media(max-width:1050px){.jw{overflow:visible}}
+@media(max-width:800px){.jw-grid{grid-template-columns:minmax(0,1fr)}.jw-card dl>div{grid-template-columns:1fr;gap:2px}.jw-counts{grid-template-columns:1fr 1fr}}

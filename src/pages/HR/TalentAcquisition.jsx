@@ -14,35 +14,29 @@ import {
   ClockIcon,
   DocumentTextIcon,
   EllipsisVerticalIcon,
-  EnvelopeIcon,
   EyeIcon,
+  LinkIcon,
   MagnifyingGlassIcon,
   PencilIcon,
   PlusIcon,
   AcademicCapIcon,
   TableCellsIcon,
-  TrashIcon,
   UserGroupIcon,
   UserIcon,
   UserPlusIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
-import { talentAcquisitionService as service } from "../../services/talentAcquisition.service";
+import { canCreateInvitationLink, canUpdateCandidates, talentAcquisitionService as service } from "../../services/talentAcquisition.service";
 import "./TalentAcquisition.css";
+import CandidateFormsWorkspace from "./CandidateFormsWorkspace";
 import CandidateSubmissionReview from "./CandidateSubmissionReview";
+import JoiningWatch from "./JoiningWatch";
+import OpenPositions from "./OpenPositions";
 import Modal from "./TalentDialog";
-import TalentDeleteDialog, { canDeleteOpening, canDeleteRecruitment } from "./TalentDeleteDialog";
+import { PipelineTiles, StatusNoteDialog, StatusSelect } from "./CandidateStatus";
+import { NEW_CANDIDATE_STATUSES, CANNOT_CONVERT, nextStep } from "./candidateStatusData";
+import TalentDeleteDialog, { canDeleteRecruitment } from "./TalentDeleteDialog";
 
-const stages = [
-  "Invited",
-  "Applied",
-  "Interview",
-  "Selected",
-  "Pending docs",
-  "Rejected",
-];
-// "Hired" is set only by Convert to Employee, so it is shown but never picked by hand.
-const HIRED = "Hired";
 const blank = {
   name: "",
   email: "",
@@ -82,7 +76,6 @@ const initials = (name) =>
     .slice(0, 2)
     .map((part) => part[0])
     .join("");
-const tone = (status) => status.toLowerCase().replaceAll(" ", "-");
 const dateText = (value) =>
   new Date(value).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -90,24 +83,8 @@ const dateText = (value) =>
     year: "numeric",
   });
 
-// What a recruiter does next at each stage. Statuses also move on their own: sending a CV form
-// sets Invited, a submitted CV sets Applied, a "Suitable" interview outcome sets Selected,
-// sending the pre-onboarding form sets Pending docs and Convert to Employee sets Hired.
-const NEXT_STEPS = {
-  Invited: "Waiting for the candidate to submit the CV form. Resend the link from Candidate forms if needed.",
-  Applied: "Review the CV, then set the status to Interview when an interview is arranged.",
-  Interview: "Record the interview outcome (Edit candidate). \"Suitable\" moves the candidate to Selected.",
-  Selected: "Send the pre-onboarding form from Candidate forms, or click Convert to Employee.",
-  "Pending docs": "Waiting for the pre-onboarding form. Verify it in Candidate forms, then Convert to Employee.",
-  Hired: "Converted to an employee. Onboarding continues in Employee Lifecycle.",
-  Rejected: "No further action. Change the status if the candidate is reconsidered.",
-};
-
 function NextStep({ candidate }) {
-  // For a Pending docs candidate, conversion is only allowed once the pre-onboarding form is verified.
-  const text = candidate.status === "Pending docs" && candidate.conversion?.allowed
-    ? "Pre-onboarding form verified. Click Convert to Employee."
-    : NEXT_STEPS[candidate.status];
+  const text = nextStep(candidate);
   if (!text) return null;
   return (
     <div className="ta-next-step" role="note">
@@ -118,108 +95,6 @@ function NextStep({ candidate }) {
 }
 
 NextStep.propTypes = { candidate: PropTypes.object.isRequired };
-
-const longDate = (value) => (value ? dateText(value) : "Not set");
-
-function OpeningDetail({ job, saving, onBack, onToggle, onOpenCandidate, onAddCandidate, onDelete }) {
-  const request = job.request_details;
-  const people = job.candidates || [];
-  const byStatus = people.reduce((totals, person) => ({ ...totals, [person.status]: (totals[person.status] || 0) + 1 }), {});
-  return (
-    <div className="ta-opening-detail">
-      <button type="button" className="ta-link-button" onClick={onBack}>
-        <ChevronLeftIcon /> All positions
-      </button>
-      <header>
-        <div>
-          <h3>{job.title}</h3>
-          <p>{job.department || "Department not assigned"}{job.location ? ` · ${job.location}` : ""}</p>
-        </div>
-        <span className={`ta-badge ${job.is_open ? "ta-selected" : "ta-rejected"}`}>{job.is_open ? "Open" : "Closed"}</span>
-      </header>
-      <dl className="ta-opening-facts">
-        <div><dt>Headcount</dt><dd>{job.positions || 1}</dd></div>
-        <div><dt>Hiring manager</dt><dd>{job.hiring_manager || "Not set"}</dd></div>
-        <div><dt>Target join date</dt><dd>{longDate(job.target_join_date)}</dd></div>
-        <div><dt>Source</dt><dd>{request ? `Man power request ${request.reference}` : "Added by HR"}</dd></div>
-        {request && <div><dt>Requested by</dt><dd>{request.requested_by || "Unknown"} · {longDate(request.requested_at)}</dd></div>}
-        {request && <div><dt>Fully approved</dt><dd>{longDate(request.approved_at)}</dd></div>}
-        {request?.proposed_salary && <div><dt>Proposed salary</dt><dd>{request.proposed_salary}</dd></div>}
-        {request?.reason && <div><dt>Reason</dt><dd>{[request.reason, request.reason_detail].filter(Boolean).join(" – ")}</dd></div>}
-        {request?.named_candidate && <div><dt>Named candidate</dt><dd>{request.named_candidate}</dd></div>}
-      </dl>
-      {request?.justification && (
-        <section>
-          <h4>Justification</h4>
-          <p className="ta-notes">{request.justification}</p>
-        </section>
-      )}
-      {request && (
-        <section>
-          <h4>Approvals</h4>
-          <ol className="ta-approval-trail">
-            {request.approvals.map((stage, index) => (
-              <li key={`${stage.label}-${index}`} className={`ta-approval-${stage.status}`}>
-                <strong>{stage.label}</strong>
-                <span>
-                  {stage.approver || "No approver"} · {stage.status === "approved" ? "Approved" : stage.status === "rejected" ? "Not approved" : "Pending"}
-                  {stage.decided_at ? ` · ${longDate(stage.decided_at)}` : ""}
-                </span>
-                {stage.comment && <small>“{stage.comment}”</small>}
-              </li>
-            ))}
-          </ol>
-          <a className="ta-link-button" href={`/requisition-approvals/${request.id}`}>Open the full request</a>
-        </section>
-      )}
-      <section>
-        <h4>Candidates for this position ({people.length})</h4>
-        {people.length ? (
-          <>
-            <p className="ta-help">
-              {Object.entries(byStatus).map(([status, total]) => `${total} ${status}`).join(" · ")}
-            </p>
-            <ul className="ta-opening-candidates">
-              {people.map((person) => (
-                <li key={person.id}>
-                  <button type="button" onClick={() => onOpenCandidate(person.id)}>{person.name}</button>
-                  <span className={`ta-badge ta-${tone(person.status)}`}>{person.status}</span>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <p className="ta-help">No candidates yet. Add one, or share an application link from Candidate forms.</p>
-        )}
-      </section>
-      <div className="ta-modal-footer">
-        {onDelete && (
-          <button type="button" className="ta-button ta-danger-outline" disabled={saving} onClick={onDelete}>
-            <TrashIcon /> Delete position
-          </button>
-        )}
-        {job.source !== "rejlers_careers" && (
-          <button type="button" className="ta-button" disabled={saving} onClick={onToggle}>
-            {job.is_open ? "Close position" : "Reopen position"}
-          </button>
-        )}
-        <button type="button" className="ta-button ta-primary" disabled={!job.is_open} onClick={onAddCandidate}>
-          <PlusIcon /> Add candidate
-        </button>
-      </div>
-    </div>
-  );
-}
-
-OpeningDetail.propTypes = {
-  job: PropTypes.object.isRequired,
-  saving: PropTypes.bool,
-  onBack: PropTypes.func.isRequired,
-  onToggle: PropTypes.func.isRequired,
-  onOpenCandidate: PropTypes.func.isRequired,
-  onAddCandidate: PropTypes.func.isRequired,
-  onDelete: PropTypes.func,
-};
 
 function Avatar({ name, candidateId, photo, large = false }) {
   const [url, setUrl] = useState("");
@@ -263,9 +138,6 @@ Section.propTypes = {
 export default function TalentAcquisition() {
   const [candidates, setCandidates] = useState([]);
   const [openings, setOpenings] = useState([]);
-  const [openJobId, setOpenJobId] = useState(null);
-  const [addingPosition, setAddingPosition] = useState(false);
-  const [pendingRequests, setPendingRequests] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
   const detailBodyRef = useRef(null);
   useEffect(() => {
@@ -299,6 +171,8 @@ export default function TalentAcquisition() {
     if (!rbacUser) dispatch(fetchCurrentUser());
   }, [dispatch, rbacUser]);
   const canDelete = canDeleteRecruitment(rbacUser);
+  const canInvite = canCreateInvitationLink(rbacUser);
+  const canUpdate = canUpdateCandidates(rbacUser);
   const askDelete = (kind, item) => {
     setRowMenu(null);
     setNotice("");
@@ -312,6 +186,8 @@ export default function TalentAcquisition() {
       setNotice(`${item.name} was deleted.`);
     } else {
       setOpenings((previous) => previous.filter((job) => job.id !== item.id));
+      if (requestedOpening === item.id) showView("positions");
+      setNotice(`${item.title} was deleted.`);
     }
   };
   useEffect(() => () => {
@@ -354,15 +230,24 @@ export default function TalentAcquisition() {
     load();
   }, [load]);
   const selected = candidates.find((candidate) => candidate.id === selectedId);
-  const openJob = openings.find((job) => job.id === openJobId) || null;
-  // /hr/talent-acquisition?opening=<id> (from the HR Help Desk) opens that position straight away.
   const [searchParams, setSearchParams] = useSearchParams();
+  // ?view=joining (also from the daily reminder) and ?view=positions replace the candidate list.
+  // ?opening=<id> (also from the HR Help Desk) opens that position straight away.
   const requestedOpening = Number(searchParams.get("opening")) || null;
+  const view = requestedOpening ? "positions" : searchParams.get("view") || "";
+  const showView = (name) => setSearchParams(name ? { view: name } : {}, { replace: true });
+  const openCandidate = (id) => {
+    setStatus("");
+    setQuery("");
+    setSelectedId(id);
+    showView("");
+  };
+  const refreshOpenings = () => service.openings().then(setOpenings).catch(() => {});
   // Open Jobs come from approved Man Power requests and positions HR adds by hand.
   // Careers-website positions keep syncing in the background but are not shown or counted here.
   const jobs = useMemo(
-    () => openings.filter((job) => job.source !== "rejlers_careers"),
-    [openings],
+    () => openings.filter((job) => job.source !== "rejlers_careers" || job.id === requestedOpening),
+    [openings, requestedOpening],
   );
   const options = (key) =>
     [
@@ -384,40 +269,14 @@ export default function TalentAcquisition() {
   const pages = Math.max(1, Math.ceil(filtered.length / 7));
   const currentPage = Math.min(page, pages);
   const rows = filtered.slice((currentPage - 1) * 7, currentPage * 7);
-  const metrics = [
-    {
-      label: "Open Jobs",
-      count: jobs.filter((job) => job.is_open).length,
-      icon: BriefcaseIcon,
-      action: () => {
-        setDraft({ title: "", department: "", is_open: true });
-        setSaveError("");
-        setOpenJobId(null);
-        setAddingPosition(false);
-        setPendingRequests(null);
-        setModal("openings");
-        service
-          .pendingRequests()
-          .then(setPendingRequests)
-          .catch(() => setPendingRequests([]));
-      },
-    },
-    { label: "Invited", stage: "Invited", icon: EnvelopeIcon },
-    { label: "Applied", stage: "Applied", icon: DocumentTextIcon },
-    { label: "Interview", stage: "Interview", icon: ChartBarIcon },
-    { label: "Selected", stage: "Selected", icon: UserGroupIcon },
-    { label: "Pending Docs", stage: "Pending docs", icon: AcademicCapIcon },
-    { label: "Hired", stage: "Hired", icon: UserPlusIcon },
-  ];
+  // ?candidate=<id> (from Onboarding and the HR Dashboard) opens that person.
+  const requestedCandidate = Number(searchParams.get("candidate")) || null;
   useEffect(() => {
-    if (!loaded || !requestedOpening) return;
-    if (openings.some((job) => job.id === requestedOpening)) {
-      metrics[0].action();
-      setOpenJobId(requestedOpening);
-    }
+    if (!loaded || !requestedCandidate) return;
+    if (candidates.some((candidate) => candidate.id === requestedCandidate)) setSelectedId(requestedCandidate);
     setSearchParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, requestedOpening]);
+  }, [loaded, requestedCandidate]);
   // Convert to Employee opens the Create Employee wizard, filled from the candidate.
   const [convertTarget, setConvertTarget] = useState(null);
   const [convertBusy, setConvertBusy] = useState(false);
@@ -430,11 +289,39 @@ export default function TalentAcquisition() {
     setConvertError("");
     setConvertTarget(candidate);
   };
+  const readyToHire = (candidate) =>
+    ["Selected", "Offer Accepted"].includes(candidate.status) && !candidate.conversion?.employee;
+  // Status changes from the list: straight away, or after asking who approved / the reason.
+  const [move, setMove] = useState(null);
+  const [movingId, setMovingId] = useState(null);
+  const [moveError, setMoveError] = useState("");
+  const changeStatus = async (candidate, option, note = "") => {
+    setMovingId(candidate.id);
+    setMoveError("");
+    setNotice("");
+    try {
+      const saved = await service.changeStatus(candidate.id, { status: option.value, from: candidate.status, note });
+      setCandidates((previous) => previous.map((item) => (item.id === saved.id ? saved : item)));
+      setNotice(`${saved.name} moved from ${candidate.status} to ${saved.status}.`);
+      refreshOpenings();
+      setMove(null);
+    } catch (failure) {
+      const message = failure?.response?.data?.detail || errorText(failure);
+      setMoveError(Array.isArray(message) ? message.join(" ") : message);
+    } finally {
+      setMovingId(null);
+    }
+  };
+  const chooseStatus = (candidate, option) => {
+    setMoveError("");
+    if (option.note) setMove({ candidate, option });
+    else changeStatus(candidate, option);
+  };
   const selectAndConvert = async () => {
     setConvertBusy(true);
     setConvertError("");
     try {
-      await service.saveCandidate({ status: "Selected" }, convertTarget.id);
+      await service.changeStatus(convertTarget.id, { status: "Selected", from: convertTarget.status });
       startEmployee(convertTarget);
     } catch (error) {
       const body = error.response?.data;
@@ -469,8 +356,9 @@ export default function TalentAcquisition() {
     setSaving(true);
     setSaveError("");
     try {
-      if (modal === "candidate") {
-        const saved = await service.saveCandidate(draft, editingId);
+        // An existing candidate's status changes from the Status list, which checks the step.
+        const { status: startStatus, ...details } = draft;
+        const saved = await service.saveCandidate(editingId ? details : { ...details, status: startStatus }, editingId);
         setCandidates((previous) =>
           editingId
             ? previous.map((candidate) =>
@@ -485,28 +373,7 @@ export default function TalentAcquisition() {
         setStatus("");
         setDepartment("");
         setModal(null);
-      } else {
-        const saved = await service.saveOpening(draft);
-        setOpenings((previous) => [...previous, saved]);
-        setDraft({ title: "", department: "", is_open: true });
-      }
-    } catch (failure) {
-      setSaveError(errorText(failure));
-    } finally {
-      setSaving(false);
-    }
-  };
-  const toggleOpening = async (job) => {
-    setSaving(true);
-    setSaveError("");
-    try {
-      const saved = await service.saveOpening(
-        { is_open: !job.is_open },
-        job.id,
-      );
-      setOpenings((previous) =>
-        previous.map((item) => (item.id === saved.id ? saved : item)),
-      );
+        refreshOpenings();
     } catch (failure) {
       setSaveError(errorText(failure));
     } finally {
@@ -526,6 +393,16 @@ export default function TalentAcquisition() {
       <header className="ta-heading">
         <h1>Talent Acquisition</h1>
         <div className="ta-actions">
+          {canInvite && (
+            <button
+              type="button"
+              className="ta-button"
+              onClick={() => setModal("invitation-link")}
+            >
+              <LinkIcon />
+              Create invitation link
+            </button>
+          )}
           <button
             className="ta-button ta-primary"
             onClick={() => edit()}
@@ -536,41 +413,65 @@ export default function TalentAcquisition() {
           </button>
         </div>
       </header>
+      <nav className="ta-views" aria-label="Talent Acquisition views">
+        {[["", "Candidates"], ["positions", "Open positions"], ["joining", "Joining watch"]].map(([name, label]) => (
+          <button type="button" key={label} aria-pressed={view === name} onClick={() => { setNotice(""); setMoveError(""); showView(name); }}>{label}</button>
+        ))}
+      </nav>
       {notice && <div role="status" className="ta-notice">{notice}</div>}
+      {moveError && !move && <div role="alert" className="ta-error">{moveError}</div>}
       {error && <div role="alert" className="ta-error">{error} 
         <button className="ta-button" disabled={loading} onClick={load}>Retry</button></div>}
+      {view === "joining" ? (
+        <JoiningWatch canUpdate={canUpdate} onChanged={load} onOpenCandidate={openCandidate} />
+      ) : view === "positions" ? (!error || loaded) && (
+        <OpenPositions
+          jobs={jobs}
+          candidates={candidates}
+          loaded={loaded}
+          selectedId={requestedOpening}
+          onSelect={(id) => setSearchParams(id ? { view: "positions", opening: String(id) } : { view: "positions" }, { replace: true })}
+          canCreate={canInvite}
+          canUpdate={canUpdate}
+          canDelete={canDelete}
+          movingId={movingId}
+          onChooseStatus={chooseStatus}
+          readyToHire={readyToHire}
+          onConvert={convert}
+          onOpenCandidate={openCandidate}
+          onAddCandidate={(job) => {
+            edit();
+            setDraft({ ...blank, position: job.title, department: job.department });
+          }}
+          onAskDelete={(job) => askDelete("opening", job)}
+          onJobSaved={(saved) => setOpenings((previous) => previous.some((job) => job.id === saved.id) ? previous.map((job) => (job.id === saved.id ? saved : job)) : [...previous, saved])}
+          onRefresh={refreshOpenings}
+          onCandidateSaved={(saved) => {
+            setCandidates((previous) => previous.map((person) => (person.id === saved.id ? saved : person)));
+            return refreshOpenings();
+          }}
+        />
+      ) : <>
       <section className="ta-metrics" aria-label="Recruitment summary">
-        {metrics.map(({ label, stage, count, icon: Icon, action }) => (
-          <button
-            key={label}
-            className={`ta-metric${stage && status === stage ? " ta-metric-active" : ""}`}
-            disabled={!loaded || loading}
-            aria-pressed={stage ? status === stage : undefined}
-            title={stage ? (status === stage ? "Show all candidates" : `Show only ${label} candidates`) : "Open positions and requests"}
-            onClick={
-              action ||
-              (() => {
-                // Clicking the active tile again clears the filter.
-                setStatus((current) => (current === stage ? "" : stage));
-                setPage(1);
-              })
-            }
-          >
-            <span className="ta-metric-icon">
-              <Icon />
-            </span>
-            <span>
-              <span className="ta-metric-label">{label}</span>
-              <strong>
-                {loaded
-                  ? (count ??
-                    candidates.filter((candidate) => candidate.status === stage)
-                      .length)
-                  : "—"}
-              </strong>
-            </span>
-          </button>
-        ))}
+        <button
+          className="ta-stage ta-stage-jobs"
+          disabled={!loaded || loading}
+          title="Open positions and requests"
+          onClick={() => showView("positions")}
+        >
+          <span className="ta-metric-label">Open Jobs</span>{" "}
+          <strong>{loaded ? jobs.filter((job) => job.is_open).length : "—"}</strong>
+        </button>
+        <PipelineTiles
+          candidates={candidates}
+          loaded={loaded}
+          disabled={!loaded || loading}
+          active={status}
+          onSelect={(value) => {
+            setStatus(value);
+            setPage(1);
+          }}
+        />
       </section>
       <div className={`ta-workspace${selected ? "" : " ta-without-selection"}`}>
         <section className="ta-register" aria-label="Candidate list">
@@ -662,11 +563,7 @@ export default function TalentAcquisition() {
                     {columns.position && <td>{candidate.position}</td>}
                     {columns.status && (
                       <td>
-                        <span
-                          className={`ta-badge ta-${tone(candidate.status)}`}
-                        >
-                          {candidate.status}
-                        </span>
+                        <StatusSelect candidate={candidate} canUpdate={canUpdate} busy={movingId === candidate.id} onChoose={(option) => chooseStatus(candidate, option)} />
                       </td>
                     )}
                     <td>
@@ -676,14 +573,12 @@ export default function TalentAcquisition() {
                         </button>
                         <button
                           onClick={() =>
-                            candidate.status === "Selected" &&
-                            !candidate.conversion?.employee
+                            readyToHire(candidate)
                               ? convert(candidate)
                               : edit(candidate)
                           }
                         >
-                          {candidate.status === "Selected" &&
-                          !candidate.conversion?.employee
+                          {readyToHire(candidate)
                             ? "Convert"
                             : "Edit"}
                         </button>
@@ -817,9 +712,7 @@ export default function TalentAcquisition() {
               <div>
                 <h2>{selected.name}</h2>
                 <p>{selected.position || selected.cv_details?.current_position || "General application"}</p>
-                <span className={`ta-badge ta-${tone(selected.status)}`}>
-                  {selected.status}
-                </span>
+                <StatusSelect candidate={selected} canUpdate={canUpdate} busy={movingId === selected.id} onChoose={(option) => chooseStatus(selected, option)} />
                 <p className="ta-reference">Ref: {selected.reference}</p>
               </div>
               <button
@@ -937,6 +830,7 @@ export default function TalentAcquisition() {
           </aside>
         )}
       </div>
+      </>}
       {modal === "candidate" && (
         <Modal
           title={editingId ? "Edit candidate" : "New Candidate"}
@@ -995,22 +889,24 @@ export default function TalentAcquisition() {
                     </option>
                   ))}
               </datalist>
-              <label>
-                Status
-                <select
-                  value={draft.status}
-                  onChange={(event) =>
-                    setDraft((previous) => ({
-                      ...previous,
-                      status: event.target.value,
-                    }))
-                  }
-                >
-                  {(draft.status === HIRED ? [HIRED] : stages).map((stage) => (
-                    <option key={stage}>{stage}</option>
-                  ))}
-                </select>
-              </label>
+              {!editingId && (
+                <label>
+                  Status
+                  <select
+                    value={draft.status}
+                    onChange={(event) =>
+                      setDraft((previous) => ({
+                        ...previous,
+                        status: event.target.value,
+                      }))
+                    }
+                  >
+                    {NEW_CANDIDATE_STATUSES.map((stage) => (
+                      <option key={stage}>{stage}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Skills (separate with commas)
                 <input
@@ -1082,158 +978,9 @@ export default function TalentAcquisition() {
           </form>
         </Modal>
       )}
-      {modal === "openings" && (
-        <Modal
-          title="Open positions"
-          onClose={() => {
-            if (!saving) setModal(null);
-          }}
-        >
-          {openJob ? (
-            <OpeningDetail
-              job={openJob}
-              saving={saving}
-              onBack={() => setOpenJobId(null)}
-              onToggle={() => toggleOpening(openJob)}
-              onDelete={canDelete && canDeleteOpening(openJob) ? () => askDelete("opening", openJob) : undefined}
-              onOpenCandidate={(id) => {
-                setSelectedId(id);
-                setModal(null);
-                setOpenJobId(null);
-              }}
-              onAddCandidate={() => {
-                edit();
-                setDraft((previous) => ({
-                  ...previous,
-                  position: openJob.title,
-                  department: openJob.department,
-                }));
-                setOpenJobId(null);
-              }}
-            />
-          ) : (
-            <>
-              <p className="ta-opening-source">
-                Open jobs come from approved man power requests. To request staff, go to{" "}
-                <a href="/my-enquiries">My requests</a> → Create a request → Human Resources (HR) → Man power request.
-                Once every approver has approved, the position appears here automatically.
-              </p>
-              <h3 className="ta-opening-heading">
-                Positions <span>({jobs.filter((job) => job.is_open).length} open)</span>
-              </h3>
-              <div className="ta-opening-list">
-                {jobs.length ? (
-                  jobs.map((job) => (
-                    <button
-                      type="button"
-                      key={job.id}
-                      className="ta-opening-card"
-                      onClick={() => setOpenJobId(job.id)}
-                    >
-                      <span>
-                        <strong>{job.title}</strong>
-                        <small>
-                          {job.department || "Department not assigned"}
-                          {` · ${job.positions || 1} position${(job.positions || 1) === 1 ? "" : "s"}`}
-                          {job.requisition_reference ? ` · ${job.requisition_reference}` : " · Added by HR"}
-                        </small>
-                        <small>
-                          {(job.candidates || []).length} candidate
-                          {(job.candidates || []).length === 1 ? "" : "s"}
-                        </small>
-                      </span>
-                      <span className={`ta-badge ${job.is_open ? "ta-selected" : "ta-rejected"}`}>
-                        {job.is_open ? "Open" : "Closed"}
-                      </span>
-                      <ChevronRightIcon className="ta-opening-chevron" />
-                    </button>
-                  ))
-                ) : (
-                  <p>No open jobs yet. Approved man power requests will appear here.</p>
-                )}
-              </div>
-              <h3 className="ta-opening-heading">
-                Waiting for approval <span>({pendingRequests === null ? "…" : pendingRequests.length})</span>
-              </h3>
-              <div className="ta-opening-list">
-                {pendingRequests === null ? (
-                  <p>Loading man power requests…</p>
-                ) : pendingRequests.length ? (
-                  pendingRequests.map((request) => (
-                    <a key={request.id} className="ta-opening-card" href={`/requisition-approvals/${request.id}`}>
-                      <span>
-                        <strong>{request.title}</strong>
-                        <small>
-                          {request.reference} · {request.department || "Department not set"} · requested by{" "}
-                          {request.requested_by || "unknown"} on {dateText(request.requested_at)}
-                        </small>
-                        <small className="ta-pending-step">
-                          Step {request.step} of {request.steps}: waiting for {request.waiting_on}
-                          {request.approver ? ` (${request.approver})` : " (no approver assigned yet)"}
-                        </small>
-                      </span>
-                      <span className="ta-badge ta-applied">Pending</span>
-                      <ChevronRightIcon className="ta-opening-chevron" />
-                    </a>
-                  ))
-                ) : (
-                  <p>No man power requests are waiting for approval.</p>
-                )}
-              </div>
-              {addingPosition ? (
-              <form onSubmit={save}>
-                <h3>Add position</h3>
-                <div className="ta-form-grid">
-                  <label>
-                    Job title *
-                    <input
-                      required
-                      maxLength={200}
-                      value={draft.title}
-                      onChange={(event) =>
-                        setDraft((previous) => ({
-                          ...previous,
-                          title: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    Department *
-                    <input
-                      required
-                      maxLength={200}
-                      value={draft.department}
-                      onChange={(event) =>
-                        setDraft((previous) => ({
-                          ...previous,
-                          department: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                </div>
-                {saveError && (
-                  <p className="ta-error" role="alert">
-                    {saveError}
-                  </p>
-                )}
-                <div className="ta-modal-footer">
-                  <button className="ta-button ta-primary" disabled={saving}>
-                    {saving ? "Saving…" : "Add position"}
-                  </button>
-                </div>
-              </form>
-              ) : (
-                <div className="ta-opening-add">
-                  <button type="button" className="ta-button" onClick={() => setAddingPosition(true)}>
-                    <PlusIcon />
-                    Add a position manually
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+      {modal === "invitation-link" && (
+        <Modal title="Create invitation link" onClose={() => setModal(null)}>
+          <CandidateFormsWorkspace />
         </Modal>
       )}
       {modal === "form-review" && selectedId && (
@@ -1252,7 +999,7 @@ export default function TalentAcquisition() {
               <UserPlusIcon />
             </span>
             <h3>Hire {convertTarget.name}?</h3>
-            <p>
+            {CANNOT_CONVERT.includes(convertTarget.status) ? <p>{convertTarget.conversion?.reason}</p> : <><p>
               {convertTarget.name} is currently <strong>{convertTarget.status}</strong>.
               Continuing marks them as <strong>Selected</strong> and opens the new
               employee form with their details already filled in.
@@ -1260,7 +1007,7 @@ export default function TalentAcquisition() {
             <p>
               Nothing is created until you check the details and click
               &quot;Create employee&quot;.
-            </p>
+            </p></>}
             {convertError && (
               <p className="ta-error" role="alert">
                 {convertError}
@@ -1277,7 +1024,7 @@ export default function TalentAcquisition() {
             </button>
             <button
               className="ta-button ta-primary"
-              disabled={convertBusy}
+              disabled={convertBusy || CANNOT_CONVERT.includes(convertTarget.status)}
               onClick={selectAndConvert}
             >
               <UserPlusIcon />
@@ -1285,6 +1032,16 @@ export default function TalentAcquisition() {
             </button>
           </div>
         </Modal>
+      )}
+      {move && (
+        <StatusNoteDialog
+          candidate={move.candidate}
+          option={move.option}
+          busy={movingId === move.candidate.id}
+          error={moveError}
+          onCancel={() => { setMove(null); setMoveError(""); }}
+          onConfirm={(note) => changeStatus(move.candidate, move.option, note)}
+        />
       )}
       {deleting && (
         <TalentDeleteDialog
