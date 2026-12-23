@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   HelpCircle,
@@ -10,8 +11,7 @@ import {
 } from "lucide-react";
 import salesService from "../../services/sales.service";
 import { validateAnalysis, analysisProgress } from "./salesOpportunityAnalysis";
-import { buildAnalysisContent, endSentence, linkedProposal } from "./salesAnalysisContent";
-import { analysisDueDateTime } from "./salesAnalysisDeadline";
+import { buildAnalysisContent, decisionSteps, linkedProposal } from "./salesAnalysisContent";
 import { assessmentCitations } from "./salesAnalysisCitations";
 import { noGoBrief } from "./salesDecisionBrief";
 import SalesOpportunityFilePreview from "./SalesOpportunityFilePreview";
@@ -45,8 +45,28 @@ const decisionLabel = (value) =>
   })[String(value || "").toLowerCase()] || "INSUFFICIENT EVIDENCE";
 
 const firstFact = (facts, key) => values(facts[key])[0] || "";
-const briefFact = (value, max = 190) =>
-  value.length > max ? `${value.slice(0, max).trimEnd()}…` : value;
+const TYPE_LABELS = {
+  eoi: "EOI", eio: "EOI", rfq: "RFQ", tender: "Tender", budgetary: "Budgetary",
+  technical: "Technical", commercial: "Commercial", techno_commercial: "Techno-commercial",
+  direct_enquiry: "Direct enquiry", other: "Other",
+};
+const areaId = (title) => `soa-area-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+// Scroll only the panel's own scroll area. scrollIntoView would also move containers with
+// hidden overflow, shifting the whole app layout and leaving a blank strip.
+const scrollWithinPanel = (element) => {
+  if (!element) return;
+  const scrollable = (node) => /(auto|scroll)/.test(getComputedStyle(node).overflowY) &&
+    node.scrollHeight > node.clientHeight;
+  let parent = element.parentElement;
+  while (parent && parent !== document.body && !scrollable(parent)) parent = parent.parentElement;
+  if (parent && parent !== document.body) {
+    const top = element.getBoundingClientRect().top - parent.getBoundingClientRect().top + parent.scrollTop - 8;
+    parent.scrollTo({ top, behavior: "smooth" });
+  } else if (!/hidden|clip/.test(getComputedStyle(document.body).overflowY) &&
+    !/hidden|clip/.test(getComputedStyle(document.documentElement).overflowY)) {
+    window.scrollTo({ top: element.getBoundingClientRect().top + window.scrollY - 8, behavior: "smooth" });
+  }
+};
 
 export default function SalesOpportunityAnalysis({ record, onAction }) {
   const [data, setData] = useState(null);
@@ -58,6 +78,13 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const [letters, setLetters] = useState([]);
   const [letterMessage, setLetterMessage] = useState("");
   const [previewSource, setPreviewSource] = useState(null);
+  const [openAreas, setOpenAreas] = useState({});
+  // A scorecard tile or a next step opens its detail section and scrolls to it.
+  const openArea = (title) => {
+    setTab("Assessment");
+    setOpenAreas((current) => ({ ...current, [title]: true }));
+    requestAnimationFrame(() => scrollWithinPanel(document.getElementById(areaId(title))));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -131,38 +158,17 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
         ? `/sales/proposals?record=${encodeURIComponent(proposalQuote.id)}&tab=write`
         : "/sales/proposals",
     );
-  const nextSteps =
-    recommendation === "NO-GO"
-      ? [
-          "Approve the regret response",
-          "Close the pursuit in the opportunity register",
-        ]
-      : [
-          "Validate capability and qualification evidence",
-          "Confirm named resources and commercial guardrails",
-          !officialDecision
-            ? "Record the governed bid decision"
-            : proposalQuote
-              ? "Continue the technical proposal"
-              : proposalPath
-                ? "Prepare the technical proposal"
-                : "Prepare the EOI response",
-        ];
   const scope = firstFact(facts, "scope");
-  const deliverable = firstFact(facts, "deliverables");
-  const deadline = analysisDueDateTime(record, summary);
-  const narrative = pending && !officialDecision
-    ? "The tender documents are being read. The recommendation appears here when the analysis completes."
-    : !hasEvaluation
-    ? "Review the tender and internal bid position before committing. Confirm the key scope and commercial requirements before recording a decision."
-    : recommendation === "NO-GO"
-      ? (record.bid_decision_reason || "The recorded decision is to decline this pursuit.")
-      : [
-          scope ? endSentence(`Client request: ${briefFact(scope)}.`) : "Client scope needs source review.",
-          deliverable ? endSentence(`Required output: ${briefFact(deliverable)}.`) : "Required deliverables need confirmation.",
-          `Submission due: ${deadline}.`,
-          evaluation.decision?.decision_rationale || "Review capability, resources, schedule and commercial terms before deciding.",
-        ].join(" ");
+  const canDecide = ["lead", "qualified"].includes(record.stage);
+  // Next steps come from what is actually open in this tender, not a fixed list.
+  const steps = decisionSteps({
+    evaluation, deadline: content.deadline, decision: officialDecision,
+    proposalPath, proposalQuote, canDecide,
+    decideLabel: record.stage === "lead" ? "Continue qualification" : "Record decision",
+  });
+  const inventory = asList(evaluation.source_inventory);
+  const filesRead = inventory.filter((item) => item.status === "ready").length;
+  const areaStatus = Object.fromEntries(asList(content.scorecard).map((area) => [area.section, area]));
 
   useEffect(() => {
     if (tab !== "Correspondence" || !officialDecision) return undefined;
@@ -223,12 +229,6 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
     }
     setRefreshKey((value) => value + 1);
   };
-  const openLetter = () => {
-    if (record.bid_decision === "no_bid") setTab("Correspondence");
-    else if (["bid", "conditional_bid"].includes(record.bid_decision))
-      onAction?.("prepare_letter_eoi");
-    else openDecision();
-  };
   const copyLetter = async () => {
     if (!savedLetter?.body || !navigator.clipboard?.writeText) return;
     try {
@@ -263,16 +263,6 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
     }
   };
 
-  const actionLabel =
-    officialDecision === "NO-GO"
-      ? "Prepare regret"
-      : proposalPath
-        ? proposalQuote ? "Open proposal" : "Open proposals"
-        : officialDecision
-        ? "Prepare EOI"
-        : record.stage === "lead"
-          ? "Continue qualification"
-          : "Record decision";
   const matchingRationale =
     hasEvaluation &&
     decisionLabel(evaluation.decision?.recommendation) === officialDecision
@@ -302,6 +292,30 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
         : officialDecision === "NO-GO"
           ? "Prepare a regret response using the approved reason-specific template."
           : "Record the Go / No-Go decision before preparing client correspondence.";
+
+  // One plain reason line; tender text is shown separately and cut at a word boundary.
+  const reason = pending && !officialDecision
+    ? "The tender documents are being read. The recommendation appears here when the analysis completes."
+    : officialDecision
+      ? decisionJustification
+      : !hasEvaluation
+        ? "Review the tender and internal bid position before committing. Confirm the key scope and commercial requirements before recording a decision."
+        : evaluation.decision?.decision_rationale || "Review capability, resources, schedule and commercial terms before deciding.";
+  const deadline = content.deadline;
+  const runStep = (action) => {
+    if (action.type === "tab") setTab(action.tab);
+    else if (action.type === "section") openArea(action.section);
+    else if (action.type === "refresh") refreshAnalysis();
+    else if (action.type === "decision") openDecision();
+    else if (action.type === "proposal") openProposal();
+    else if (action.type === "letter") onAction?.("prepare_letter_eoi");
+  };
+  // The evidence table that belongs under each assessment area.
+  const areaEvidence = {
+    "Scope vs. Capabilities": "capability",
+    "Resource Requirements": "resources",
+    "Commercial Attractiveness": "commercial",
+  };
 
   const tenderBasis = (keys) => {
     const citations = assessmentCitations(facts, sourceDocuments, keys);
@@ -356,6 +370,121 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
     "Execution & Schedule Risk": ["key_risks", "timeline", "technologies"],
     "Commercial Attractiveness": ["commercial_model", "payment_terms", "contract_type"],
     "Schedule Feasibility": ["timeline", "submission_details"],
+  };
+
+  // Evidence tables, each shown inside its assessment area.
+  const evidenceBlocks = {
+    capability: content.capability && (
+      <section
+        className="soa-ref-content soa-capability"
+        aria-labelledby="soa-capability-title"
+      >
+        <h3 id="soa-capability-title">Company Evidence for Tender Requirements</h3>
+        <p className="soa-capability-summary">{content.capability.summary}</p>
+        <p className="soa-capability-note">{content.capability.note}</p>
+        {content.capability.libraryNote && (
+          <p className="soa-capability-note">{content.capability.libraryNote}</p>
+        )}
+        <div className="soa-summary-table-wrap">
+          <table className="soa-summary-table">
+            <thead>
+              <tr>
+                <th scope="col">Tender requirement</th>
+                <th scope="col">Company evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {content.capability.rows.map((row) => (
+                <tr key={row.requirement}>
+                  <th scope="row">
+                    {row.requirement}
+                    {row.tender && <small className="soa-capability-source">{row.tender}</small>}
+                  </th>
+                  <td>
+                    <strong className={`soa-capability-status soa-capability-${row.tone}`}>
+                      {row.label}
+                    </strong>
+                    {row.evidence && <small className="soa-capability-source">{row.evidence}</small>}
+                    {row.quote && <q>{row.quote}</q>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ),
+    resources: content.resources && (
+      <section className="soa-ref-content soa-capability" aria-labelledby="soa-resources-title">
+        <h3 id="soa-resources-title">Disciplines and Resource Availability</h3>
+        <p className="soa-capability-summary">{content.resources.summary}</p>
+        <p className="soa-capability-note">{content.resources.availability}</p>
+        <p className="soa-capability-note">{content.resources.note}</p>
+        {content.resources.rows.length > 0 && (
+          <div className="soa-summary-table-wrap">
+            <table className="soa-summary-table">
+              <thead>
+                <tr>
+                  <th scope="col">Tender discipline</th>
+                  <th scope="col">Discipline capability</th>
+                </tr>
+              </thead>
+              <tbody>
+                {content.resources.rows.map((row) => (
+                  <tr key={row.requirement}>
+                    <th scope="row">
+                      {row.requirement}
+                      {row.tender && <small className="soa-capability-source">{row.tender}</small>}
+                    </th>
+                    <td>
+                      <strong className={`soa-capability-status soa-capability-${row.tone}`}>{row.label}</strong>
+                      <small className="soa-capability-source">{row.detail}</small>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    ),
+    commercial: content.commercial && (
+      <section className="soa-ref-content soa-capability" aria-labelledby="soa-commercial-title">
+        <h3 id="soa-commercial-title">Commercial Terms Against Approved Criteria</h3>
+        <p className="soa-capability-summary">{content.commercial.summary}</p>
+        <p className="soa-capability-note">{content.commercial.note}</p>
+        <div className="soa-summary-table-wrap">
+          <table className="soa-summary-table">
+            <thead>
+              <tr>
+                <th scope="col">Commercial term</th>
+                <th scope="col">Assessment</th>
+              </tr>
+            </thead>
+            <tbody>
+              {content.commercial.rows.map((row) => (
+                <tr key={row.term}>
+                  <th scope="row">{row.label}</th>
+                  <td>
+                    <strong className={`soa-capability-status soa-capability-${row.tone}`}>{row.statusLabel}</strong>
+                    <small className="soa-capability-source">{row.reason}</small>
+                    <small className="soa-capability-source">
+                      Criterion: {row.criterion}{row.limit && ` · ${row.limit}`}
+                    </small>
+                    {row.tender.map((item) => (
+                      <span key={`${item.value}-${item.source}`} className="soa-commercial-evidence">
+                        <small className="soa-capability-source">Tender: {item.value} · {item.source}</small>
+                        <q>{item.quote}</q>
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    ),
   };
 
   return (
@@ -444,23 +573,92 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
             }
             aria-labelledby="soa-recommendation"
           >
-            <p>{officialDecision ? "Recorded bid decision" : "Executive Summary & Recommendation"}</p>
+            <p>{officialDecision ? "Recorded bid decision" : "Advisory recommendation"}</p>
             <h3 id="soa-recommendation">{recommendation}</h3>
-            <div>{narrative}{data?.source_gaps?.length > 0 && (
+            <p className="soa-decision-reason">{reason}{data?.source_gaps?.length > 0 && (
               <> Source review is incomplete for {data.source_gaps.length} file(s); see the source inventory.</>
-            )}</div>
-            {tenderBasis([
-              "submission_details",
-              "scope",
-              "technologies",
-              "deliverables",
-              "key_risks",
-              "timeline",
-            ])}
+            )}</p>
+            {hasEvaluation && (
+              <dl className="soa-decision-facts">
+                <div>
+                  <dt>Submission</dt>
+                  <dd>{deadline.label ? `${deadline.label} · ${deadline.daysText}` : "Not established"}</dd>
+                </div>
+                <div><dt>Client</dt><dd>{client || "To confirm"}</dd></div>
+                <div>
+                  <dt>Type</dt>
+                  <dd>{TYPE_LABELS[opportunityType] || (opportunityType ? opportunityType.replaceAll("_", " ") : "Not recorded")}</dd>
+                </div>
+                <div><dt>Files read</dt><dd>{inventory.length ? `${filesRead} of ${inventory.length}` : "Not listed"}</dd></div>
+              </dl>
+            )}
+            {deadline.conflict && (
+              <p className="soa-decision-warning" role="note">
+                <AlertTriangle size={14} aria-hidden="true" />
+                <span>Tender says {deadline.tenderLabel}, record says {deadline.savedLabel}. Confirm the submission deadline.</span>
+              </p>
+            )}
+            {content.ask && (
+              <div className="soa-decision-ask">
+                <span>What the client wants</span>
+                <p>{content.ask.short}</p>
+                {content.ask.full !== content.ask.short && (
+                  <details>
+                    <summary>Show tender text</summary>
+                    <p>{content.ask.full}</p>
+                  </details>
+                )}
+              </div>
+            )}
+            {tenderBasis(["submission_details", "scope", "deliverables"])}
+          </section>
+          {hasEvaluation && (
+            <section className="soa-scorecard" aria-labelledby="soa-scorecard-title">
+              <h4 id="soa-scorecard-title">Decision scorecard</h4>
+              <ul>
+                {content.scorecard.map((area) => (
+                  <li key={area.key}>
+                    <button
+                      type="button"
+                      className={`soa-scorecard-tile soa-scorecard-${area.tone}`}
+                      onClick={() => openArea(area.section)}
+                      aria-controls={areaId(area.section)}
+                    >
+                      <span className="soa-scorecard-title">{area.title}</span>
+                      <strong className={`soa-capability-status soa-capability-${area.tone}`}>{area.label}</strong>
+                      <small>{area.reason}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <section className="soa-ref-next" aria-labelledby="soa-next-title">
+            <h4 id="soa-next-title">Next steps to decide</h4>
+            <ol>
+              {steps.map((step, index) => (
+                <li key={step.key} className={step.done ? "soa-step-done" : undefined}>
+                  <span className="soa-ref-step-icon" aria-hidden="true">
+                    {step.done ? <Check size={13} /> : index + 1}
+                  </span>
+                  <span className="soa-step-text">
+                    <strong>{step.label}</strong>
+                    {step.detail && <small>{step.detail}</small>}
+                  </span>
+                  {step.action && (
+                    <button type="button" onClick={() => runStep(step.action)}
+                      disabled={step.action.type === "refresh" && refreshing}>
+                      {step.action.label}
+                      <ArrowRight size={13} aria-hidden="true" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
           </section>
           <div className="soa-ref-driver-grid">
             <section className="soa-ref-driver-card soa-ref-positive">
-              <h4>Decision Drivers · Tender Evidence</h4>
+              <h4>Decision Drivers · Evidence</h4>
               <ul>{asList(content.drivers).map((item) => <li key={item}><Check size={13} aria-hidden="true" /><span>{item}</span></li>)}</ul>
               {tenderBasis(["scope", "deliverables", "submission_details"])}
             </section>
@@ -470,154 +668,40 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
               {tenderBasis(["key_risks", "timeline"])}
             </section>
           </div>
-          <section className="soa-ref-next">
-            <h4>Next Action</h4>
-            <ol>
-              {nextSteps.map((step) => (
-                <li key={step}>
-                  <span className="soa-ref-step-icon">
-                    <ArrowRight size={13} aria-hidden="true" />
-                  </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
-            <button
-              type="button"
-              onClick={proposalPath ? openProposal : officialDecision ? openLetter : openDecision}
-              disabled={
-                !officialDecision &&
-                !["lead", "qualified"].includes(record.stage)
-              }
-            >
-              {actionLabel}
-            </button>
-          </section>
           <section className="soa-ref-content soa-ref-detail">
             <h3>Comprehensive Assessment</h3>
-            {content.detailedSections.map((section) => (
-              <div key={section.title}>
-                <h4>{section.title}</h4>
-                <ul>
-                  {section.bullets.map((bullet) => (
-                    <li key={bullet}>{bullet}</li>
-                  ))}
-                </ul>
-                {tenderBasis(sectionSources[section.title] || [])}
-              </div>
-            ))}
+            {content.detailedSections.map((section) => {
+              const status = hasEvaluation ? areaStatus[section.title] : null;
+              const evidence = evidenceBlocks[areaEvidence[section.title]];
+              return (
+                <details
+                  key={section.title}
+                  id={areaId(section.title)}
+                  className="soa-area"
+                  open={Boolean(openAreas[section.title])}
+                  onToggle={(event) => {
+                    const open = event.currentTarget.open;
+                    setOpenAreas((current) =>
+                      Boolean(current[section.title]) === open ? current : { ...current, [section.title]: open });
+                  }}
+                >
+                  <summary>
+                    <h4>{section.title}</h4>
+                    {status && (
+                      <strong className={`soa-capability-status soa-capability-${status.tone}`}>{status.label}</strong>
+                    )}
+                  </summary>
+                  <ul>
+                    {section.bullets.map((bullet) => (
+                      <li key={bullet}>{bullet}</li>
+                    ))}
+                  </ul>
+                  {tenderBasis(sectionSources[section.title] || [])}
+                  {evidence}
+                </details>
+              );
+            })}
           </section>
-          {content.capability && (
-            <section
-              className="soa-ref-content soa-capability"
-              aria-labelledby="soa-capability-title"
-            >
-              <h3 id="soa-capability-title">Company Evidence for Tender Requirements</h3>
-              <p className="soa-capability-summary">{content.capability.summary}</p>
-              <p className="soa-capability-note">{content.capability.note}</p>
-              {content.capability.libraryNote && (
-                <p className="soa-capability-note">{content.capability.libraryNote}</p>
-              )}
-              <div className="soa-summary-table-wrap">
-                <table className="soa-summary-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Tender requirement</th>
-                      <th scope="col">Company evidence</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {content.capability.rows.map((row) => (
-                      <tr key={row.requirement}>
-                        <th scope="row">
-                          {row.requirement}
-                          {row.tender && <small className="soa-capability-source">{row.tender}</small>}
-                        </th>
-                        <td>
-                          <strong className={`soa-capability-status soa-capability-${row.tone}`}>
-                            {row.label}
-                          </strong>
-                          {row.evidence && <small className="soa-capability-source">{row.evidence}</small>}
-                          {row.quote && <q>{row.quote}</q>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-          {content.resources && (
-            <section className="soa-ref-content soa-capability" aria-labelledby="soa-resources-title">
-              <h3 id="soa-resources-title">Disciplines and Resource Availability</h3>
-              <p className="soa-capability-summary">{content.resources.summary}</p>
-              <p className="soa-capability-note">{content.resources.availability}</p>
-              <p className="soa-capability-note">{content.resources.note}</p>
-              {content.resources.rows.length > 0 && (
-                <div className="soa-summary-table-wrap">
-                  <table className="soa-summary-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Tender discipline</th>
-                        <th scope="col">Discipline capability</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {content.resources.rows.map((row) => (
-                        <tr key={row.requirement}>
-                          <th scope="row">
-                            {row.requirement}
-                            {row.tender && <small className="soa-capability-source">{row.tender}</small>}
-                          </th>
-                          <td>
-                            <strong className={`soa-capability-status soa-capability-${row.tone}`}>{row.label}</strong>
-                            <small className="soa-capability-source">{row.detail}</small>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          )}
-          {content.commercial && (
-            <section className="soa-ref-content soa-capability" aria-labelledby="soa-commercial-title">
-              <h3 id="soa-commercial-title">Commercial Terms Against Approved Criteria</h3>
-              <p className="soa-capability-summary">{content.commercial.summary}</p>
-              <p className="soa-capability-note">{content.commercial.note}</p>
-              <div className="soa-summary-table-wrap">
-                <table className="soa-summary-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Commercial term</th>
-                      <th scope="col">Assessment</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {content.commercial.rows.map((row) => (
-                      <tr key={row.term}>
-                        <th scope="row">{row.label}</th>
-                        <td>
-                          <strong className={`soa-capability-status soa-capability-${row.tone}`}>{row.statusLabel}</strong>
-                          <small className="soa-capability-source">{row.reason}</small>
-                          <small className="soa-capability-source">
-                            Criterion: {row.criterion}{row.limit && ` · ${row.limit}`}
-                          </small>
-                          {row.tender.map((item) => (
-                            <span key={`${item.value}-${item.source}`} className="soa-commercial-evidence">
-                              <small className="soa-capability-source">Tender: {item.value} · {item.source}</small>
-                              <q>{item.quote}</q>
-                            </span>
-                          ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
         </div>
       )}
 

@@ -181,6 +181,15 @@ const SCENARIOS = {
       opportunity_type: "rfq", stage: "qualified", bid_decision: "", quotes: [] },
     analysis: { status: "ready", evaluation: SUPPLY_SILENT },
   },
+  deadlineConflict: {
+    record: { id: DEAL, deal_code: "Q-900011", deal_name: "Flare FEED", client_name: "Example Petrochemical Company",
+      opportunity_type: "tender", stage: "qualified", bid_decision: "", submission_due_date: "2027-01-20", quotes: [] },
+    analysis: { status: "ready", evaluation: { ...registerEvaluation(), opportunity_summary: {
+      ...engineeringEvaluation().opportunity_summary,
+      project_facts: { ...engineeringEvaluation().opportunity_summary.project_facts,
+        scope: [fact("The Contractor shall perform front-end engineering design for the replacement of the existing flare system, including hydraulic studies, tie-in philosophy, HAZOP participation and the full set of P&ID updates for all affected units.")] },
+    } } },
+  },
   insufficientEvidence: {
     record: { id: DEAL, deal_code: "Q-900006", deal_name: "Unclear request", client_name: "Example Water",
       opportunity_type: "direct_enquiry", stage: "qualified", bid_decision: "", quotes: [] },
@@ -222,6 +231,9 @@ async function openAnalysis(page, name) {
 const tab = (page, name) => page.getByRole("navigation", { name: "Management briefing" })
   .getByRole("button", { name, exact: true });
 const nextAction = (page) => page.locator(".soa-ref-next");
+// Evidence tables sit inside their assessment area; a scorecard tile opens it.
+const openArea = (page, tile) => page.getByRole("region", { name: "Decision scorecard" })
+  .getByRole("button", { name: new RegExp(`^${tile}`) }).click();
 const shoot = (page, testInfo, label) =>
   page.screenshot({ path: testInfo.outputPath(`${label}.png`), fullPage: true });
 
@@ -232,6 +244,7 @@ test("engineering tender with a proposal: all four tabs and the newest linked pr
   await expect(page.locator(".soa-ref-detail")).toContainText("Process, piping and instrumentation");
   await expect(page.locator("body")).not.toContainText(/OneERP|SAP|IMOS|Abu Dhabi|Mumbai/);
   await expect(page.locator("body")).not.toContainText(/[a-z]\.\./);
+  await openArea(page, "Scope vs capabilities");
   const capability = page.getByRole("region", { name: "Company Evidence for Tender Requirements" });
   await expect(capability).toContainText("Company evidence found for 1 of 2 tender requirements");
   await expect(capability).toContainText("not that Rejlers lacks the capability");
@@ -304,7 +317,7 @@ test("EOI keeps the EOI letter flow", async ({ page }, testInfo) => {
 test("No-Go shows the regret path", async ({ page }, testInfo) => {
   const state = await openAnalysis(page, "noGo");
   await expect(page.locator("#soa-recommendation")).toHaveText("NO-GO");
-  await expect(nextAction(page)).toContainText("Approve the regret response");
+  await expect(nextAction(page)).toContainText("Prepare the regret letter");
   await tab(page, "Correspondence").click();
   const actions = page.locator(".soa-ref-letter-actions");
   await expect(actions.getByRole("button", { name: "Regret · Expertise" })).toBeVisible();
@@ -332,6 +345,7 @@ test("a running analysis polls until it finishes, then stops", async ({ page }, 
 test("register statuses are labelled, gaps are concerns and the recommendation is unchanged", async ({ page }, testInfo) => {
   const state = await openAnalysis(page, "registerStatuses");
   await expect(page.locator("#soa-recommendation")).toHaveText("CONDITIONAL GO");
+  await openArea(page, "Scope vs capabilities");
   const capability = page.getByRole("region", { name: "Company Evidence for Tender Requirements" });
   await expect(capability).toContainText("Capability Register covers 4 of 5 tender requirements");
   const labels = capability.locator("tbody tr .soa-capability-status");
@@ -352,6 +366,8 @@ const commercialRegion = (page) => page.getByRole("region", { name: "Commercial 
 test("services RFQ for a Sales Manager: outside term is a concern, no limits and no headcounts", async ({ page }, testInfo) => {
   const state = await openAnalysis(page, "servicesRfqSalesManager");
   await expect(page.locator("#soa-recommendation")).toHaveText("CONDITIONAL GO");
+  await openArea(page, "Resources");
+  await openArea(page, "Commercial");
   const resources = resourcesRegion(page);
   await expect(resources).toContainText("Availability unknown: Planning workload cannot be verified");
   await expect(resources.locator("tbody tr").first()).toContainText("Capability indicated");
@@ -375,6 +391,8 @@ test("services RFQ for a Sales Manager: outside term is a concern, no limits and
 
 test("engineering tender for an HR and commercial-criteria user: headcounts and approved limits", async ({ page }, testInfo) => {
   const state = await openAnalysis(page, "engineeringHrAndCommercial");
+  await openArea(page, "Resources");
+  await openArea(page, "Commercial");
   await expect(resourcesRegion(page).locator("tbody tr").first()).toContainText("Discipline represented (7 employees)");
   await expect(resourcesRegion(page).locator("tbody tr").first()).toContainText("Process: 4 · I&C: 3");
   const commercial = commercialRegion(page);
@@ -387,10 +405,94 @@ test("engineering tender for an HR and commercial-criteria user: headcounts and 
 
 test("supply tender that states no disciplines or commercial terms stays unknown", async ({ page }, testInfo) => {
   const state = await openAnalysis(page, "supplySilent");
+  await openArea(page, "Resources");
+  await openArea(page, "Commercial");
   await expect(resourcesRegion(page)).toContainText("The tender does not list required disciplines; availability unknown.");
   await expect(commercialRegion(page).locator(".soa-capability-status")).toHaveText(Array(4).fill("Unknown"));
   await expect(page.locator("#soa-recommendation")).toHaveText("CONDITIONAL GO");
   await shoot(page, testInfo, "supply-silent");
+  expect(state.pageErrors).toEqual([]);
+});
+
+test("decision view: deadline conflict, scorecard, next steps and short client ask", async ({ page }, testInfo) => {
+  const state = await openAnalysis(page, "deadlineConflict");
+  const top = page.getByRole("region", { name: "CONDITIONAL GO" });
+  await expect(top).toContainText("The cited tender scope supports a conditional pursuit review.");
+  await expect(top.getByRole("note")).toHaveText("Tender says 30 Dec 2026, record says 20 Jan 2027. Confirm the submission deadline.");
+  await expect(top.locator(".soa-decision-facts")).toContainText("Files read2 of 3");
+  // The client ask is cut at a word boundary, with the full tender text one click away.
+  const ask = top.locator(".soa-decision-ask > p");
+  await expect(ask).toHaveText(/…$/);
+  const full = SCENARIOS.deadlineConflict.analysis.evaluation.opportunity_summary.project_facts.scope[0].value;
+  const shown = (await ask.innerText()).slice(0, -1);
+  expect(full.startsWith(shown)).toBe(true);
+  expect(full.charAt(shown.length)).toMatch(/[\s,.;:]/);
+  await top.getByText("Show tender text").click();
+  await expect(top.locator(".soa-decision-ask details p")).toContainText("all affected units.");
+
+  const tiles = page.getByRole("region", { name: "Decision scorecard" }).getByRole("button");
+  await expect(tiles).toHaveCount(6);
+  await expect(tiles.nth(0)).toContainText("Concern");
+  await expect(tiles.nth(1)).toContainText("Supports");
+  await expect(tiles.nth(5)).toContainText("Concern");
+  await expect(tiles.nth(5)).toContainText("confirm the deadline");
+
+  const steps = nextAction(page).locator("li");
+  await expect(steps.first()).toContainText("Confirm the submission deadline");
+  await expect(steps.nth(1)).toContainText("Send 9 clarifications to the client");
+  await expect(steps.last()).toContainText("Record the GO/NO-GO decision");
+  await nextAction(page).getByRole("button", { name: "See requirements" }).click();
+  await expect(page.getByRole("region", { name: "Company Evidence for Tender Requirements" })).toBeVisible();
+  await steps.nth(1).getByRole("button", { name: "View questions" }).click();
+  await expect(page.locator(".soa-ref-questions > li")).toHaveCount(9);
+  await tab(page, "Assessment").click();
+
+  // Side-panel width: no horizontal overflow.
+  await page.setViewportSize({ width: 560, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await shoot(page, testInfo, "decision-view-narrow");
+  expect(state.posts).toBe(0);
+  expect(state.pageErrors).toEqual([]);
+});
+
+test("opening an area scrolls only the side panel, never the page layout", async ({ page }) => {
+  const state = await openAnalysis(page, "deadlineConflict");
+  // Same shape as the app: the page never scrolls; the detail panel scrolls on its own.
+  await page.addStyleTag({ content: `
+    html, body { height: 100%; overflow: hidden; margin: 0; }
+    #root { height: 100%; overflow: hidden; }
+    #root::after { content: ""; display: block; height: 400px; }
+    main { margin: 0 !important; height: 100%; overflow-y: auto; width: 560px; }` });
+  const panel = page.locator("main");
+  await expect.poll(() => panel.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+  await page.getByRole("region", { name: "Decision scorecard" })
+    .getByRole("button", { name: /^Schedule/ }).click();
+  await expect(page.locator("#soa-area-schedule-feasibility")).toHaveAttribute("open", "");
+  await expect.poll(() => panel.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  const shifted = await page.evaluate(() => [window.scrollY, document.documentElement.scrollTop,
+    document.body.scrollTop, document.getElementById("root").scrollTop]);
+  expect(shifted).toEqual([0, 0, 0, 0]);
+  expect(state.pageErrors).toEqual([]);
+});
+
+test("hidden citation text never makes the page taller than the window", async ({ page }) => {
+  const evaluation = engineeringEvaluation();
+  // Email citations have no PDF page, so they render with hidden (sr-only) full labels.
+  for (const key of ["scope", "deliverables", "submission_details", "key_risks", "timeline"])
+    evaluation.opportunity_summary.project_facts[key] = evaluation.opportunity_summary.project_facts[key]
+      .map((row) => ({ ...row, source_file: "Invitation.eml", source_page: "Email body" }));
+  SCENARIOS.emailCitations = { record: SCENARIOS.registerStatuses.record, analysis: { status: "ready", evaluation } };
+  const state = await openAnalysis(page, "emailCitations");
+  // The app shell: a fixed-height page whose panel scrolls on its own (not positioned).
+  await page.addStyleTag({ content: `
+    html, body { margin: 0; }
+    #root { height: 100vh; overflow: hidden; display: flex; }
+    main { margin: 0 !important; height: 100%; overflow-y: auto; width: 560px; }` });
+  await expect(page.locator(".soa-ref-citation-text").first()).toBeAttached();
+  for (const title of ["Scope vs capabilities", "Execution risk", "Schedule"])
+    await page.getByRole("region", { name: "Decision scorecard" }).getByRole("button", { name: new RegExp(`^${title}`) }).click();
+  const [scrollHeight, viewport] = await page.evaluate(() => [document.documentElement.scrollHeight, window.innerHeight]);
+  expect(scrollHeight).toBeLessThanOrEqual(viewport);
   expect(state.pageErrors).toEqual([]);
 });
 

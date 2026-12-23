@@ -1,7 +1,96 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAnalysisContent, capabilityContent, commercialContent, linkedProposal, resourceContent }
-  from "../src/pages/Sales/salesAnalysisContent.js";
+import { buildAnalysisContent, capabilityContent, clipWords, commercialContent, decisionScorecard, decisionSteps,
+  linkedProposal, resourceContent } from "../src/pages/Sales/salesAnalysisContent.js";
+import { deadlineCheck } from "../src/pages/Sales/salesAnalysisDeadline.js";
+
+const TODAY = new Date(2026, 11, 23);
+const statusOf = (cards) => Object.fromEntries(cards.map((card) => [card.key, card.status]));
+
+test("deadline check counts days left and flags a tender date that differs from the record", () => {
+  const same = deadlineCheck({ submission_due_date: "2026-12-30" }, { submission_date: "2026-12-30" }, TODAY);
+  assert.equal(same.daysLeft, 7);
+  assert.equal(same.daysText, "7 days left");
+  assert.equal(same.conflict, false);
+  const conflict = deadlineCheck({ submission_due_date: "2026-12-30" }, { submission_date: "2026-09-08" }, TODAY);
+  assert.equal(conflict.conflict, true);
+  assert.equal(conflict.tenderLabel, "8 Sep 2026");
+  assert.equal(conflict.savedLabel, "30 Dec 2026");
+  assert.match(conflict.daysText, /^passed \d+ days ago$/);
+  assert.equal(deadlineCheck({}, {}, TODAY).date, "");
+});
+
+test("long tender text is cut at a word boundary, never mid-word", () => {
+  const text = "The scope of this consultancy framework is as follows. 6.1 PACKAGE A – HSEIA AND ASSOCIATED STUDIES A2 Concept HSE Studies such as Coarse QRA";
+  const short = clipWords(text, 60);
+  assert.ok(short.endsWith("…"));
+  assert.ok(text.startsWith(short.slice(0, -1)));
+  assert.match(text.slice(short.length - 1), /^[\s.,;:–-]/);
+  assert.equal(clipWords("Short line.", 60), "Short line.");
+});
+
+test("scorecard: each tender type gets status only from evidence it has", () => {
+  const deadline = (date) => deadlineCheck({}, { submission_date: date }, TODAY);
+  // Engineering tender: register gap, outside payment term, close deadline, risks and an unread file.
+  const engineering = statusOf(decisionScorecard({
+    opportunity_summary: { project_facts: { key_risks: [{ value: "Shutdown window" }] } },
+    source_inventory: [{ status: "ready" }, { status: "partial" }],
+    capability_evidence: { counts: { requirements: 3, verified: 1, capability_gap: 1, unknown: 1 } },
+    resource_evidence: { requirements: [{ status: "represented" }, { status: "unknown" }] },
+    commercial_evidence: { terms: [{ status: "outside", criterion: {} }, { status: "within", criterion: {} }] },
+  }, deadline("2026-12-27")));
+  assert.deepEqual(engineering, { scope: "concern", strategic: "supports", resources: "unknown",
+    risk: "concern", commercial: "concern", schedule: "concern" });
+  // Services RFQ: verified scope, all disciplines in HR, terms within, enough time.
+  const services = statusOf(decisionScorecard({
+    opportunity_summary: { project_facts: {} }, source_inventory: [{ status: "ready" }],
+    capability_evidence: { counts: { requirements: 2, verified: 2 } },
+    resource_evidence: { requirements: [{ status: "represented" }] },
+    commercial_evidence: { terms: [{ status: "within", criterion: {} }, { status: "unknown", criterion: null }] },
+  }, deadline("2027-01-31")));
+  assert.deepEqual(services, { scope: "supports", strategic: "supports", resources: "supports",
+    risk: "unknown", commercial: "supports", schedule: "supports" });
+  // Supply tender with nothing checked: everything stays unknown, never a concern.
+  const supply = decisionScorecard({ opportunity_summary: { project_facts: {} } }, deadline(""));
+  assert.ok(supply.every((card) => card.status === "unknown"));
+  assert.match(supply.find((card) => card.key === "strategic").reason, /Sales Manager's view/);
+});
+
+test("next steps follow what is open, and a recorded decision changes the path", () => {
+  const evaluation = {
+    source_inventory: [{ status: "ready" }, { status: "partial" }],
+    critical_clarifications: [{ question: "A?" }, { question: "B?" }],
+    capability_evidence: { counts: { requirements: 2, unknown: 2 } },
+    resource_evidence: { requirements: [{ status: "unknown" }] },
+    commercial_evidence: { terms: [{ status: "unknown" }] },
+  };
+  const conflict = deadlineCheck({ submission_due_date: "2026-12-30" }, { submission_date: "2026-12-29" }, TODAY);
+  const open = decisionSteps({ evaluation, deadline: conflict, decision: "", canDecide: true });
+  assert.deepEqual(open.map((step) => step.key), ["deadline", "clarify", "sources", "capability", "resources", "commercial", "decision"]);
+  assert.equal(open[1].label, "Send 2 clarifications to the client");
+  assert.equal(open.at(-1).action.type, "decision");
+  const locked = decisionSteps({ evaluation: {}, deadline: conflict, decision: "", canDecide: false });
+  assert.equal(locked.at(-1).action, null);
+  const eoi = decisionSteps({ evaluation: {}, deadline: {}, decision: "GO", proposalPath: false });
+  assert.deepEqual(eoi.slice(-2).map((step) => [step.key, step.done]), [["decision", true], ["eoi", false]]);
+  const proposal = decisionSteps({ evaluation: {}, deadline: {}, decision: "GO", proposalPath: true, proposalQuote: { id: "q" } });
+  assert.equal(proposal.at(-1).label, "Continue the technical proposal");
+  const regret = decisionSteps({ evaluation, deadline: conflict, decision: "NO-GO" });
+  assert.deepEqual(regret.map((step) => step.key), ["decision", "regret", "close"]);
+});
+
+test("drivers need positive evidence; concerns name the deadline conflict", () => {
+  const none = buildAnalysisContent({}, { opportunity_summary: { project_facts: {} } }, { today: TODAY });
+  assert.match(none.drivers[0], /^No positive evidence yet/);
+  const built = buildAnalysisContent({ submission_due_date: "2026-12-30" }, {
+    opportunity_summary: { submission_date: "2026-09-08", project_facts: {} },
+    capability_evidence: { counts: { requirements: 2, verified: 1, unknown: 1 }, requirements: [] },
+    commercial_evidence: { terms: [{ term: "retention", label: "Retention", status: "within", criterion: {} }] },
+  }, { today: TODAY });
+  assert.deepEqual(built.drivers, ["1 tender requirement verified in the Capability Register",
+    "Within approved commercial criteria: Retention"]);
+  assert.equal(built.concerns[0], "Submission dates differ: tender 8 Sep 2026, record 30 Dec 2026");
+});
 
 const disciplines = (hr) => ({ resource_evidence: {
   can_view_headcount: hr, note: "Employing people does not establish availability.",
