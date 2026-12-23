@@ -32,8 +32,10 @@ test("executive cards use source facts and show incomplete attachments", () => {
       },
     },
   );
-  assert.match(content.drivers.join(" "), /Assess offshore structures/);
-  assert.match(content.drivers.join(" "), /structural passports/);
+  // Drivers come from positive evidence; the tender text itself is the "what the client wants" line.
+  assert.match(content.drivers.join(" "), /clear scope and required output/);
+  assert.doesNotMatch(content.drivers.join(" "), /Assess offshore structures/);
+  assert.equal(content.ask.short, "Assess offshore structures");
   assert.match(content.concerns.join(" "), /Client data availability/);
   assert.match(content.concerns.join(" "), /not fully read/);
   assert.match(

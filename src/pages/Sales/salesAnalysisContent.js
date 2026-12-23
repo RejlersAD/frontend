@@ -1,4 +1,4 @@
-import { analysisDueDateTime } from "./salesAnalysisDeadline.js";
+import { analysisDueDateTime, deadlineCheck } from "./salesAnalysisDeadline.js";
 
 const asList = (value) => (Array.isArray(value) ? value.filter(Boolean) : []);
 const values = (rows) =>
@@ -13,6 +13,15 @@ const present = (value) =>
 const distinct = (items) => [...new Set(items.filter(Boolean))];
 // A quoted fact often ends in its own full stop; never print "..".
 export const endSentence = (text) => String(text).replace(/([.!?…])\.+$/, "$1");
+// Shorten at a word boundary, never mid-word, and never leave ",…" or "..…".
+export const clipWords = (value, max) => {
+  const text = String(value || "").replace(/\s+/g, " ").trim();
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max + 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : text.slice(0, max)).replace(/[\s.,;:–-]+$/, "")}…`;
+};
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const CLARIFICATION_TITLES = {
   source_quantity_conflict: "Conflicting quantity in source",
   key_risks: "Project constraints",
@@ -200,7 +209,137 @@ export function commercialContent(evaluation) {
   };
 }
 
-export function buildAnalysisContent(record, evaluation) {
+// Six decision areas at a glance. Status comes only from evidence the server sent:
+// "supports" needs positive evidence, "concern" needs a cited problem, else "unknown".
+// Missing evidence is never a concern on its own, and nothing here changes the recommendation.
+export const AREA_STATUS = {
+  supports: { label: "Supports", tone: "ok" },
+  concern: { label: "Concern", tone: "gap" },
+  unknown: { label: "Unknown", tone: "unknown" },
+};
+
+export function decisionScorecard(evaluation, deadline) {
+  const facts = evaluation?.opportunity_summary?.project_facts || {};
+  const inventory = asList(evaluation?.source_inventory);
+  const unread = inventory.filter((item) => item.status !== "ready").length;
+  const risks = values(facts.key_risks).length;
+  const cap = evaluation?.capability_evidence;
+  const capCounts = cap?.counts || {};
+  const capTotal = capCounts.requirements || 0;
+  const verified = (capCounts.verified || 0) + (capCounts.verified_partner || 0);
+  const gaps = (capCounts.capability_gap || 0) + (capCounts.subcontract_needed || 0);
+  const res = evaluation?.resource_evidence;
+  const disciplines = asList(res?.requirements);
+  const represented = disciplines.filter((row) => row.status === "represented").length;
+  const terms = asList(evaluation?.commercial_evidence?.terms);
+  const termCount = (status) => terms.filter((term) => term.status === status).length;
+  const noCriteria = terms.filter((term) => !term.criterion).length;
+  const area = (key, title, section, status, reason) =>
+    ({ key, title, section, status, reason, ...AREA_STATUS[status] });
+
+  const scope = !cap || !capTotal
+    ? area("scope", "Scope vs capabilities", "Scope vs. Capabilities", "unknown", "Company evidence was not checked against tender requirements.")
+    : gaps
+      ? area("scope", "Scope vs capabilities", "Scope vs. Capabilities", "concern",
+        `${[capCounts.capability_gap && plural(capCounts.capability_gap, "capability gap"),
+          capCounts.subcontract_needed && `${plural(capCounts.subcontract_needed, "requirement")} needing subcontracting`,
+        ].filter(Boolean).join(" and ")} in the approved register.`)
+      : verified
+        ? area("scope", "Scope vs capabilities", "Scope vs. Capabilities", "supports", `${verified} of ${capTotal} tender requirements verified in the Capability Register.`)
+        : area("scope", "Scope vs capabilities", "Scope vs. Capabilities", "unknown", capCounts.evidence_found
+          ? `Company evidence found for ${capCounts.evidence_found} of ${capTotal} requirements; a person must confirm it.`
+          : `No approved company evidence matched the ${plural(capTotal, "tender requirement")} yet.`);
+  const strategic = verified
+    ? area("strategic", "Strategic fit", "Strategic Fit", "supports", `Tender work matches ${plural(verified, "approved Rejlers capability", "approved Rejlers capabilities")}; client priority needs the Sales Manager's view.`)
+    : area("strategic", "Strategic fit", "Strategic Fit", "unknown", "Needs the Sales Manager's view: client priority and market fit are not recorded in RADAI.");
+  const resources = !res || !disciplines.length
+    ? area("resources", "Resources", "Resource Requirements", "unknown", "The tender does not list required disciplines; availability unknown.")
+    : represented === disciplines.length
+      ? area("resources", "Resources", "Resource Requirements", "supports", `All ${plural(disciplines.length, "tender discipline")} recorded in HR; availability still to confirm.`)
+      : area("resources", "Resources", "Resource Requirements", "unknown", `${represented} of ${plural(disciplines.length, "tender discipline")} recorded in HR; availability unknown.`);
+  const risk = unread || risks
+    ? area("risk", "Execution risk", "Execution & Schedule Risk", "concern", [
+      risks && `${plural(risks, "risk statement")} in the tender to review`,
+      unread && `${plural(unread, "source file")} not fully read`,
+    ].filter(Boolean).join("; ") + ".")
+    : area("risk", "Execution risk", "Execution & Schedule Risk", "unknown", "No risk statements found in the tender; this is not proof of low risk.");
+  const commercial = !terms.length
+    ? area("commercial", "Commercial", "Commercial Attractiveness", "unknown", "Commercial terms were not assessed.")
+    : termCount("outside")
+      ? area("commercial", "Commercial", "Commercial Attractiveness", "concern", `${plural(termCount("outside"), "term")} outside approved criteria; Sales Manager review.`)
+      : termCount("within")
+        ? area("commercial", "Commercial", "Commercial Attractiveness", "supports", `${termCount("within")} of ${plural(terms.length, "term")} within approved criteria; ${termCount("unknown")} unknown.`)
+        : area("commercial", "Commercial", "Commercial Attractiveness", "unknown", noCriteria === terms.length
+          ? "No approved commercial criteria yet, so no term can be assessed."
+          : "The tender does not state terms that can be compared with the approved criteria.");
+  const schedule = !deadline?.date
+    ? area("schedule", "Schedule", "Schedule Feasibility", "unknown", "Submission date not established.")
+    : deadline.conflict
+      ? area("schedule", "Schedule", "Schedule Feasibility", "concern", `Tender says ${deadline.tenderLabel}, record says ${deadline.savedLabel}; confirm the deadline.`)
+      : deadline.daysLeft < 0
+        ? area("schedule", "Schedule", "Schedule Feasibility", "concern", `Submission date ${deadline.label} has passed.`)
+        : deadline.daysLeft <= 7
+          ? area("schedule", "Schedule", "Schedule Feasibility", "concern", `Only ${deadline.daysText} to submit (${deadline.label}).`)
+          : area("schedule", "Schedule", "Schedule Feasibility", "supports", `${deadline.daysText} to submit (${deadline.label}).`.replace(/^./, (c) => c.toUpperCase()));
+  return [scope, strategic, resources, risk, commercial, schedule];
+}
+
+// What must happen next, built from what is actually open. Each step names an existing
+// action: a tab, a detail section, a refresh, the decision, or the letter/proposal.
+export function decisionSteps({ evaluation, deadline, decision, proposalPath, proposalQuote, canDecide,
+  decideLabel = "Record decision" }) {
+  const inventory = asList(evaluation?.source_inventory);
+  const unread = inventory.filter((item) => item.status !== "ready").length;
+  const clarifications = asList(evaluation?.critical_clarifications).length;
+  const capCounts = evaluation?.capability_evidence?.counts || {};
+  const disciplines = asList(evaluation?.resource_evidence?.requirements);
+  const terms = asList(evaluation?.commercial_evidence?.terms);
+  const outside = terms.filter((term) => term.status === "outside").length;
+  const unknownTerms = terms.filter((term) => term.status === "unknown").length;
+  const step = (key, label, detail, action, done = false) => ({ key, label, detail, action, done });
+  if (decision === "NO-GO") {
+    return [
+      step("decision", "NO-GO decision recorded", "", null, true),
+      step("regret", "Prepare the regret letter", "Use the approved reason-specific template.", { type: "tab", tab: "Correspondence", label: "Open correspondence" }),
+      step("close", "Close the pursuit in the opportunity register", "", null),
+    ];
+  }
+  const steps = [];
+  if (deadline?.conflict) steps.push(step("deadline", "Confirm the submission deadline",
+    `Tender says ${deadline.tenderLabel}; record says ${deadline.savedLabel}.`, { type: "tab", tab: "Opportunity Summary", label: "Check dates" }));
+  if (clarifications) steps.push(step("clarify", `Send ${plural(clarifications, "clarification")} to the client`,
+    deadline?.label && deadline.daysLeft >= 0 ? `Before the submission on ${deadline.label}.` : "Agree the cut-off with the client.",
+    { type: "tab", tab: "Clarifications", label: "View questions" }));
+  if (unread) steps.push(step("sources", `Read ${plural(unread, "remaining source file")}`,
+    "The assessment is incomplete until every tender file is read.", { type: "refresh", label: "Refresh analysis" }));
+  const gaps = (capCounts.capability_gap || 0) + (capCounts.subcontract_needed || 0);
+  const toConfirm = (capCounts.unknown || 0) + (capCounts.evidence_found || 0);
+  if (gaps || toConfirm) steps.push(step("capability", gaps
+    ? `Decide how to cover ${plural(gaps, "capability gap or subcontract need", "capability gaps or subcontract needs")}`
+    : `Confirm Rejlers capability for ${plural(toConfirm, "tender requirement")}`,
+  "Use approved register entries or company documents.", { type: "section", section: "Scope vs. Capabilities", label: "See requirements" }));
+  steps.push(step("resources", disciplines.length
+    ? `Confirm named resources for ${plural(disciplines.length, "tender discipline")}`
+    : "Confirm the team needed with the resource manager",
+  "Availability is unknown until Planning workload can be checked.", { type: "section", section: "Resource Requirements", label: "See disciplines" }));
+  if (outside || unknownTerms) steps.push(step("commercial", outside
+    ? `Review ${plural(outside, "commercial term")} outside approved criteria`
+    : `Review ${plural(unknownTerms, "commercial term")} not yet assessed`,
+  outside ? "A Sales Manager decides; this is not an automatic NO-GO." : "Commercial review before committing.",
+  { type: "section", section: "Commercial Attractiveness", label: "See terms" }));
+  steps.push(decision
+    ? step("decision", `${decision} decision recorded`, "", null, true)
+    : step("decision", "Record the GO/NO-GO decision", "A person decides; the analysis is advisory.",
+      canDecide ? { type: "decision", label: decideLabel } : null));
+  if (decision) steps.push(proposalPath
+    ? step("proposal", proposalQuote ? "Continue the technical proposal" : "Prepare the technical proposal", "",
+      { type: "proposal", label: proposalQuote ? "Open proposal" : "Open proposals" })
+    : step("eoi", "Prepare the EOI response", "Uses the approved Rejlers template; only project details change.",
+      { type: "letter", label: "Prepare EOI" }));
+  return steps;
+}
+
+export function buildAnalysisContent(record, evaluation, { today = new Date() } = {}) {
   const summary = evaluation.opportunity_summary || {};
   const facts = summary.project_facts || {};
   const source = Object.values(facts).flatMap(values).join(" ");
@@ -383,31 +522,54 @@ export function buildAnalysisContent(record, evaluation) {
     evidence: asList(group.evidence).map((item) => ({ ...item,
       sourceId: item.source_id || item.sourceId })),
   }));
+  // Decision view: deadline, six areas, and drivers only from positive evidence.
+  const deadline = deadlineCheck(record, summary, today);
+  const scorecard = decisionScorecard(evaluation, deadline);
+  const capCounts = evaluation.capability_evidence?.counts || {};
+  const verified = (capCounts.verified || 0) + (capCounts.verified_partner || 0);
+  const disciplineRows = asList(evaluation.resource_evidence?.requirements);
+  const represented = disciplineRows.filter((row) => row.status === "represented").length;
+  const withinTerms = asList(evaluation.commercial_evidence?.terms)
+    .filter((term) => term.status === "within").map((term) => term.label);
+  const unread = inventory.filter((item) => item.status !== "ready").length;
   const drivers = distinct([
-    fact("scope") && `Client scope: ${short(fact("scope"))}`,
-    fact("deliverables") && `Required output: ${short(fact("deliverables"))}`,
-    fact("submission_details") && `Submission requirement: ${short(fact("submission_details"))}`,
-  ]).slice(0, 3);
+    fact("scope") && fact("deliverables") && "The tender states a clear scope and required output",
+    verified && `${plural(verified, "tender requirement")} verified in the Capability Register`,
+    capCounts.evidence_found && `Company evidence found for ${plural(capCounts.evidence_found, "requirement")} (to confirm)`,
+    represented && `${represented} of ${plural(disciplineRows.length, "tender discipline")} recorded in HR`,
+    withinTerms.length && `Within approved commercial criteria: ${withinTerms.join(", ")}`,
+    deadline.date && !deadline.conflict && deadline.daysLeft > 7 &&
+      `${deadline.daysText.replace(/^./, (c) => c.toUpperCase())} to prepare the submission`,
+  ]);
   return {
     client,
     project,
     capability,
     resources,
     commercial,
+    deadline,
+    scorecard,
+    // What the client wants, in one short line; the full tender text stays available.
+    ask: fact("scope") ? { short: clipWords(fact("scope"), 170), full: fact("scope") } : null,
     summaryRows,
     detailedSections: detailedSections.map((section) => ({
       ...section,
       bullets: section.bullets.map(endSentence),
     })),
     coverage,
-    drivers: drivers.length ? drivers : ["No tender decision drivers established from readable sources."],
+    drivers: drivers.length ? drivers
+      : ["No positive evidence yet: capability, resources and commercial terms are unconfirmed."],
     concerns: distinct([
       ...(capability?.concerns || []),
       ...(commercial?.concerns || []),
-      fact("key_risks") && `Tender risk: ${short(fact("key_risks"))}`,
-      inventory.some((item) => item.status !== "ready") && "Some source files were not fully read; check source coverage.",
+      deadline.conflict && `Submission dates differ: tender ${deadline.tenderLabel}, record ${deadline.savedLabel}`,
+      !deadline.conflict && deadline.daysLeft !== null && deadline.daysLeft < 0 && `Submission date ${deadline.label} has passed`,
+      !deadline.conflict && deadline.daysLeft !== null && deadline.daysLeft >= 0 && deadline.daysLeft <= 7 &&
+        `Only ${deadline.daysText} to submit`,
+      fact("key_risks") && `Tender risk: ${clipWords(fact("key_risks"), 160)}`,
+      unread && "Some source files were not fully read; check source coverage.",
       "Internal capability and qualification compliance unconfirmed; capacity and commercial return require confirmation.",
-    ]).slice(0, 3 + (capability?.concerns?.length || 0) + (commercial?.concerns?.length || 0)),
+    ]),
     // Every clarification the server returns is shown; none are dropped here.
     clarificationRows,
   };
