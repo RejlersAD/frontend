@@ -52,6 +52,31 @@ export const initialProposalDeadline = (information, classification) => {
   return information?.deadline_date || information?.due_date || "";
 };
 
+export const OPEN_EMAIL_STATUSES = ["received", "under_review"];
+
+// Saved emails that can still become an opportunity. The email form fills the
+// details after the reviewer confirms the classification; nothing is created here.
+export const openEmailSources = (rows) => {
+  const unique = new Map(
+    (Array.isArray(rows) ? rows : [])
+      .filter((row) => row?.id)
+      .map((row) => [row.id, row]),
+  );
+  return [...unique.values()]
+    .filter(
+      (row) =>
+        row.can_create_opportunity === true &&
+        OPEN_EMAIL_STATUSES.includes(row.status) &&
+        !row.opportunity,
+    )
+    .sort((a, b) =>
+      String(b.received_at || "").localeCompare(String(a.received_at || "")),
+    );
+};
+
+export const emailSourcePath = (id) =>
+  `/sales/email-intake?${new URLSearchParams({ view: "imported", email: id })}`;
+
 export const registrationFields = (form) => ({
   opportunity_type: form.get("opportunity_type"),
   open_date: form.get("open_date") || undefined,
