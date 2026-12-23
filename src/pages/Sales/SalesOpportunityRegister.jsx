@@ -172,6 +172,37 @@ export default function SalesOpportunityRegister({
   // Row activation: open the full record drawer when the host provides the
   // handler (opportunities register), otherwise fall back to selection-only.
   const openRow = (row) => (onOpenRecord || onSelect)(row);
+  // A single click waits briefly so a double click can open the workspace
+  // before the full-screen record drawer covers the row.
+  const rowClickTimer = useRef(null);
+  const cancelRowClick = () => {
+    clearTimeout(rowClickTimer.current);
+    rowClickTimer.current = null;
+  };
+  useEffect(() => cancelRowClick, []);
+  const scheduleRowOpen = (event, row) => {
+    cancelRowClick();
+    if (event.detail > 1) return;
+    if (event.detail === 0) {
+      openRow(row);
+      return;
+    }
+    rowClickTimer.current = setTimeout(() => {
+      rowClickTimer.current = null;
+      openRow(row);
+    }, 250);
+  };
+  const clickRow = (event, row) => {
+    if (!event.target.closest("button,input,a")) scheduleRowOpen(event, row);
+  };
+  const openRowWorkspace = (event, row) => {
+    event.stopPropagation();
+    cancelRowClick();
+    onOpenWorkspace?.(row);
+  };
+  const doubleClickRow = (event, row) => {
+    if (!event.target.closest("button,input,a")) openRowWorkspace(event, row);
+  };
   const [view, setCurrentView] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -435,7 +466,8 @@ export default function SalesOpportunityRegister({
           type="button"
           className="sor-code sor-cell-text"
           title={row.deal_code || "Not provided"}
-          onClick={() => openRow(row)}
+          onClick={(event) => scheduleRowOpen(event, row)}
+          onDoubleClick={(event) => openRowWorkspace(event, row)}
         >
           {row.deal_code || "Not provided"}
         </button>
@@ -1031,11 +1063,8 @@ export default function SalesOpportunityRegister({
                         record?.id === row.id ? "sor-selected-row" : ""
                       }`}
                       aria-selected={record?.id === row.id}
-                      onDoubleClick={() => onOpenWorkspace?.(row)}
-                      onClick={(event) => {
-                        if (!event.target.closest("button,input,a"))
-                          openRow(row);
-                      }}
+                      onDoubleClick={(event) => doubleClickRow(event, row)}
+                      onClick={(event) => clickRow(event, row)}
                     >
                       <td className="sor-select-cell">
                         <input
