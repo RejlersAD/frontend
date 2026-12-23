@@ -1,6 +1,121 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAnalysisContent } from "../src/pages/Sales/salesAnalysisContent.js";
+import { buildAnalysisContent, capabilityContent, commercialContent, linkedProposal, resourceContent }
+  from "../src/pages/Sales/salesAnalysisContent.js";
+
+const disciplines = (hr) => ({ resource_evidence: {
+  can_view_headcount: hr, note: "Employing people does not establish availability.",
+  availability: { status: "unknown", reason: "Planning workload cannot be verified: Planning resources are not linked to employees." },
+  requirements: [
+    { requirement: "Process and piping engineering", source_file: "SOW.pdf", source_page: "Page 3", status: "represented",
+      disciplines: hr ? [{ name: "Process", employees: 2 }, { name: "Piping", employees: 1 }] : [{ name: "Process" }, { name: "Piping" }] },
+    { requirement: "Marine geotechnical specialists", source_file: "SOW.pdf", source_page: "Page 3", status: "unknown", disciplines: [] },
+  ] } });
+
+test("HR users see discipline headcounts; other users see only an indication; availability stays unknown", () => {
+  const hr = resourceContent(disciplines(true));
+  assert.equal(hr.rows[0].label, "Discipline represented (3 employees)");
+  assert.equal(hr.rows[0].detail, "Process: 2 · Piping: 1");
+  assert.equal(hr.rows[1].label, "Unknown");
+  const sales = resourceContent(disciplines(false));
+  assert.equal(sales.rows[0].label, "Capability indicated");
+  assert.equal(sales.rows[0].detail, "Matching discipline exists in HR: Process, Piping.");
+  assert.doesNotMatch(JSON.stringify(sales), /employees\)/);
+  assert.match(sales.availability, /^Availability unknown: Planning workload cannot be verified/);
+  assert.match(sales.summary, /1 of 2 tender disciplines .*availability unknown/);
+});
+
+test("commercial terms cite criterion and tender, show limits only when sent, and outside terms are concerns", () => {
+  const term = (name, label, status, extra = {}) => ({ term: name, label, status, reason: `${label} reason.`,
+    tender: [{ value: "90 days", source_file: "ITT.pdf", source_page: "Page 4", source_text: "Payment within 90 days of invoice." }],
+    outside_values: status === "outside" ? ["90 days"] : [], criterion: null, ...extra });
+  const evaluation = (limits) => ({ decision: { recommendation: "CONDITIONAL_GO" }, opportunity_summary: { project_facts: {} },
+    commercial_evidence: { can_view_limits: limits, note: "Not an automatic NO-GO.", terms: [
+      term("contract_type", "Contract type", "within", { criterion: { label: "Accepted contract types", version: 1, approved_by: "Finance Lead",
+        ...(limits ? { limit_text: "Lump sum" } : {}) } }),
+      term("payment_period", "Payment terms", "outside", { criterion: { label: "Maximum payment period (days)", version: 2,
+        approved_by: "Finance Lead", ...(limits ? { limit_text: "60 days" } : {}) } }),
+      term("delay_penalty_cap", "Delay penalties", "unknown", { tender: [] }),
+      term("retention", "Retention", "unknown", { tender: [] }),
+    ] } });
+  const sales = commercialContent(evaluation(false));
+  assert.deepEqual(sales.rows.map((row) => row.statusLabel), ["Within criteria", "Outside criteria", "Unknown", "Unknown"]);
+  assert.equal(sales.rows[1].criterion, "Maximum payment period (days) v2 · approved by Finance Lead");
+  assert.equal(sales.rows[1].limit, "");
+  assert.equal(sales.rows[1].tender[0].source, "ITT.pdf · Page 4");
+  assert.equal(sales.rows[2].criterion, "No approved criterion");
+  assert.match(sales.summary, /1 within, 1 outside, 2 unknown/);
+  assert.equal(commercialContent(evaluation(true)).rows[1].limit, "Approved limit: 60 days");
+  const built = buildAnalysisContent({}, evaluation(false));
+  assert.equal(built.concerns[0], "Commercial term outside approved criteria for Sales Manager review: Payment terms (tender: 90 days)");
+  assert.match(built.detailedSections.find((section) => section.title === "Commercial Attractiveness").bullets.join(" "),
+    /1 within, 1 outside/);
+  assert.equal(commercialContent({}), null);
+});
+
+test("company evidence rows cite the document and keep unknown distinct from a gap", () => {
+  const evaluation = { capability_evidence: { status: "partial", note: "Unknown is not a gap.",
+    counts: { requirements: 2, evidence_found: 1, unknown: 1 },
+    library: { not_read: ["Reference list"], unreadable: [] },
+    requirements: [
+      { requirement: "Acoustic leak detection survey.", source_file: "SOW.pdf", source_page: "Page 3",
+        status: "evidence_found", evidence: { title: "Service portfolio", version: 2,
+          category: "Company capability statement", page: "Page 4", quote: "We deliver acoustic surveys." } },
+      { requirement: "Marine piling design.", source_file: "SOW.pdf", source_page: "Page 5", status: "unknown", evidence: null },
+    ] }, opportunity_summary: { project_facts: {} } };
+  const content = capabilityContent(evaluation);
+  assert.match(content.summary, /found for 1 of 2 .*to be confirmed by a person.*1 unknown/);
+  assert.equal(content.rows[0].evidence, "Service portfolio v2 (Company capability statement) · Page 4");
+  assert.equal(content.rows[1].found, false);
+  assert.match(content.libraryNote, /Reference list/);
+  const built = buildAnalysisContent({}, evaluation);
+  assert.match(built.detailedSections[0].bullets.join(" "), /found for 1 of 2/);
+  assert.doesNotMatch(built.detailedSections[0].bullets.join(" "), /partner roster/);
+  assert.equal(capabilityContent({}), null);
+  assert.match(capabilityContent({ capability_evidence: { status: "no_library", requirements: [{ requirement: "x" }] } }).summary,
+    /No approved capability entries or documents/);
+});
+
+test("register statuses get their own labels and gaps become concerns without a recommendation change", () => {
+  const capability = (name, delivery, partner = "") => ({ name, delivery, partner_name: partner,
+    basis: "Approved statement", source_document: null, approved_by: "Sales Manager" });
+  const evaluation = { decision: { recommendation: "GO" }, capability_evidence: { status: "ready", note: "",
+    counts: { requirements: 5, verified: 1, verified_partner: 1, subcontract_needed: 1, capability_gap: 1,
+      evidence_found: 0, unknown: 1 },
+    library: {}, requirements: [
+      { requirement: "Acoustic leak detection survey.", status: "verified", capability: capability("Acoustic leak detection", "in_house") },
+      { requirement: "HAZOP workshop.", status: "verified_partner", capability: capability("HAZOP", "partner", "Partner Co") },
+      { requirement: "Topographic survey.", status: "subcontract_needed", capability: capability("Topographic survey", "subcontract_only", "Survey Co") },
+      { requirement: "Marine piling design.", status: "capability_gap", capability: capability("Marine piling design", "not_offered") },
+      { requirement: "Drone inspection.", status: "unknown", evidence: null },
+    ] }, opportunity_summary: { project_facts: {} } };
+  const content = capabilityContent(evaluation);
+  assert.deepEqual(content.rows.map((row) => row.label), ["Verified", "Verified · with partner",
+    "Subcontracting needed", "Capability gap", "Unknown"]);
+  assert.match(content.rows[1].evidence, /Capability Register: HAZOP · Partner Co · Approved statement · approved by Sales Manager/);
+  assert.match(content.summary, /Capability Register covers 4 of 5 .*1 gap;.*1 unknown/);
+  const built = buildAnalysisContent({}, evaluation);
+  assert.equal(built.concerns[0], "Capability gap in the approved register: Marine piling design");
+  assert.equal(built.concerns[1], "Subcontracting needed: Topographic survey (Survey Co)");
+  assert.equal(built.concerns.length, 3);
+  assert.equal(evaluation.decision.recommendation, "GO");
+});
+
+test("linked proposal uses the deal link, skips closed ones and sorts by creation then version", () => {
+  const quotes = [
+    { id: "old", deal: "d1", status: "draft", version: 1, created_at: "2026-11-01T08:00:00Z" },
+    { id: "other-deal", deal: "d2", status: "draft", version: 1, created_at: "2026-12-20T08:00:00Z" },
+    { id: "cancelled", deal: "d1", status: "cancelled", version: 1, created_at: "2026-12-19T08:00:00Z" },
+    { id: "v1", deal: "d1", status: "draft", version: 1, created_at: "2026-12-10T08:00:00Z" },
+    { id: "v2", deal: "d1", status: "internal_review", version: 2, created_at: "2026-12-10T08:00:00Z" },
+    { id: "no-date", deal: "d1", status: "draft", version: 9 },
+  ];
+  assert.equal(linkedProposal({ id: "d1", quotes })?.id, "v2");
+  assert.equal(linkedProposal({ id: "d1", quotes: [...quotes].reverse() })?.id, "v2");
+  assert.equal(linkedProposal({ id: "d3", quotes }), null);
+  assert.equal(linkedProposal({ id: "d1", quotes: [quotes[2]] }), null);
+  assert.equal(linkedProposal({ id: "d1" }), null);
+});
 
 test("management content uses tender facts and leaves unsupported specialist claims out", () => {
   const result = buildAnalysisContent(
@@ -65,6 +180,53 @@ test("source-backed clarification retains its exact citation", () => {
     opportunity_summary: { project_facts: {} },
   });
   assert.equal(result.clarificationRows[0].evidence[0].source_page, "Page 27");
+  assert.equal(result.clarificationRows[0].title, "Conflicting quantity in source");
+});
+
+test("engineering tender gets no ERP or fixed-city wording and every clarification", () => {
+  const critical_clarifications = Array.from({ length: 10 }, (_, index) => ({
+    field: index ? `field_${index}` : "payment_terms", question: `Question ${index}?`,
+  }));
+  const result = buildAnalysisContent({ deal_code: "Q-2" }, {
+    critical_clarifications,
+    source_inventory: [{ name: "SOW.pdf", purpose: "Scope of Work", status: "ready" },
+      { name: "Drawings.pdf", purpose: "Drawings", status: "partial" }],
+    opportunity_summary: {
+      client_reference: "T-123", location: "Mesaieed, Qatar", contract_type: "Call-off",
+      project_facts: {
+        scope: [{ value: "FEED for flare system replacement including infrastructure tie-ins" }],
+        locations: [{ value: "Mesaieed, Qatar" }],
+        disciplines: [{ value: "Process, piping and instrumentation engineering" }],
+      },
+    },
+  });
+  const row = (label) => result.summaryRows.find(([name]) => name === label)?.[1];
+  const text = JSON.stringify(result);
+  assert.doesNotMatch(text, /ERP|OneERP|SAP|GBS|Abu Dhabi|Dubai|London|Singapore|Mumbai/);
+  assert.match(row("Primary Scope Workstreams"), /FEED for flare system/);
+  assert.equal(row("Tender Reference"), "T-123");
+  assert.equal(row("Location"), "Mesaieed, Qatar");
+  assert.equal(row("Contract Type"), "Call-off");
+  assert.equal(row("In-Scope Subsidiaries / Entities"), undefined);
+  assert.equal(row("Available Source Files").length, 2);
+  assert.match(row("Available Source Files")[1], /partial/);
+  assert.equal(result.clarificationRows.length, 10);
+  assert.equal(result.clarificationRows[0].title, "Payment terms");
+  assert.match(result.detailedSections[2].bullets.join(" "), /Process, piping/);
+});
+
+test("long unlabelled location lines stay out of the summary; labelled ones stay", () => {
+  const long = "Group Company A: Onshore oil & gas production, processing, storage and transportation.";
+  const result = buildAnalysisContent({ deal_code: "Q-3" }, { opportunity_summary: { project_facts: {
+    locations: [{ value: long, matched_rule: "content_pattern" },
+      { value: "Industrial Area, Plot 7", matched_rule: "content_pattern" }],
+  } } });
+  const location = result.summaryRows.find(([name]) => name === "Location")[1];
+  assert.equal(location, "Industrial Area, Plot 7");
+  assert.doesNotMatch(JSON.stringify(result.detailedSections), /Group Company A/);
+  const labelled = buildAnalysisContent({ deal_code: "Q-3" }, { opportunity_summary: { project_facts: {
+    locations: [{ value: long, matched_rule: "section_or_label" }] } } });
+  assert.equal(labelled.summaryRows.find(([name]) => name === "Location")[1], long);
 });
 
 
@@ -75,7 +237,7 @@ test("Rejlers evidence enriches existing sections without implying internal capa
     }] }],
   }] } });
   assert.equal(result.detailedSections.length, 6);
-  assert.equal(result.summaryRows.length, 8);
+  assert.equal(result.summaryRows.length, 10);
   assert.match(result.detailedSections[0].bullets.join(" "), /Provide FEED services.*SOW.pdf, Page 8/);
   assert.match(result.concerns.join(" "), /capability and qualification compliance unconfirmed/);
   assert.doesNotMatch(JSON.stringify(result), /92%|Fully compliant|Strong position/);
