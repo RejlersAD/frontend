@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import salesService from "../../services/sales.service";
+import SalesProposalGeneration from "./SalesProposalGeneration";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { AI_BILLING_MESSAGE, reviewSections } from "./standardProposalPresentation";
 
@@ -76,6 +77,7 @@ export function missingContent(content, plan) {
     items.push({
       id: "source-review",
       code: "SOURCE_REVIEW",
+      severity: "check",
       group: "Source text requiring interpretation",
       text: `${content.requirement_coverage.source_review} candidates need review outside the requirement matrix.`,
       source: content.requirement_normalization?.artifact,
@@ -88,6 +90,7 @@ export function missingContent(content, plan) {
     items.push({
       id: `req-${row.requirement_id}`,
       code: gap ? "CONFIRMED_GAP" : "REQUIREMENT",
+      severity: gap ? "blocker" : "check",
       group: row.review_group || (row.response_status === "needs_checking"
         ? "Needs checking: no matching response found"
         : hasIntelligence ? "Tender requirements awaiting resolution" : "Tender requirements not addressed"),
@@ -121,6 +124,7 @@ export function missingContent(content, plan) {
     items.push({
       id: `f-${items.length}`,
       code: finding.code,
+      severity: finding.severity === "ERROR" ? "blocker" : "check",
       section: finding.section || "",
       group:
         finding.code === "OPEN_POINT"
@@ -343,14 +347,40 @@ export default function SalesProposalNewVersion({
       </p>
     );
   const locked = Boolean(busy) || running;
+  const signingHelp =
+    (signingOn
+      ? "The signature and company stamp stored in RADAI are placed; a missing one is flagged, never substituted."
+      : " ") +
+    (switched?.by
+      ? ` Switched ${signingOn ? "ON" : "OFF"} by ${switched.by}${
+          switched.at ? ` on ${new Date(switched.at).toLocaleString()}` : ""
+        }.`
+      : "");
+  const blockers = items.filter((item) => item.severity === "blocker").length;
+  // Blockers first: groups by their number of blockers, and blockers first within each group.
+  const rank = (item) => (item.severity === "blocker" ? 0 : 1);
+  const blockersIn = (rows) => rows.filter((item) => item.severity === "blocker").length;
+  const orderedGroups = Object.entries(groups)
+    .map(([group, rows]) => [group, [...rows].sort((a, b) => rank(a) - rank(b))])
+    .sort(([, a], [, b]) => blockersIn(b) - blockersIn(a));
+  const coverageData = current.content?.requirement_coverage;
+  const coverage =
+    coverageData?.schema === "tender_intelligence_v1"
+      ? coverageData.needs_checking !== undefined
+        ? `${coverageData.answered} draft matches · ${coverageData.substantively_addressed} verified${
+            coverageData.confirmed_gaps !== undefined ? ` · ${coverageData.confirmed_gaps} confirmed gaps` : ""
+          }`
+        : `${coverageData.mapped_requirements} mapped · ${coverageData.substantively_addressed} verified`
+      : "";
 
   return (
-    <div className="spe-panel">
-      <div className="snv-intro">
-        <h2>
-          New version{" "}
-          <span className="snv-version">Current: v{current.version}</span>
-        </h2>
+    <div className="spe-panel snv-panel">
+      <section className="snv-card" aria-labelledby="snv-title">
+        <div className="snv-title">
+          <h2 id="snv-title">New version</h2>
+          <span className="snv-version">v{current.version}</span>
+          {rulesCheck && <span className="snv-rules-label">{rulesCheck.label || "For Review"}</span>}
+        </div>
         <div className="snv-actions">
           <button
             type="button"
@@ -359,7 +389,7 @@ export default function SalesProposalNewVersion({
             onClick={generate}
           >
             <Sparkles size={15} aria-hidden="true" />
-            {busy === "generate" ? "Starting…" : "Generate new version"}
+            {busy === "generate" ? "Starting…" : "Generate with AI"}
           </button>
           <button
             type="button"
@@ -368,146 +398,102 @@ export default function SalesProposalNewVersion({
             onClick={generateWithoutAi}
             title="Approved company text and tender clauses only"
           >
-            {busy === "generate-no-ai" ? "Starting…" : "Generate without AI"}
+            {busy === "generate-no-ai" ? "Starting…" : "Without AI"}
           </button>
         </div>
-        <div className="snv-signing">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={signingOn}
-            aria-describedby="snv-signing-help"
-            className={`snv-switch${signingOn ? " is-on" : ""}`}
-            disabled={locked}
-            onClick={toggleSigning}
-          >
-            <span className="snv-switch-track" aria-hidden="true">
-              <span className="snv-switch-thumb" />
-            </span>
-            Signature and stamp: {busy === "signing" ? "Updating…" : signingOn ? "ON" : "OFF"}
-          </button>
-          <span id="snv-signing-help" className="spe-muted">
-            {signingOn
-              ? "The signature and company stamp stored in RADAI are placed; a missing one is flagged, never substituted."
-              : "No signature or stamp is placed; the signing spaces are left empty, in the same layout."}
-            {switched?.by &&
-              ` Switched ${signingOn ? "ON" : "OFF"} by ${switched.by}${
-                switched.at ? ` on ${new Date(switched.at).toLocaleString()}` : ""
-              }.`}
-          </span>
-        </div>
-        {rulesCheck && (
-          <section className="snv-rules" aria-label="Rules check">
-            <p>
-              <span className="snv-rules-label">{rulesCheck.label || "For Review"}</span>{" "}
-              {rulesCheck.passed
-                ? "All rules checks pass."
-                : "Some rules checks fail; see the findings."}
-            </p>
-            <ul>
-              {Object.entries(rulesCheck.checks || {}).map(([area, check]) => (
-                <li key={area}>
-                  <strong>{area.charAt(0).toUpperCase() + area.slice(1)}:</strong>{" "}
-                  {check.pass ? "pass" : "fail"} – {check.detail}
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-      </div>
-      {retry && !locked && (
-        <div className="ssr-actions">
-          <button
-            type="button"
-            className="spr-button spr-button-primary"
-            onClick={refreshAndRetry}
-          >
+        {retry && !locked && (
+          <button type="button" className="spr-button" onClick={refreshAndRetry}>
             <RefreshCw size={15} aria-hidden="true" />
             Refresh documents and retry
           </button>
-        </div>
-      )}
-      {busy === "refresh" && (
-        <p className="spe-progress" role="status">
-          <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
-          Refreshing documents, then generating…
-        </p>
-      )}
-      {aiUnavailable && (
-        <p className="spr-inline-error" role="alert">
-          AI is unavailable. Use “Generate without AI”.
-        </p>
-      )}
-      {aiBilling && (
-        <p className="spr-inline-error" role="alert">
-          {AI_BILLING_MESSAGE} The current version is unchanged.
-        </p>
-      )}
-      {running && (
-        <p className="spe-progress" role="status">
-          <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
-          {job?.section_key ? "Rewriting the section…" : "Generating…"} You can
-          keep reviewing.
-        </p>
-      )}
-      {error && (
-        <p className="spr-inline-error" role="alert">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="spr-inline-success" role="status">
-          <CheckCircle2 size={14} aria-hidden="true" /> {notice}
-        </p>
-      )}
-
-      <section className={`snv-readiness${items.length ? " snv-readiness-warn" : ""}`} aria-labelledby="snv-readiness-title">
-        {checking
-          ? <Loader2 size={18} className="ssp-spin" aria-hidden="true" />
-          : items.length ? <AlertTriangle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
-        <div>
-          <h3 id="snv-readiness-title">{checking ? "Checking readiness…" : items.length ? `${items.length} issues need attention` : "Ready for a new version"}</h3>
-          <p>{checking
-            ? "Reviewing the current proposal and tender requirements."
-            : items.length
-            ? "Review issues by category. A draft text match is not confirmation of compliance."
-            : "The pre-generation check found no missing content."}</p>
-          {current?.content?.requirement_coverage?.schema === 'tender_intelligence_v1' && (
-            <p>{current.content.requirement_coverage.needs_checking !== undefined
-              ? `${current.content.requirement_coverage.answered} draft matches · ${current.content.requirement_coverage.substantively_addressed} verified${current.content.requirement_coverage.confirmed_gaps !== undefined ? ` · ${current.content.requirement_coverage.confirmed_gaps} confirmed gaps` : ""}`
-              : `${current.content.requirement_coverage.mapped_requirements} mapped · ${current.content.requirement_coverage.substantively_addressed} verified`}</p>
-          )}
-        </div>
-      </section>
-      <div className="snv-head">
-        <h3 className="ssr-label">
-          Readiness issues{" "}
-          {items.length > 0 && (
-            <span className="spr-comment-count">{items.length}</span>
-          )}
-        </h3>
+        )}
+        {busy === "refresh" && (
+          <p className="spe-progress" role="status">
+            <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
+            Refreshing documents, then generating…
+          </p>
+        )}
+        {running && (
+          <p className="spe-progress" role="status">
+            <Loader2 size={15} className="ssp-spin" aria-hidden="true" />
+            {job?.section_key ? "Rewriting the section…" : "Generating…"} You can keep reviewing.
+          </p>
+        )}
+        {aiUnavailable && (
+          <p className="spr-inline-error" role="alert">
+            AI is unavailable. Use “Without AI”.
+          </p>
+        )}
+        {aiBilling && (
+          <p className="spr-inline-error" role="alert">
+            {AI_BILLING_MESSAGE} The current version is unchanged.
+          </p>
+        )}
+        {error && (
+          <p className="spr-inline-error" role="alert">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="spr-inline-success" role="status">
+            <CheckCircle2 size={14} aria-hidden="true" /> {notice}
+          </p>
+        )}
         <button
           type="button"
-          className="snv-icon-button"
-          disabled={checking || locked}
-          onClick={check}
-          aria-label="Check again"
-          title="Check again"
+          role="switch"
+          aria-checked={signingOn}
+          aria-describedby="snv-signing-help"
+          className={`snv-switch${signingOn ? " is-on" : ""}`}
+          disabled={locked}
+          onClick={toggleSigning}
+          title={signingHelp}
         >
-          <RefreshCw
-            size={15}
-            className={checking ? "ssp-spin" : undefined}
-            aria-hidden="true"
-          />
+          <span className="snv-switch-track" aria-hidden="true">
+            <span className="snv-switch-thumb" />
+          </span>
+          Signature and stamp {busy === "signing" ? "…" : signingOn ? "ON" : "OFF"}
         </button>
-      </div>
+        <span id="snv-signing-help" className="snv-sr">
+          {signingHelp}
+        </span>
+      </section>
+
+      <SalesProposalGeneration content={current.content} />
+
+      <section className={`snv-issues${blockers ? " snv-issues-blocked" : items.length ? " snv-issues-warn" : ""}`} aria-labelledby="snv-readiness-title">
+        <div className="snv-issues-head">
+          {checking ? (
+            <Loader2 size={16} className="ssp-spin" aria-hidden="true" />
+          ) : items.length ? (
+            <AlertTriangle size={16} aria-hidden="true" />
+          ) : (
+            <CheckCircle2 size={16} aria-hidden="true" />
+          )}
+          <h3 id="snv-readiness-title">{checking ? "Checking…" : items.length ? "Issues" : "No issues"}</h3>
+          {!checking && items.length > 0 && <span className="snv-count">{items.length}</span>}
+          {!checking && blockers > 0 && <span className="snv-count snv-count-blocker">{blockers} blocker{blockers === 1 ? "" : "s"}</span>}
+          <button
+            type="button"
+            className="snv-icon-button"
+            disabled={checking || locked}
+            onClick={check}
+            aria-label="Check again"
+            title="Check again"
+          >
+            <RefreshCw size={14} className={checking ? "ssp-spin" : undefined} aria-hidden="true" />
+          </button>
+        </div>
+        {coverage && <p className="snv-issues-meta" title="A draft text match is not confirmation of compliance.">{coverage}</p>}
+      </section>
       {planError && <p className="spe-muted">{planError}</p>}
       {plan?.structure_sources?.length > 0 && (
         <SalesRftStructureCorrection key={plan.snapshot} check={plan}
           disabled={locked || checking} onGenerate={generateWithStructure} />
       )}
-      {Object.entries(groups).map(([group, rows]) => {
+      {orderedGroups.length > 0 && <div className="snv-groups">{orderedGroups.map(([group, rows]) => {
         const limit = shown[group] || PAGE_SIZE;
+        const groupBlockers = blockersIn(rows);
         const codes = new Set(rows.map((item) => item.code));
         const hint = codes.size === 1 ? SUGGESTION[rows[0].code] : "";
         return (
@@ -520,7 +506,8 @@ export default function SalesProposalNewVersion({
         >
           <summary>
             <span>{group}</span>
-            <span className="spr-comment-count">{rows.length}</span>
+            {groupBlockers > 0 && <span className="snv-count snv-count-blocker" title="Blockers">{groupBlockers}</span>}
+            <span className="snv-count">{rows.length}</span>
           </summary>
           {hint && <p className="snv-hint">{hint}</p>}
           <ul>
@@ -528,7 +515,7 @@ export default function SalesProposalNewVersion({
               <li key={item.id} className="snv-item">
                 <details className="snv-item-detail">
                   <summary>
-                    <span className="snv-text" title={item.text}><AlertTriangle size={13} aria-hidden="true" /><span>{item.text}</span></span>
+                    <span className={`snv-text snv-text-${item.severity}`} title={item.text}><AlertTriangle size={13} aria-label={item.severity === "blocker" ? "Blocker" : "Check"} /><span>{item.text}</span></span>
                     {item.source && <small className="snv-source" title={item.source}>{item.source}</small>}
                   </summary>
                   <div className="snv-item-body">
@@ -573,7 +560,7 @@ export default function SalesProposalNewVersion({
           )}
         </details>
         );
-      })}
+      })}</div>}
     </div>
   );
 }

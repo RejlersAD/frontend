@@ -164,11 +164,14 @@ function EmailIntakeViews() {
 
 function ImportedEmailIntakes() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  // Set when "From an email" in Register opportunity (VF) sent the user here.
+  const requestedEmailId = searchParams.get("email") || null;
   const [records, setRecords] = useState([]);
   const loadRequest = useRef(0);
   const detailRequest = useRef(0);
   const detailClientGeneration = useRef(null);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(requestedEmailId);
   const [insightsView, setInsightsView] = useState({ id: null, tab: "summary" });
   const insightsRef = useRef(null);
   const [detailRevision, setDetailRevision] = useState(0);
@@ -427,7 +430,7 @@ function ImportedEmailIntakes() {
       setError(
         fieldError("classification_code") || fieldError("classification_confirmed") || fieldError("client") ||
           Object.values(registrationErrors)[0] || fieldError("status") ||
-          (sourceChanged ? "Reload email details and confirm the classification. Your entries have been kept." : typeof data?.detail === "string" ? data.detail : "") ||
+          (sourceChanged ? fieldError("source_token") || "Reload email details and confirm the classification. Your entries have been kept." : typeof data?.detail === "string" ? data.detail : "") ||
           "The opportunity could not be created.",
       );
     } finally {
@@ -620,6 +623,12 @@ function ImportedEmailIntakes() {
                     </section>
 
                     <aside className="sales-email-source-panel" aria-label="Email review" tabIndex={0}>
+                      {selected.id === requestedEmailId && !selected.opportunity &&
+                        selected.can_create_opportunity === true && ["received", "under_review"].includes(selected.status) && (
+                        <p role="status" className="mb-3 rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-sm leading-5 text-slate-700">
+                          Confirm the classification, then select <strong>Create opportunity</strong>. The proposal deadline, client and scope are filled in from this email.
+                        </p>
+                      )}
                       {selected.source_message_id?.startsWith("onedrive-test:") && !selected.opportunity &&
                         selected.can_create_opportunity === true && ["received", "under_review"].includes(selected.status) && (
                         <SalesEmailArchiveMatch key={`archive-match:${selected.id}:${reviewVersion}`} intake={selected}

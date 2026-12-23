@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   CircleDashed,
-  Cpu,
   Download,
   Eye,
   FileText,
@@ -21,6 +20,7 @@ import salesService from "../../services/sales.service";
 import { includeEvidence } from "./proposalEvidenceInclude";
 import SalesProposalEvidence from "./SalesProposalEvidence";
 import SalesProposalFields from "./SalesProposalFields";
+import SalesProposalGeneration from "./SalesProposalGeneration";
 import SalesProposalFolderSource from "./SalesProposalFolderSource";
 import SalesRftStructureCorrection from "./SalesRftStructureCorrection";
 import { scanProgress, scanStage } from "./backgroundProgressPresentation";
@@ -31,7 +31,6 @@ import {
   pageLabel,
   presentFacts,
   presentFindings,
-  presentGeneration,
   presentJob,
   proposalStatus,
   reviewSections,
@@ -202,76 +201,6 @@ function IssueList({ issues, empty }) {
 IssueList.propTypes = {
   issues: PropTypes.object.isRequired,
   empty: PropTypes.string,
-};
-
-// How the shown version was generated: mode, writer and the AI calls its build actually made.
-function GenerationDetails({ generation, version }) {
-  return (
-    <details className="ssp-issue-summary ssp-generation">
-      <summary>
-        <Cpu size={15} aria-hidden="true" />
-        Generation (v{version}): <span className="ssp-generation-line">{generation.summary}</span>
-        {generation.status && (
-          <span className={`ssp-tag ${generation.tone === "warn" ? "ssp-tag-blocker" : ""}`}>{generation.status}</span>
-        )}
-      </summary>
-      <dl className="ssp-generation-facts">
-        <dt>Mode</dt>
-        <dd>{generation.mode}</dd>
-        <dt>Writer</dt>
-        <dd>{generation.writer}</dd>
-      </dl>
-      {generation.rows.length > 0 && (
-        <table className="ssp-generation-table">
-          <caption>AI provider calls made for this version</caption>
-          <thead>
-            <tr>
-              <th scope="col">Provider</th>
-              <th scope="col">Model</th>
-              <th scope="col">Calls</th>
-              <th scope="col">Input tokens</th>
-              <th scope="col">Output tokens</th>
-              <th scope="col">Estimated cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {generation.rows.map((row) => (
-              <tr key={`${row.provider}-${row.model}`}>
-                <td>{row.provider}</td>
-                <td>{row.model}</td>
-                <td>{row.requests}</td>
-                <td>{row.input}</td>
-                <td>{row.output}</td>
-                <td>{row.cost}</td>
-              </tr>
-            ))}
-          </tbody>
-          {generation.rows.length > 1 && (
-            <tfoot>
-              <tr>
-                <th scope="row" colSpan={2}>
-                  Total
-                </th>
-                <td>{generation.total.requests}</td>
-                <td>{generation.total.input}</td>
-                <td>{generation.total.output}</td>
-                <td>{generation.total.cost}</td>
-              </tr>
-            </tfoot>
-          )}
-        </table>
-      )}
-      {generation.notes.map((note) => (
-        <p key={note} className="ssp-generation-note">
-          {note}
-        </p>
-      ))}
-    </details>
-  );
-}
-GenerationDetails.propTypes = {
-  generation: PropTypes.object.isRequired,
-  version: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
 };
 
 function Progress({ job, onWithoutAi = null, busy = false }) {
@@ -797,7 +726,6 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
   const checkIssues = useMemo(() => presentFindings(check?.findings), [check]);
   const checkFacts = useMemo(() => presentFacts(check?.facts), [check]);
   const otherIssues = issues.blockers.length + issues.checks.length;
-  const generation = useMemo(() => presentGeneration(current), [current]);
 
   return (
     <section
@@ -974,7 +902,7 @@ export default function SalesStandardProposal({ quoteId, dealId, onPrepared, onS
             </div>
           )}
 
-          {generation && !generating && <GenerationDetails generation={generation} version={version} />}
+          {current && !generating && <SalesProposalGeneration content={current} />}
 
           {otherIssues > 0 && (
             <details className="ssp-issue-summary">

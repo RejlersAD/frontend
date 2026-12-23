@@ -1400,6 +1400,23 @@ class SalesService {
     )).data;
   }
 
+  /** The latest tender analysis (classification with confidence, work type options). */
+  async getTenderAnalysis(quoteId, { signal } = {}) {
+    return (await apiClient.get(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/tender-analysis/`,
+      { ...EMAIL_REQUEST_OPTIONS, signal },
+    )).data;
+  }
+
+  /** A person confirms the tender's type of work (one to three work types); the next generation follows it. */
+  async confirmTenderWorkType(quoteId, workTypes) {
+    return (await apiClient.post(
+      `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/tender-analysis/work-type/`,
+      { work_types: workTypes },
+      EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
   async getStandardProposalPlan(quoteId, { signal } = {}) {
     return (await apiClient.get(
       `${BASE_URL}/quotes/${encodeURIComponent(quoteId)}/workspace/plan/`,
@@ -1505,6 +1522,74 @@ class SalesService {
       timeout: API_TIMEOUT_UPLOAD,
     });
     return { blob: response.data, filename: responseFilename(response.headers?.["content-disposition"]) };
+  }
+
+  // Capability Register: approved statements of what Rejlers delivers, and how.
+  async getCompanyCapabilities(includeRetired = false) {
+    return (await apiClient.get(`${BASE_URL}/company-capabilities/`, {
+      ...EMAIL_REQUEST_OPTIONS,
+      params: includeRetired ? { include_retired: 1 } : {},
+    })).data;
+  }
+
+  async createCompanyCapability(fields) {
+    return (await apiClient.post(`${BASE_URL}/company-capabilities/`, fields, EMAIL_REQUEST_OPTIONS)).data;
+  }
+
+  async updateCompanyCapability(id, fields) {
+    return (await apiClient.patch(
+      `${BASE_URL}/company-capabilities/${encodeURIComponent(id)}/`, fields, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async approveCompanyCapability(id) {
+    return (await apiClient.post(
+      `${BASE_URL}/company-capabilities/${encodeURIComponent(id)}/approve/`, {}, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async retireCompanyCapability(id, reason) {
+    return (await apiClient.post(
+      `${BASE_URL}/company-capabilities/${encodeURIComponent(id)}/retire/`, { reason }, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async deleteCompanyCapability(id) {
+    await apiClient.delete(`${BASE_URL}/company-capabilities/${encodeURIComponent(id)}/`, EMAIL_REQUEST_OPTIONS);
+  }
+
+  // Approved commercial criteria (confidential limits), behind their own service.
+  async getCommercialCriteria(includeRetired = false) {
+    return (await apiClient.get(`${BASE_URL}/commercial-criteria/`, {
+      ...EMAIL_REQUEST_OPTIONS,
+      params: includeRetired ? { include_retired: 1 } : {},
+    })).data;
+  }
+
+  async createCommercialCriterion(fields) {
+    return (await apiClient.post(`${BASE_URL}/commercial-criteria/`, fields, EMAIL_REQUEST_OPTIONS)).data;
+  }
+
+  async updateCommercialCriterion(id, fields) {
+    return (await apiClient.patch(
+      `${BASE_URL}/commercial-criteria/${encodeURIComponent(id)}/`, fields, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async approveCommercialCriterion(id) {
+    return (await apiClient.post(
+      `${BASE_URL}/commercial-criteria/${encodeURIComponent(id)}/approve/`, {}, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async retireCommercialCriterion(id, reason) {
+    return (await apiClient.post(
+      `${BASE_URL}/commercial-criteria/${encodeURIComponent(id)}/retire/`, { reason }, EMAIL_REQUEST_OPTIONS,
+    )).data;
+  }
+
+  async deleteCommercialCriterion(id) {
+    await apiClient.delete(`${BASE_URL}/commercial-criteria/${encodeURIComponent(id)}/`, EMAIL_REQUEST_OPTIONS);
   }
 
   // File the section's evidence in its Technical Proposal folder and refresh the document analysis.

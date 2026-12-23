@@ -128,6 +128,7 @@ async function prepare(page, options = {}) {
   const fixtureParameters = new URLSearchParams()
   if (options.shell) fixtureParameters.set('shell', 'true')
   if (options.view === 'imported') fixtureParameters.set('view', 'imported')
+  if (options.email) fixtureParameters.set('email', options.email)
   await page.goto(`/tests/fixtures/sales-shared-mailbox-messages.html${fixtureParameters.size ? `?${fixtureParameters}` : ''}`)
   return state
 }

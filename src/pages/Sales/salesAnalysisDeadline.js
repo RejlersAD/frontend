@@ -27,6 +27,33 @@ const displayDate = (key) => {
 };
 const clock = (hour, minute) => `${((hour + 11) % 12) + 1}:${two(minute)} ${hour < 12 ? "AM" : "PM"}`;
 
+// Days left and tender-vs-record conflict, for the decision view. The tender date wins,
+// as in analysisDueDateTime; a different saved date is shown, never silently dropped.
+export function deadlineCheck(record, summary, today = new Date()) {
+  const tender = dateKey(summary?.submission_date);
+  const saved = dateKey(record?.submission_due_date);
+  const date = tender || saved;
+  let daysLeft = null;
+  if (date) {
+    const [year, month, day] = date.split("-").map(Number);
+    const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+    daysLeft = Math.round((Date.UTC(year, month - 1, day) - start) / 86400000);
+  }
+  const daysText = daysLeft === null ? ""
+    : daysLeft < 0 ? `passed ${-daysLeft} ${daysLeft === -1 ? "day" : "days"} ago`
+      : daysLeft === 0 ? "due today"
+        : `${daysLeft} ${daysLeft === 1 ? "day" : "days"} left`;
+  return {
+    date,
+    label: date ? displayDate(date) : "",
+    tenderLabel: tender ? displayDate(tender) : "",
+    savedLabel: saved ? displayDate(saved) : "",
+    conflict: Boolean(tender && saved && tender !== saved),
+    daysLeft,
+    daysText,
+  };
+}
+
 export function analysisDueDateTime(record, summary) {
   const date = dateKey(summary?.submission_date) || dateKey(record?.submission_due_date);
   if (!date) return "Submission date and time not established";

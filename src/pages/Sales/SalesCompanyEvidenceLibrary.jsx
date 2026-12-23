@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import { CheckCircle2, Download, FilePlus2, Loader2, Trash2, Upload, XCircle } from "lucide-react";
 import salesService from "../../services/sales.service";
+import SalesCapabilityRegister from "./SalesCapabilityRegister";
 import "./SalesProposalRegister.css";
 import "./SalesCompanyEvidenceLibrary.css";
 
@@ -287,6 +288,8 @@ export default function SalesCompanyEvidenceLibrary() {
           </div>
         )}
       </section>
+
+      <SalesCapabilityRegister documents={state.documents} showRetired={showRetired} />
     </div>
   );
 }

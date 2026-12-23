@@ -1,0 +1,68 @@
+/* AI usage card: one-line summary, a failure line when there is one, the breakdown on demand. */
+.sgd {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #dce3ee;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  color: #1f2340;
+}
+.sgd-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sgd-head > svg {
+  color: #62708a;
+  flex: none;
+}
+.sgd-head > strong {
+  flex: 1;
+  font-weight: 600;
+}
+.sgd-tag {
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sgd-tag-ok {
+  background: #e7f6ec;
+  color: #1d6b3a;
+}
+.sgd-tag-warn {
+  background: #fff4d6;
+  color: #8a5a00;
+}
+.sgd-tag-neutral {
+  background: #eef1f6;
+  color: #4a5670;
+}
+.sgd-metrics {
+  margin: 0;
+  color: #2a3550;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.sgd-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fdecea;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.sgd-alert > svg {
+  flex: none;
+  margin-top: 1px;
+}

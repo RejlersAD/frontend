@@ -154,6 +154,8 @@
   background: #f5f8fd;
 }
 .sor-detail-content {
+  /* Positioned so hidden (sr-only) text is clipped here and never stretches the page. */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;

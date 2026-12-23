@@ -35,6 +35,10 @@ async function manual(page, config = {}) {
     if (url.pathname.endsWith('/deals/vf-one/workspace/')) return route.fulfill({ json: { opportunity_id: 'vf-one', status: 'not_configured', folders: [], can_manage: false, can_upload: false, web_url: '' } })
     if (url.pathname.endsWith('/deals/')) return route.fulfill({ json: paginated(state.records) })
     if (url.pathname.endsWith('/clients/')) return route.fulfill({ json: paginated([canonicalClient()]) })
+    if (url.pathname.endsWith('/sales/email-intakes/') && state.emails) {
+      if (state.emails === 'denied') return route.fulfill({ status: 403, json: { detail: 'No email access.' } })
+      return route.fulfill({ json: paginated(state.emails.filter(item => item.status === url.searchParams.get('status'))) })
+    }
     return route.fulfill({ json: paginated([]) })
   })
   await page.goto(`/tests/fixtures/sales-vf-registration.html${config.overview ? '?overview=1' : ''}`)
@@ -148,6 +152,50 @@ for (const mode of ['live', 'saved']) test(`${mode} minimal email registration p
   expect(write.body).toMatchObject({ open_date: '2026-09-30', owner: '11', source_token: 'synthetic-source-token-1', classification_confirmed: true, estimated_value: null, currency: '', expected_close_date: null, submission_due_date: null, scope_type: '' })
   expect(write.body.registration_request_id).toBeUndefined()
   expect(state.unexpected).toEqual([])
+})
+
+test('register opportunity offers open saved emails and sends the reviewer to that email', async ({ page }) => {
+  const email = (id, overrides) => ({ id, subject: `Synthetic ${id}`, sender_name: 'Ava Khan', sender_email: 'ava@example.test', received_at: '2026-10-02T08:00:00Z', status: 'received', can_create_opportunity: true, opportunity: null, ...overrides })
+  const state = await manual(page, { emails: [
+    email('open-tender'),
+    email('reviewing', { status: 'under_review', received_at: '2026-10-03T08:00:00Z' }),
+    email('converted', { opportunity: 'deal-1' }),
+    email('not-allowed', { can_create_opportunity: false }),
+  ] })
+  const source = form(page).getByRole('region', { name: 'From an email', exact: true })
+  const choice = source.getByLabel('Saved email', { exact: true })
+  await expect(choice.locator('option')).toHaveText([
+    'Select a saved email', 'Synthetic reviewing · Ava Khan · 2026-10-03', 'Synthetic open-tender · Ava Khan · 2026-10-02',
+  ])
+  await expect(source.getByRole('button', { name: 'Use this email', exact: true })).toBeDisabled()
+  await choice.selectOption('open-tender')
+  await source.getByRole('button', { name: 'Use this email', exact: true }).click()
+  await expect(form(page)).toHaveCount(0)
+  await expect(page.getByTestId('email-intake-location')).toHaveText('/sales/email-intake?view=imported&email=open-tender')
+  expect(state.requests.filter(item => item.method !== 'GET')).toEqual([])
+  expect(state.errors).toEqual([])
+})
+
+test('register opportunity stays manual when the user cannot read saved emails', async ({ page }) => {
+  const state = await manual(page, { emails: 'denied' })
+  await expect.poll(() => state.requests.filter(item => item.path.endsWith('/sales/email-intakes/')).length).toBe(2)
+  await expect(form(page).getByRole('region', { name: 'From an email', exact: true })).toHaveCount(0)
+  await fillBasic(page)
+  await expect(form(page).getByRole('button', { name: 'Create opportunity', exact: true })).toBeEnabled()
+  expect(state.errors).toEqual([])
+})
+
+test('saved email opened from register opportunity is selected and fills the proposal deadline after review', async ({ page }) => {
+  const saved = (id, subject) => ({ ...opportunityDetails({ subject, extracted_information: detected({ title: subject, classification: classification() }) }), id, status: 'received', attachments: [] })
+  await prepare(page, { view: 'imported', email: 'saved-second', clients: paginated([canonicalClient()]),
+    imported: paginated([saved('saved-first', 'First synthetic enquiry'), saved('saved-second', 'Second synthetic tender')]) })
+  const review = page.getByRole('complementary', { name: 'Email review', exact: true })
+  await expect(review.getByRole('status').filter({ hasText: 'Confirm the classification' })).toBeVisible()
+  await review.getByRole('button', { name: 'Confirm classification', exact: true }).click()
+  await review.getByRole('button', { name: 'Create opportunity', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Create opportunity from email', exact: true })
+  await expect(dialog.getByLabel('Opportunity name', { exact: true })).toHaveValue('Second synthetic tender')
+  await expect(dialog.getByLabel('Proposal deadline', { exact: true })).toHaveValue('2026-10-15')
 })
 
 for (const reviewedCode of ['eoi', 'tender_opportunity']) test(`EOI due date does not become a proposal deadline with ${reviewedCode} classification`, async ({ page }) => {
