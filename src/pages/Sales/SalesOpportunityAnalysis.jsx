@@ -1,17 +1,16 @@
 import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
+import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   Check,
   HelpCircle,
-  Moon,
   RefreshCw,
   Sparkles,
-  Sun,
 } from "lucide-react";
 import salesService from "../../services/sales.service";
 import { validateAnalysis, analysisProgress } from "./salesOpportunityAnalysis";
-import { buildAnalysisContent } from "./salesAnalysisContent";
+import { buildAnalysisContent, endSentence, linkedProposal } from "./salesAnalysisContent";
 import { analysisDueDateTime } from "./salesAnalysisDeadline";
 import { assessmentCitations } from "./salesAnalysisCitations";
 import { noGoBrief } from "./salesDecisionBrief";
@@ -52,8 +51,8 @@ const briefFact = (value, max = 190) =>
 export default function SalesOpportunityAnalysis({ record, onAction }) {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState("");
+  const navigate = useNavigate();
   const [tab, setTab] = useState(TABS[0]);
-  const [dark, setDark] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [letters, setLetters] = useState([]);
@@ -78,10 +77,9 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
         if (cancelled) return;
         setData(response);
         setLoadError("");
-        timer = setTimeout(
-          load,
-          ["queued", "running"].includes(response.status) ? 8000 : 30000,
-        );
+        // Poll only while the analysis runs; Refresh briefing checks again later.
+        if (["queued", "running"].includes(response.status))
+          timer = setTimeout(load, 8000);
       } catch {
         if (!cancelled) {
           setLoadError("Analysis status could not be loaded. Retrying automatically; use Refresh briefing to retry now.");
@@ -118,6 +116,21 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const opportunity = isMissing(summary.project_name)
     ? record.deal_name
     : summary.project_name;
+  // After a Go, an existing linked proposal is always offered. Without one, a
+  // tender, RFQ or other proposal request leads to the technical proposal; an
+  // EOI, or an opportunity with no type recorded, keeps the EOI letter.
+  const opportunityType = String(record.opportunity_type || "").toLowerCase();
+  const proposalQuote = linkedProposal(record);
+  const proposalPath =
+    ["GO", "CONDITIONAL GO"].includes(officialDecision) &&
+    (Boolean(proposalQuote) ||
+      (Boolean(opportunityType) && !["eoi", "eio"].includes(opportunityType)));
+  const openProposal = () =>
+    navigate(
+      proposalQuote
+        ? `/sales/proposals?record=${encodeURIComponent(proposalQuote.id)}&tab=write`
+        : "/sales/proposals",
+    );
   const nextSteps =
     recommendation === "NO-GO"
       ? [
@@ -127,9 +140,13 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
       : [
           "Validate capability and qualification evidence",
           "Confirm named resources and commercial guardrails",
-          officialDecision
-            ? "Prepare the EOI response"
-            : "Record the governed bid decision",
+          !officialDecision
+            ? "Record the governed bid decision"
+            : proposalQuote
+              ? "Continue the technical proposal"
+              : proposalPath
+                ? "Prepare the technical proposal"
+                : "Prepare the EOI response",
         ];
   const scope = firstFact(facts, "scope");
   const deliverable = firstFact(facts, "deliverables");
@@ -141,8 +158,8 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
     : recommendation === "NO-GO"
       ? (record.bid_decision_reason || "The recorded decision is to decline this pursuit.")
       : [
-          scope ? `Client request: ${briefFact(scope)}.` : "Client scope needs source review.",
-          deliverable ? `Required output: ${briefFact(deliverable)}.` : "Required deliverables need confirmation.",
+          scope ? endSentence(`Client request: ${briefFact(scope)}.`) : "Client scope needs source review.",
+          deliverable ? endSentence(`Required output: ${briefFact(deliverable)}.`) : "Required deliverables need confirmation.",
           `Submission due: ${deadline}.`,
           evaluation.decision?.decision_rationale || "Review capability, resources, schedule and commercial terms before deciding.",
         ].join(" ");
@@ -249,7 +266,9 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const actionLabel =
     officialDecision === "NO-GO"
       ? "Prepare regret"
-      : officialDecision
+      : proposalPath
+        ? proposalQuote ? "Open proposal" : "Open proposals"
+        : officialDecision
         ? "Prepare EOI"
         : record.stage === "lead"
           ? "Continue qualification"
@@ -274,7 +293,9 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
       ? noGoBrief(record.bid_decision_reason, scope)
       : null;
   const correspondenceDescription =
-    officialDecision === "GO"
+    proposalPath
+      ? "Continue in the technical proposal. An Expression of Interest can still be prepared with the approved Rejlers template."
+      : officialDecision === "GO"
       ? "Prepare an Expression of Interest using the approved Rejlers template."
       : officialDecision === "CONDITIONAL GO"
         ? "Prepare an Expression of Interest after the pursuit conditions are reviewed."
@@ -339,7 +360,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
 
   return (
     <section
-      className={"soa soa-Radai soa-reference" + (dark ? " soa-dark" : "")}
+      className="soa soa-Radai soa-reference"
       aria-label="Management opportunity briefing"
     >
       <header className="soa-ref-header">
@@ -463,7 +484,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
             </ol>
             <button
               type="button"
-              onClick={officialDecision ? openLetter : openDecision}
+              onClick={proposalPath ? openProposal : officialDecision ? openLetter : openDecision}
               disabled={
                 !officialDecision &&
                 !["lead", "qualified"].includes(record.stage)
@@ -486,6 +507,117 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
               </div>
             ))}
           </section>
+          {content.capability && (
+            <section
+              className="soa-ref-content soa-capability"
+              aria-labelledby="soa-capability-title"
+            >
+              <h3 id="soa-capability-title">Company Evidence for Tender Requirements</h3>
+              <p className="soa-capability-summary">{content.capability.summary}</p>
+              <p className="soa-capability-note">{content.capability.note}</p>
+              {content.capability.libraryNote && (
+                <p className="soa-capability-note">{content.capability.libraryNote}</p>
+              )}
+              <div className="soa-summary-table-wrap">
+                <table className="soa-summary-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Tender requirement</th>
+                      <th scope="col">Company evidence</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {content.capability.rows.map((row) => (
+                      <tr key={row.requirement}>
+                        <th scope="row">
+                          {row.requirement}
+                          {row.tender && <small className="soa-capability-source">{row.tender}</small>}
+                        </th>
+                        <td>
+                          <strong className={`soa-capability-status soa-capability-${row.tone}`}>
+                            {row.label}
+                          </strong>
+                          {row.evidence && <small className="soa-capability-source">{row.evidence}</small>}
+                          {row.quote && <q>{row.quote}</q>}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+          {content.resources && (
+            <section className="soa-ref-content soa-capability" aria-labelledby="soa-resources-title">
+              <h3 id="soa-resources-title">Disciplines and Resource Availability</h3>
+              <p className="soa-capability-summary">{content.resources.summary}</p>
+              <p className="soa-capability-note">{content.resources.availability}</p>
+              <p className="soa-capability-note">{content.resources.note}</p>
+              {content.resources.rows.length > 0 && (
+                <div className="soa-summary-table-wrap">
+                  <table className="soa-summary-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Tender discipline</th>
+                        <th scope="col">Discipline capability</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {content.resources.rows.map((row) => (
+                        <tr key={row.requirement}>
+                          <th scope="row">
+                            {row.requirement}
+                            {row.tender && <small className="soa-capability-source">{row.tender}</small>}
+                          </th>
+                          <td>
+                            <strong className={`soa-capability-status soa-capability-${row.tone}`}>{row.label}</strong>
+                            <small className="soa-capability-source">{row.detail}</small>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+          {content.commercial && (
+            <section className="soa-ref-content soa-capability" aria-labelledby="soa-commercial-title">
+              <h3 id="soa-commercial-title">Commercial Terms Against Approved Criteria</h3>
+              <p className="soa-capability-summary">{content.commercial.summary}</p>
+              <p className="soa-capability-note">{content.commercial.note}</p>
+              <div className="soa-summary-table-wrap">
+                <table className="soa-summary-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Commercial term</th>
+                      <th scope="col">Assessment</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {content.commercial.rows.map((row) => (
+                      <tr key={row.term}>
+                        <th scope="row">{row.label}</th>
+                        <td>
+                          <strong className={`soa-capability-status soa-capability-${row.tone}`}>{row.statusLabel}</strong>
+                          <small className="soa-capability-source">{row.reason}</small>
+                          <small className="soa-capability-source">
+                            Criterion: {row.criterion}{row.limit && ` · ${row.limit}`}
+                          </small>
+                          {row.tender.map((item) => (
+                            <span key={`${item.value}-${item.source}`} className="soa-commercial-evidence">
+                              <small className="soa-capability-source">Tender: {item.value} · {item.source}</small>
+                              <q>{item.quote}</q>
+                            </span>
+                          ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </div>
       )}
 
@@ -505,7 +637,17 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
                 {content.summaryRows.map(([property, detail]) => (
                   <tr key={property}>
                     <th scope="row">{property}</th>
-                    <td>{detail}</td>
+                    <td>
+                      {Array.isArray(detail) ? (
+                        <ul>
+                          {detail.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        detail
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -574,6 +716,11 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
                 onClick={() => onAction?.("prepare_letter_eoi")}
               >
                 Prepare EOI
+              </button>
+            )}
+            {proposalPath && (
+              <button type="button" onClick={openProposal}>
+                {proposalQuote ? "Open proposal" : "Open proposals"}
               </button>
             )}
             {record.bid_decision === "no_bid" && (

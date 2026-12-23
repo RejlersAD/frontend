@@ -659,6 +659,14 @@ const Sidebar = ({
           moduleCode: "sales_company_evidence",
         },
         {
+          id: "salesCommercialCriteria",
+          title: "Commercial Criteria",
+          icon: DocumentCheckIcon,
+          path: "/sales/commercial-criteria",
+          description: "Approved commercial limits compared with each tender's terms",
+          moduleCode: "sales_commercial_criteria",
+        },
+        {
           id: "salesHandovers",
           title: "5.6 Project Handover",
           icon: ArrowRightStartOnRectangleIcon,

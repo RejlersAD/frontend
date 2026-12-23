@@ -20,6 +20,9 @@
 .cel-retired { opacity: .65; }
 .cel-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .cel-retire { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cel-register > .cel-muted { max-width: 900px; margin: 0 0 12px; }
+.cel-register .cel-form { margin-bottom: 16px; }
+.cel-form .cel-actions { justify-content: flex-start; }
 .cel-badge { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
 .cel-status-draft { background: var(--spg-warn-soft); color: var(--spg-warn); }
 .cel-status-approved, .cel-ok { background: var(--spg-ok-soft); color: var(--spg-ok); }
