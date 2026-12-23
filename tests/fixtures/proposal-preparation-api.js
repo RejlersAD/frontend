@@ -82,8 +82,15 @@ export async function openProposalTarget(page, target = 'planning') {
     await workspace.getByRole('tab', { name: /^Write/ }).click()
     return
   }
-  await workspace.getByRole('button', { name: 'Open planning sources', exact: true }).click()
+  await openPlanningSources(page)
   await expect(page.getByRole('region', { name: 'Proposal preparation', exact: true })).toBeVisible()
+}
+
+// Planning sources open from the selected proposal's "More proposal actions" menu.
+export async function openPlanningSources(page) {
+  const workspace = page.getByLabel('Selected proposal', { exact: true })
+  await workspace.getByLabel('More proposal actions', { exact: true }).click()
+  await workspace.getByRole('button', { name: 'Planning sources', exact: true }).click()
 }
 
 export { proposalRegisterId }

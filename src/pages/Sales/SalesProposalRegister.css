@@ -353,3 +353,15 @@
   .spg-doc-row { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .spg-stage-bar > span { transition: none; } }
+
+/* Proposals page: simpler controls (no layout change). */
+.spg-page .spg-square-button { width: 40px; padding: 0; flex: none; }
+.spg-page .spg-register .spg-selected-row .spg-row-title { color: var(--spg-purple); }
+.spg-ready li.spg-ready-more { justify-content: center; padding: 2px 0; }
+.spg-page .spg-ready-more .spg-text-button { padding: 4px 0; font-size: 12px; font-weight: 500; }
+.spg-page .spg-menu-content > button:disabled { color: #8e9bb0; background: #fff; cursor: not-allowed; }
+
+/* Fit the window: hidden screen-reader text stays inside its scrolling panel, and on desktop the
+   page itself never scrolls (only the list and the selected-proposal panel do). */
+.spg-page .spg-workspace-content, .spg-page .spg-full-content, .spg-page .ssp-secnav { position: relative; }
+@media (min-width: 1001px) { .spg-page { position: relative; overflow: hidden; } }

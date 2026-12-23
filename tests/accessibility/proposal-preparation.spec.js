@@ -1,13 +1,12 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { openPreparation, openProposalTarget, proposalRegisterId } from '../fixtures/proposal-preparation-api'
+import { openPlanningSources, openPreparation, openProposalTarget, proposalRegisterId } from '../fixtures/proposal-preparation-api'
 
 const panel = page => page.getByRole('region', { name: 'Proposal preparation', exact: true })
 const apply = page => panel(page).getByRole('button', { name: 'Apply selected fields & save revision', exact: true })
 const reason = page => panel(page).getByRole('textbox', { name: 'Preparation review reason', exact: true })
 const refresh = page => panel(page).getByRole('button', { name: 'Refresh preparation', exact: true })
 const source = page => panel(page).getByRole('combobox', { name: 'Technical proposal revision', exact: true })
-const workspace = page => page.getByLabel('Selected proposal', { exact: true })
 const clean = state => { expect(state.register.pageErrors).toEqual([]); expect(state.register.unexpected).toEqual([]) }
 async function preview(page, id = '71') {
   await expect(source(page)).toBeEnabled()
@@ -29,7 +28,7 @@ test('explicit mappings preserve authored fields and commercial values, refresh 
   await expect(panel(page).getByRole('checkbox', { name: 'Apply deliverables', exact: true })).not.toBeChecked()
   await page.getByRole('button', { name: 'Close Planning sources', exact: true }).click()
   await expect(panel(page)).toBeHidden()
-  await workspace(page).getByRole('button', { name: 'Open planning sources', exact: true }).click()
+  await openPlanningSources(page)
   await expect(reason(page)).toHaveValue('Reviewed source scope against the tender requirements.')
   const prepared = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/prepare/'))
   await apply(page).click()

@@ -957,3 +957,33 @@ section.ssp .ssp-note {
   max-height: 260px;
   overflow: auto;
 }
+
+/* Write toolbar and generate steps (2026-12 refinement). */
+.ssp-toolbar .ssp-actions { align-items: center; }
+.spg-page .ssp-toolbar .ssp-attention { color: #7a4a00; background: #fff6e0; border-color: #efd391; font-weight: 600; }
+.spg-page .ssp-toolbar .ssp-attention:hover:not(:disabled) { color: #6a3f00; background: #ffefc7; border-color: #e3bd63; }
+.spg-page .ssp-toolbar .ssp-attention.spg-active { color: #6a3f00; border-color: #c98a00; }
+.ssp-more-menu .spg-menu-content { min-width: 210px; }
+.ssp-more-menu .spg-menu-content > button { font-size: 13px; }
+.spg-page .ssp-quiet-button { border-color: transparent; background: transparent; color: var(--spg-purple, #4b16ff); box-shadow: none; }
+.spg-page .ssp-quiet-button:hover:not(:disabled) { border-color: transparent; background: #f5f1ff; text-decoration: underline; }
+.spg-page .ssp-quiet-button:disabled { border-color: transparent; background: transparent; }
+
+/* Write tab: AI tag on the toolbar and one-line section issues (2026-12 refinement). */
+.ssp-toolbar .sgd-tag-inline { margin-left: auto; align-self: center; white-space: nowrap; cursor: default; }
+.ssp-issue-rows { display: grid; gap: 4px; margin: 10px 0 0 !important; padding: 0; list-style: none; }
+.ssp-issue-row { border-radius: 6px; font-size: 13px; }
+.ssp-issue-row-blocker { background: #fff2f3; color: #922b35; }
+.ssp-issue-row-check { background: #fff8e5; color: #70500d; }
+.ssp-issue-row > summary { display: flex; align-items: center; gap: 8px; padding: 6px 10px; cursor: pointer; list-style: none; }
+.ssp-issue-row > summary::-webkit-details-marker { display: none; }
+.ssp-issue-row > summary:focus-visible { outline: 2px solid var(--spg-purple, #4b16ff); outline-offset: 1px; }
+.ssp-issue-row-label { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ssp-issue-row[open] .ssp-issue-row-label { white-space: normal; }
+.ssp-issue-row-count { font-weight: 600; opacity: 0.8; }
+.ssp-issue-row > ul { margin: 0; padding: 0 12px 8px 32px; display: grid; gap: 4px; }
+.ssp-issue-row > ul small { display: block; color: #53627b; }
+/* Issue rows shrink with a narrow column (side preview open); the tag always stays visible. */
+.ssp-issue-rows { grid-template-columns: minmax(0, 1fr); }
+.ssp-issue-rows > li, .ssp-issue-row > summary { min-width: 0; }
+.ssp-issue-row > summary > svg, .ssp-issue-row > summary .ssp-tag, .ssp-issue-row-count { flex: none; }
