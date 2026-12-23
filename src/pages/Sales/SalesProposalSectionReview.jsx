@@ -88,7 +88,8 @@ export default function SalesProposalSectionReview({ proposalId, dealId = '', wo
     if (focus === 'next-unapproved') return sections.find((item) => !item.approved) || null;
     if (focus === 'first-blocked') return sections.find((item) => item.blockers.length || item.system.length)
       || sections.find((item) => !item.approved) || null;
-    return null;
+    // Opened from the Write tab's Preview: go to the section selected there.
+    return (focus && sections.find((item) => item.key === focus)) || null;
   }, [focus, sections]);
   const focused = useRef(false);
   useEffect(() => {

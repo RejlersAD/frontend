@@ -4,7 +4,6 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
-  ChevronDown,
   Clock,
   ExternalLink,
   FileText,
@@ -23,6 +22,7 @@ import {
   NextActionCard,
   ProposalDocuments,
   ProposalFacts,
+  ProposalMenu,
   ProposalStageTracker,
   proposalDealId,
   proposalPreviewUrl,
@@ -43,55 +43,8 @@ import {
 import { reviewDate } from "./salesProposalReview";
 import "./SalesProposalPreview.css";
 
-export function ProposalMenu({
-  label,
-  children,
-  icon: Icon = ChevronDown,
-  className = "",
-}) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const close = (event) => {
-      if (ref.current && !ref.current.contains(event.target))
-        ref.current.open = false;
-    };
-    const escape = (event) => {
-      if (event.key === "Escape" && ref.current?.open) {
-        ref.current.open = false;
-        ref.current.querySelector("summary")?.focus();
-      }
-    };
-    document.addEventListener("pointerdown", close);
-    document.addEventListener("keydown", escape);
-    return () => {
-      document.removeEventListener("pointerdown", close);
-      document.removeEventListener("keydown", escape);
-    };
-  }, []);
-  return (
-    <details className={`spg-menu ${className}`} ref={ref}>
-      <summary aria-label={label} className="spg-button">
-        <Icon size={18} />
-        <span>{label}</span>
-        {label === "Columns" && <ChevronDown size={12} />}
-      </summary>
-      <div
-        className="spg-menu-content"
-        onClick={(event) => {
-          if (event.target.closest("button")) ref.current.open = false;
-        }}
-      >
-        {children}
-      </div>
-    </details>
-  );
-}
-ProposalMenu.propTypes = {
-  label: PropTypes.string.isRequired,
-  children: PropTypes.node,
-  icon: PropTypes.elementType,
-  className: PropTypes.string,
-};
+// ProposalMenu moved to SalesProposalParts; re-exported for existing imports.
+export { ProposalMenu };
 
 export function ProposalStatus({ record }) {
   return (
@@ -117,9 +70,8 @@ export function proposalTabKey(event, values, current, select) {
         : (index + (event.key === "ArrowRight" ? 1 : -1) + values.length) %
           values.length;
   select(values[next]);
-  event.currentTarget.parentElement
-    .querySelectorAll('[role="tab"]')
-    [next]?.focus();
+  const tabs = event.currentTarget.parentElement.querySelectorAll('[role="tab"]');
+  tabs[next]?.focus();
 }
 
 export function ProposalIdentity({ record, as: Heading = "h2" }) {
@@ -476,23 +428,7 @@ function Workspace({
               mode="full"
               onAddRevision={() => setDocumentDialog(true)}
             />
-            {dealId && (
-              <section className="spg-optional">
-                <div>
-                  <h3>
-                    Planning sources <small>Optional</small>
-                  </h3>
-
-                </div>
-                <button
-                  type="button"
-                  className="spg-button"
-                  onClick={() => setPlanningOpen(true)}
-                >
-                  Open planning sources
-                </button>
-              </section>
-            )}
+            {/* Planning sources are opened from the "More" menu in the header. */}
           </div>
         )}
 
@@ -586,7 +522,7 @@ function Workspace({
                 <p>
                   {proposalApproved(record)
                     ? `Approved ${formatTimestamp(record.approved_at)}.`
-                    : " "}
+                    : "Not approved yet."}
                 </p>
               </div>
               {approveAction && !proposalApproved(record) && (
