@@ -173,7 +173,10 @@ const UserDetail = () => {
   }
 
   const handleResetPassword = async () => {
-    if (!(await radaiConfirm('Send password reset email to this user?'))) {
+    if (!(await radaiConfirm(
+      "Reset this user's password to the default password? Their current password stops working immediately. No email is sent, so you need to tell them yourself.",
+      { confirmLabel: 'Reset password' },
+    ))) {
       return
     }
 
@@ -189,10 +192,11 @@ const UserDetail = () => {
 
       if (!response.ok) throw new Error('Failed to reset password')
 
-      await radaiAlert('Password reset email sent successfully')
+      const { default_password: newPassword } = await response.json().catch(() => ({}))
+      await radaiAlert(`Password reset${newPassword ? ` to ${newPassword}` : ' to the default password'}. No email was sent. Tell the user yourself; they must change it at their next login.`)
     } catch (err) {
       console.error('Error resetting password:', err)
-      await radaiAlert('Failed to send password reset email')
+      await radaiAlert('The password could not be reset. Please try again.')
     }
   }
 

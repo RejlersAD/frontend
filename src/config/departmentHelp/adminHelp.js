@@ -61,7 +61,7 @@ export const ADMIN_HELP_ARTICLES = [
     ],
     buttons: [
       ['Edit', 'Changes the user.'],
-      ['Reset Password', 'Sends a password reset email after you confirm.'],
+      ['Reset Password', 'Sets the default password after you confirm. No email is sent, so tell the person yourself. They must change it at the next login.'],
       ['Activate, Deactivate', 'Give or stop access.'],
       ['Delete', 'Permanently removes the user.'],
       ['Back to Users', 'Returns to the directory.'],
