@@ -9,6 +9,7 @@ import { createPortal } from "react-dom";
 import { useSelector } from "react-redux";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+  ArchiveBoxXMarkIcon,
   ArrowPathIcon,
   ArrowTopRightOnSquareIcon,
   BellAlertIcon,
@@ -51,6 +52,7 @@ import {
   notificationDateGroup,
   notificationTimeLabel,
 } from "../utils/notificationCenter";
+import ClearNotificationsDialog from "../components/notifications/ClearNotificationsDialog";
 import NotificationPurchaseOrderPreview from "../components/notifications/NotificationPurchaseOrderPreview";
 import PurchaseRequisitionDocumentPreview from "./Procurement/PurchaseRequisitionDocumentPreview";
 import {
@@ -187,6 +189,8 @@ const NotificationPanel = () => {
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearedInbox, setClearedInbox] = useState(null);
   const [recordPreview, setRecordPreview] = useState({
     loading: false,
     data: null,
@@ -323,6 +327,8 @@ const NotificationPanel = () => {
     setMenuId(null);
     setBusyId(null);
     setBulkLoading(false);
+    setClearing(false);
+    setClearedInbox(null);
     setCurrentPage(1);
     hasLoadedInboxRef.current = false;
     actionPendingRef.current = false;
@@ -943,6 +949,29 @@ const NotificationPanel = () => {
     );
   };
 
+  const announceInboxChange = () => {
+    void fetchNotifications({ quiet: true });
+    window.dispatchEvent(
+      new CustomEvent("notifications-updated", { detail: { source: "panel" } }),
+    );
+  };
+  const handleCleared = (result) => {
+    setClearing(false);
+    setClearedInbox(result.cleared ? result : null);
+    announceInboxChange();
+  };
+  const handleUndoClear = () =>
+    runNotificationAction(
+      "all",
+      () => notificationService.restoreInbox(clearedInbox.batch),
+      () => {
+        setClearedInbox(null);
+        // The action lock is released after this callback; reload once it is.
+        setTimeout(() => fetchNotifications({ quiet: true }), 0);
+      },
+      "The cleared notifications could not be restored. Please retry.",
+    );
+
   const handleDelete = async (id) => {
     if (id === null || id === undefined) return;
     await runNotificationAction(
@@ -1041,6 +1070,15 @@ const NotificationPanel = () => {
               <EnvelopeIcon />
               {bulkLoading ? "Updating..." : "Mark all as read"}
             </button>
+            <button
+              type="button"
+              className="notification-center__button"
+              disabled={actionBusy || loading || !notifications.length}
+              onClick={() => setClearing(true)}
+            >
+              <ArchiveBoxXMarkIcon />
+              Clear notifications
+            </button>
           </div>
         </div>
        
@@ -1088,6 +1126,32 @@ const NotificationPanel = () => {
           </div>
         )}
       </section>
+
+      {clearing && (
+        <ClearNotificationsDialog
+          onClose={() => setClearing(false)}
+          onCleared={handleCleared}
+        />
+      )}
+      {clearedInbox && (
+        <div className="notification-center__notice" role="status">
+          <CheckCircleIcon />
+          <span>
+            {clearedInbox.cleared} notification
+            {clearedInbox.cleared === 1 ? "" : "s"} cleared.
+          </span>
+          <button type="button" onClick={handleUndoClear} disabled={actionBusy}>
+            Undo
+          </button>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setClearedInbox(null)}
+          >
+            <XMarkIcon />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="notification-center__error" role="alert">

@@ -196,19 +196,28 @@ export const notificationService = {
     return response.data
   },
 
-  /**
-   * Archive old notifications
-   * @param {number} days - Archive notifications older than X days
-   * @returns {Promise}
-   */
-  archiveOld: async (days = 30) => {
-    try {
-      const response = await apiClient.post(`${NOTIFICATION_BASE_URL}/archive_old/`, { days })
-      return response.data
-    } catch (error) {
-      console.error('[Notification Service] Error archiving notifications:', error)
-      throw error
-    }
+  /** Counts for each clear choice, the approvals that stay, and the time of the count. */
+  getClearPreview: async () => {
+    const response = await apiClient.get(`${NOTIFICATION_BASE_URL}/clear_preview/`, {
+      timeout: NOTIFICATION_ACTION_TIMEOUT_MS, suppressErrorToast: true,
+    })
+    return response.data
+  },
+
+  /** Clear one choice ('finished', 'old' or 'all') as counted at asOf. */
+  clearInbox: async (scope, asOf) => {
+    const response = await apiClient.post(`${NOTIFICATION_BASE_URL}/clear/`, { scope, as_of: asOf }, {
+      timeout: NOTIFICATION_ACTION_TIMEOUT_MS, suppressErrorToast: true,
+    })
+    return response.data
+  },
+
+  /** Undo one clear. */
+  restoreInbox: async (batch) => {
+    const response = await apiClient.post(`${NOTIFICATION_BASE_URL}/restore/`, { batch }, {
+      timeout: NOTIFICATION_ACTION_TIMEOUT_MS, suppressErrorToast: true,
+    })
+    return response.data
   }
 }
 
