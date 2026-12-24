@@ -62,11 +62,11 @@ export function AnswerMeta({ message }) {
     : "";
   return (
     <div className="radai-ai-meta">
-      {message.model && <span title="Model that wrote this answer"><Cpu size={12} aria-hidden="true" />{message.model}</span>}
+      {message.model && <span title={message.token_usage?.provider_model ? `Model that wrote this answer. Reported by the provider: ${message.token_usage.provider_model}` : "Model requested for this answer"}><Cpu size={12} aria-hidden="true" />{message.model}</span>}
       {skipped.length > 0 && (
         <span className="radai-ai-meta-fallback" title={`RADAI switched model automatically.\n${switched}`}>
           <Shuffle size={12} aria-hidden="true" />
-          Switched from {PROVIDER_NAMES[skipped[0].provider] || skipped[0].provider}
+          Switched from {skipped[0].model || PROVIDER_NAMES[skipped[0].provider] || skipped[0].provider}
           <span className="sr-only">. {switched}</span>
         </span>
       )}
@@ -88,7 +88,7 @@ AnswerMeta.propTypes = {
   message: PropTypes.shape({
     model: PropTypes.string,
     sources: PropTypes.array,
-    token_usage: PropTypes.shape({ fallback_from: PropTypes.array }),
+    token_usage: PropTypes.shape({ fallback_from: PropTypes.array, provider_model: PropTypes.string }),
   }).isRequired,
 };
 

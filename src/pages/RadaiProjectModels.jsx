@@ -24,6 +24,7 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
   const [catalogError, setCatalogError] = useState('')
   const [providers, setProviders] = useState([])
   const [canManageKeys, setCanManageKeys] = useState(false)
+  const [blocked, setBlocked] = useState([])
   const [chosen, setChosen] = useState(() => new Set(saved.map(key)))
   const [defaultId, setDefaultId] = useState(project.default_chat_model || '')
 
@@ -32,7 +33,7 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
     if (!isOwner) return undefined
     let active = true
     listAIModelCatalog(project.id)
-      .then(result => { if (active) { setCatalog(result.models || []); setProviders(result.providers || []); setCanManageKeys(Boolean(result.can_manage_keys)) } })
+      .then(result => { if (active) { setCatalog(result.models || []); setProviders(result.providers || []); setCanManageKeys(Boolean(result.can_manage_keys)); setBlocked(result.blocked_models || []) } })
       .catch(() => { if (active) { setCatalog([]); setCatalogError('The latest model lists could not be loaded. Try again in a moment.') } })
     return () => { active = false }
   }, [isOwner, project.id])
@@ -40,13 +41,15 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
   // Catalog plus any saved model a provider no longer lists, so it can still be removed.
   const rows = useMemo(() => {
     const list = [...(catalog || [])]
-    for (const row of saved) if (!list.some(item => key(item) === key(row))) list.push({ ...row, label: row.model_id, retired: true })
+    for (const row of saved) if (!list.some(item => key(item) === key(row))) list.push({ ...row, label: row.model_id, retired: true,
+      approved: !blocked.some(item => key(item) === key(row) && item.reason === 'policy') })
     return list
-  }, [catalog, saved])
+  }, [catalog, saved, blocked])
   const picked = rows.filter(row => chosen.has(key(row)))
   const effectiveDefault = picked.some(row => row.model_id === defaultId) ? defaultId : picked[0]?.model_id || ''
   const dirty = picked.length !== saved.length || picked.some(row => !saved.some(item => key(item) === key(row)))
     || (picked.length > 0 && effectiveDefault !== (project.default_chat_model || ''))
+  const notApproved = picked.filter(row => row.approved === false)
   const toggle = row => setChosen(previous => {
     const next = new Set(previous)
     if (next.has(key(row))) next.delete(key(row)); else next.add(key(row))
@@ -90,6 +93,8 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
         {canManageKeys ? <Link to="/admin/ai-api-keys" className="inline-flex items-center gap-1 font-medium underline"><KeyRound size={13} />Open AI Keys &amp; Budgets</Link>
           : <p className="text-xs">Ask an administrator to check AI Keys &amp; Budgets.</p>}
       </div>}
+      {notApproved.length > 0 && <p role="status" className="mt-3 flex items-start gap-1.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100"><AlertTriangle size={14} className="mt-0.5 shrink-0" />
+        <span>{notApproved.length} of the {picked.length} ticked models can&apos;t be used in chat because they are not on your organization&apos;s approved list. An organization admin can approve them in Teams &amp; Governance &gt; Organization &amp; security.</span></p>}
       <div className="mt-4 grid grid-cols-[minmax(0,1fr)] gap-3 lg:grid-cols-3">
         {PROVIDERS.map(([provider, name]) => {
           const list = rows.filter(row => row.provider === provider)
@@ -100,9 +105,10 @@ export default function RadaiProjectModels({ project, isOwner, busy, run, onProj
               const on = chosen.has(key(row))
               return <li key={key(row)} className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-[var(--rd-surface-subtle)]">
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-sm">
-                  <input type="checkbox" className="h-4 w-4" checked={on} onChange={() => toggle(row)} disabled={busy} />
+                  <input type="checkbox" className="h-4 w-4" checked={on} onChange={() => toggle(row)} disabled={busy || (!on && row.approved === false)} />
                   <span className="truncate font-mono text-[13px]" title={row.model_id}>{row.model_id}</span>
                   {row.configured && <span className="shrink-0 rounded-full bg-[var(--rd-surface-subtle)] px-1.5 text-[10px]" title="The model your administrator configured for this provider">Org default</span>}
+                  {row.approved === false && <span className="shrink-0 text-[10px] text-[var(--rd-warning)]" title="Not on your organization's approved list, so chat can't use it">Not approved</span>}
                   {row.retired && <span className="shrink-0 text-[10px] text-[var(--rd-warning)]">No longer listed</span>}
                 </label>
                 {on && <label className={`flex shrink-0 cursor-pointer items-center gap-1 text-xs ${row.model_id === effectiveDefault ? 'font-semibold text-[var(--rd-primary)]' : muted}`}>

@@ -70,7 +70,7 @@ import RadaiAddToProjectDialog from "./RadaiAddToProjectDialog";
 import RadaiSkillsDialog from "./RadaiSkillsDialog";
 import RadaiPromptStarters, { recordSkillUse } from "./RadaiPromptStarters";
 import RadaiUsageMeter from "./RadaiUsageMeter";
-import RadaiModelPicker from "./RadaiModelPicker";
+import RadaiModelPicker, { modelName } from "./RadaiModelPicker";
 import RadaiProjectMenu from "./RadaiProjectMenu";
 import RadaiStreamingReply, { AnswerMeta, RejlersMark, answerMarkdownComponents } from "./RadaiStreamingReply";
 import RadaiConversationHistory, { chatTitle, readPinnedChats, relativeTime, writePinnedChats } from "./RadaiConversationHistory";
@@ -159,6 +159,7 @@ export default function RadaiAIProjectPage() {
   const [projects, setProjects] = useState([]);
   const [models, setModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState("");
+  const [blockedModels, setBlockedModels] = useState([]);  // saved for the project but not usable now, with the reason
   const [modelScope, setModelScope] = useState("general");  // general chat runs on Gemini Flash
   const [modelError, setModelError] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -353,6 +354,7 @@ export default function RadaiAIProjectPage() {
         setModelScope(result.scope || "general");
         setModels(result.models || []);
         setSelectedModel(result.default_model || "");
+        setBlockedModels(result.blocked_models || []);
         setWebStatus(result.web_search || { allowed: false, reason: "" });
         if (result.policy_restricted && !(result.models || []).length) {
           setModelError("Your organization's approved AI model list doesn't include any model configured here. Ask an organization admin to update it in Teams & Governance.");
@@ -361,11 +363,17 @@ export default function RadaiAIProjectPage() {
     }).catch(() => { if (active) { setModels([]); setModelError("Model list could not be loaded. Check the Django connection."); } });
     return () => { active = false; };
   }, [projectId, projectModelsKey]);
-  // Teams & Governance was closed: pick up a web search setting changed there, keeping the chosen model.
+  // Teams & Governance was closed: pick up approved models and web search changed there, keeping the chosen model.
   const closeTeams = () => {
     setTeamsOpen(false);
     listAIChatModels(projectId || undefined)
-      .then((result) => setWebStatus(result.web_search || { allowed: false, reason: "" }))
+      .then((result) => {
+        const rows = result.models || [];
+        setWebStatus(result.web_search || { allowed: false, reason: "" });
+        setModels(rows);
+        setBlockedModels(result.blocked_models || []);
+        setSelectedModel((current) => (rows.some((row) => row.model_id === current) ? current : result.default_model || ""));
+      })
       .catch(() => {});
   };
   // Web search runs on Claude only: choosing another model (or a project that starts on one) turns it off.
@@ -1671,6 +1679,7 @@ export default function RadaiAIProjectPage() {
                   <RadaiUsageMeter projectId={projectId || undefined} conversationId={conversationId || undefined} refreshKey={messages.length} />
                   <RadaiModelPicker
                     models={models}
+                    blocked={blockedModels}
                     value={selectedModel}
                     onChange={setSelectedModel}
                     title={modelScope === "general" ? (models[0]?.provider === "free" ? "General chat uses free AI sources first (Gemini free tier, Groq, OpenRouter, local models) and paid Gemini Flash only if they're all used up. Choose another platform and model for this chat if you need one." : "General chat starts on Gemini Flash, the low-cost model. Choose another platform and model for this chat if you need one.") : undefined}
@@ -1686,6 +1695,14 @@ export default function RadaiAIProjectPage() {
                   </button>
                   </div>
                 </div>
+                {blockedModels.length > 0 && (
+                  <p role="status" className="mt-2 text-xs text-[var(--rd-text-muted)]">
+                    {blockedModels.length === 1 ? "1 model" : `${blockedModels.length} models`} chosen for this project can&apos;t be used: {blockedModels.map(modelName).join(", ")}.
+                    {blockedModels.some((row) => row.is_default) && " This includes the project default, so another model is selected."}
+                    {blockedModels.some((row) => row.reason === "policy") && " An organization admin can approve models in Teams & Governance > Organization & security."}
+                    {blockedModels.some((row) => row.reason === "provider") && " An administrator can check the provider in AI Keys & Budgets."}
+                  </p>
+                )}
                 {!selectedModel && (
                   <p role="status" className="mt-2 text-xs text-[var(--rd-text-muted)]">
                     {modelError || "No chat model is configured for RADAI Intelligence. An administrator can configure Claude, OpenAI or Gemini in AI API keys."}

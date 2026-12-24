@@ -32,7 +32,10 @@ export function modelName(row) {
 const unavailable = (row) => row.available === false;
 const reasonOf = (rows) => rows.find(unavailable)?.unavailable_label || "Unavailable";
 
-export default function RadaiModelPicker({ models, value, onChange, title, className }) {
+// Models saved for the project that can't be used now (not approved, provider off): listed but not selectable.
+const NO_MODELS = [];
+
+export default function RadaiModelPicker({ models, blocked = NO_MODELS, value, onChange, title, className }) {
   const groups = useMemo(() => {
     const byProvider = new Map();
     for (const row of models) {
@@ -43,6 +46,8 @@ export default function RadaiModelPicker({ models, value, onChange, title, class
   }, [models]);
   const provider = models.find((row) => row.model_id === value)?.provider || "";
   const options = groups.find(([id]) => id === provider)?.[1] || [];
+  const blockedOptions = blocked.filter((row) => row.provider === provider && !options.some((item) => item.model_id === row.model_id));
+  const blockedPlatforms = [...new Set(blocked.map((row) => row.provider))].filter((id) => !groups.some(([group]) => group === id));
   const choosePlatform = (next) => {
     const first = groups.find(([id]) => id === next)?.[1]?.[0];
     onChange(first ? first.model_id : "");
@@ -69,6 +74,7 @@ export default function RadaiModelPicker({ models, value, onChange, title, class
       >
         {!provider && <option value="">Platform</option>}
         {groups.map(([id, rows]) => <option key={id} value={id}>{PLATFORMS[id] || id}{rows.every(unavailable) ? ` · ${reasonOf(rows)}` : ""}</option>)}
+        {blockedPlatforms.map((id) => <option key={id} value={id} disabled>{PLATFORMS[id] || id} · {blocked.find((row) => row.provider === id).reason_label}</option>)}
       </select>
       {!["auto", "free"].includes(provider) && (
         <select
@@ -84,6 +90,11 @@ export default function RadaiModelPicker({ models, value, onChange, title, class
               {modelName(row)}{index === 0 && models[0] === row ? " · default" : ""}{unavailable(row) ? ` · ${row.unavailable_label || "Unavailable"}` : ""}
             </option>
           ))}
+          {blockedOptions.map((row) => (
+            <option key={`${row.provider}:${row.model_id}`} value={row.model_id} title={row.model_id} disabled>
+              {modelName(row)} · {row.reason_label}
+            </option>
+          ))}
         </select>
       )}
     </div>
@@ -95,6 +106,9 @@ RadaiModelPicker.propTypes = {
     provider: PropTypes.string, model_id: PropTypes.string, label: PropTypes.string,
     available: PropTypes.bool, unavailable_label: PropTypes.string,
   })).isRequired,
+  blocked: PropTypes.arrayOf(PropTypes.shape({
+    provider: PropTypes.string, model_id: PropTypes.string, reason_label: PropTypes.string,
+  })),
   value: PropTypes.string,
   onChange: PropTypes.func.isRequired,
   title: PropTypes.string,
