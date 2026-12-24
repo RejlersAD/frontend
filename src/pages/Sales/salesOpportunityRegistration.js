@@ -128,3 +128,39 @@ export const opportunityTotal = (rows, valueOf) => {
     [...currencies][0],
   );
 };
+
+/**
+ * A money total with its state, for dashboards: says why there is no figure instead of "Not provided".
+ * state: "empty" (no records), "unpriced" (no record has a value), "mixed" / "no_currency" (the
+ * priced records cannot be added up), "priced" (a total; `unpriced` records may still lack a value).
+ */
+export const opportunityTotalState = (rows, valueOf) => {
+  const count = rows.length;
+  const known = rows.filter((row) => {
+    const value = valueOf(row);
+    return value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
+  });
+  const unpriced = count - known.length;
+  if (!count) return { state: "empty", value: "—", count, unpriced };
+  if (!known.length) return { state: "unpriced", value: "Unpriced", count, unpriced };
+  const currencies = new Set(known.map((row) => row.currency || ""));
+  if (currencies.has("")) return { state: "no_currency", value: "Currency not set", count, unpriced };
+  if (currencies.size !== 1) return { state: "mixed", value: "Mixed currencies", count, unpriced };
+  const sum = known.reduce((total, row) => total + Number(valueOf(row)), 0);
+  const currency = [...currencies][0];
+  return { state: "priced", value: opportunityMoney(sum, currency), short: compactMoney(sum, currency), count, unpriced };
+};
+
+// "AED 1.25M" for narrow places (the full amount stays available as `value`).
+const compactMoney = (amount, currency) => {
+  try {
+    return new Intl.NumberFormat("en-AE", {
+      style: "currency",
+      currency,
+      notation: "compact",
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return opportunityMoney(amount, currency);
+  }
+};

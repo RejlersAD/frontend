@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { businessDate, emailSourcePath, initialProposalDeadline, openEmailSources, opportunityMoney, opportunityTotal } from '../src/pages/Sales/salesOpportunityRegistration.js'
+import { businessDate, emailSourcePath, initialProposalDeadline, openEmailSources, opportunityMoney, opportunityTotal, opportunityTotalState } from '../src/pages/Sales/salesOpportunityRegistration.js'
 test('only open saved emails that can still become an opportunity are offered, newest first and once', () => {
   const rows = [
     { id: 'old', status: 'received', can_create_opportunity: true, received_at: '2026-10-01T08:00:00Z' },
@@ -33,6 +33,25 @@ test('partial and mixed-currency totals cannot appear complete, while explicit z
   assert.equal(opportunityTotal([{ value: '100', currency: 'AED' }, { value: '10', currency: 'OMR' }], read), 'Currency totals unavailable')
   assert.match(opportunityTotal([{ value: '0', currency: 'AED' }], read), /0/)
   assert.equal(opportunityTotal([{ value: '0', currency: 'AED' }], read).includes('Not provided'), false)
+})
+test('dashboard totals say why there is no figure instead of "Not provided"', () => {
+  const read = row => row.value
+  assert.deepEqual(opportunityTotalState([], read), { state: 'empty', value: '—', count: 0, unpriced: 0 })
+  const unpriced = opportunityTotalState([{ value: null, currency: 'AED' }, { value: '', currency: 'AED' }], read)
+  assert.deepEqual([unpriced.state, unpriced.value, unpriced.unpriced, unpriced.count], ['unpriced', 'Unpriced', 2, 2])
+  const partial = opportunityTotalState([{ value: '100', currency: 'AED' }, { value: null, currency: 'AED' }], read)
+  assert.equal(partial.state, 'priced')
+  assert.match(partial.value, /100/)
+  assert.equal(partial.unpriced, 1)
+  assert.equal(opportunityTotalState([{ value: '100', currency: 'AED' }, { value: '10', currency: 'OMR' }], read).value, 'Mixed currencies')
+  assert.equal(opportunityTotalState([{ value: '100', currency: '' }], read).value, 'Currency not set')
+  const zero = opportunityTotalState([{ value: '0', currency: 'AED' }], read)
+  assert.equal(zero.state, 'priced')
+  assert.match(zero.value, /AED\s?0/)
+  const large = opportunityTotalState([{ value: '1250000', currency: 'AED' }], read)
+  assert.match(large.value, /1,250,000/)
+  assert.match(large.short, /1\.25M/)
+  assert.equal(opportunityTotalState([], read).short, undefined)
 })
 test('unknown amounts and malformed currencies remain readable without invented zero or currency', () => {
   assert.equal(opportunityMoney(null, 'AED'), 'Not provided')
