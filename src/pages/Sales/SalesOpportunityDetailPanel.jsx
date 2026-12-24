@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
-  BarChart3,
   CheckCircle2,
   Clock3,
   Copy,
@@ -527,7 +526,7 @@ export default function SalesOpportunityDetailPanel({
               onClick={() => activate(tab)}
               onKeyDown={moveTab}
             >
-              {tab === 'Analysis' && <BarChart3 size={14} aria-hidden="true" style={{ verticalAlign: 'middle', marginRight: 5 }} />}{tab}
+              {tab}
             </button>
           ))}
         </div>
