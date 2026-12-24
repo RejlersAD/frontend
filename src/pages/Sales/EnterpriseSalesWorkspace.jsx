@@ -91,7 +91,7 @@ UnpricedBadge.propTypes = {
 
 function Panel({ title, action, children }) {
   return (
-    <section className="rounded-md border border-slate-200 bg-white">
+    <section className="flex flex-col rounded-md border border-slate-200 bg-white">
       <header className="flex min-h-12 items-center justify-between px-5 py-3">
         <h2 className="text-base font-bold text-[#102a47]">{title}</h2>
         {action}
@@ -223,8 +223,9 @@ export default function EnterpriseSalesWorkspace() {
     });
     return result.sort((a, b) => (a.due ?? 999) - (b.due ?? 999));
   }, [opportunities, quoteByDeal]);
-  // The table shows the four most urgent; the at-risk count covers every high-severity item.
-  const shownExceptions = exceptions.slice(0, 4);
+  // The table shows the three most urgent, which keeps this card level with the Weighted pipeline card;
+  // the footer and the at-risk count cover every item.
+  const shownExceptions = exceptions.slice(0, 3);
   const atRisk = exceptions.filter((item) => item.severity === "High").length;
   const winsTotal = opportunityTotalState(wins, (row) => row.award_value ?? row.actual_value);
   const [selectedStage, setSelectedStage] = useState(null);
@@ -483,20 +484,18 @@ export default function EnterpriseSalesWorkspace() {
                 </button>
               }
             >
-              <div className="px-5 pb-4">
+              <div className="flex flex-1 flex-col gap-3 px-5 pb-5">
                 <table className="w-full table-fixed text-sm">
                   <colgroup>
-                    <col className="w-[27%]" />
                     <col />
-                    <col className="w-9 2xl:w-36" />
+                    <col className="w-9 2xl:w-44" />
                     <col className="w-[5.25rem]" />
                     <col className="w-[4.25rem]" />
                     <col className="w-[5.75rem]" />
                   </colgroup>
                   <thead className="border-b border-slate-200 text-left text-slate-500">
                     <tr>
-                      <th className="py-2 pr-3 font-semibold">Issue</th>
-                      <th className="truncate pr-3 font-semibold">Client / Project</th>
+                      <th className="truncate py-2 pr-3 font-semibold">Client / Project</th>
                       <th className="relative pr-2 font-semibold">
                         <span className="sr-only 2xl:not-sr-only">Owner</span>
                       </th>
@@ -509,18 +508,27 @@ export default function EnterpriseSalesWorkspace() {
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {shownExceptions.map((item, index) => (
-                      <tr key={`${item.row.id}-${index}`} className="align-middle">
-                        <td className="py-2.5 pr-3">
-                          <span className="flex items-start gap-2">
-                            <ExclamationTriangleIcon
-                              className={`mt-0.5 h-4 w-4 shrink-0 ${item.severity === "High" ? "text-rose-600" : "text-amber-500"}`}
-                            />
-                            <span className="line-clamp-2 break-words text-[13px] leading-snug">{item.issue}</span>
+                      // The whole row opens the record; the action button is its keyboard-reachable control.
+                      <tr
+                        key={`${item.row.id}-${index}`}
+                        onClick={() => navigate(`/sales/opportunities?record=${item.row.id}`)}
+                        className="cursor-pointer align-middle transition-colors hover:bg-slate-50"
+                      >
+                        <td className="py-2 pr-3">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <b className="max-w-[50%] shrink-0 truncate" title={item.row.client_name}>{item.row.client_name}</b>
+                            <span
+                              title={item.issue}
+                              className="inline-flex min-w-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-inset ring-slate-200"
+                            >
+                              <ExclamationTriangleIcon
+                                aria-hidden="true"
+                                className={`h-3 w-3 shrink-0 ${item.severity === "High" ? "text-rose-600" : "text-amber-500"}`}
+                              />
+                              <span className="min-w-0 truncate">{item.issue}</span>
+                            </span>
                           </span>
-                        </td>
-                        <td className="pr-3" title={`${item.row.client_name || ""} — ${item.row.deal_name || ""}`}>
-                          <b className="block truncate">{item.row.client_name}</b>
-                          <small className="block truncate text-slate-500">
+                          <small className="block truncate text-slate-500" title={item.row.deal_name}>
                             {item.row.deal_name}
                           </small>
                         </td>
@@ -541,12 +549,12 @@ export default function EnterpriseSalesWorkspace() {
                         <td className="whitespace-nowrap text-right">
                           <button
                             type="button"
-                            onClick={() =>
-                              navigate(
-                                `/sales/opportunities?record=${item.row.id}`,
-                              )
-                            }
-                            className="rounded border border-slate-300 px-1.5 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                            onClick={(event) => {
+                              event.stopPropagation(); // the row would open the same record a second time
+                              navigate(`/sales/opportunities?record=${item.row.id}`);
+                            }}
+                            aria-label={`${item.action}: ${item.issue}, ${item.row.client_name || ""}`}
+                            className="rounded border border-slate-300 bg-white px-1.5 py-1 text-xs font-semibold text-blue-600 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                           >
                             {item.action}
                           </button>
@@ -556,7 +564,7 @@ export default function EnterpriseSalesWorkspace() {
                     {!shownExceptions.length && (
                       <tr>
                         <td
-                          colSpan="6"
+                          colSpan="5"
                           className="py-8 text-center text-slate-500"
                         >
                           No governed exceptions require attention.
@@ -565,10 +573,37 @@ export default function EnterpriseSalesWorkspace() {
                     )}
                   </tbody>
                 </table>
+                {exceptions.length > 0 && (
+                  <div className="mt-auto flex items-center justify-between gap-3 rounded-sm bg-slate-50 px-4 py-3 text-sm">
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-[#102a47]">
+                        {exceptions.length} open {exceptions.length === 1 ? "item" : "items"}
+                      </span>
+                      <small className="text-slate-500">
+                        Showing {shownExceptions.length} of {exceptions.length}
+                      </small>
+                    </span>
+                    <span className="flex shrink-0 gap-2">
+                      {[
+                        ["High", atRisk],
+                        ["Medium", exceptions.length - atRisk],
+                      ]
+                        .filter(([, count]) => count > 0)
+                        .map(([severity, count]) => (
+                        <span
+                          key={severity}
+                          className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ring-1 ring-inset ${SEVERITY_PILL[severity]}`}
+                        >
+                          {count} {severity}
+                        </span>
+                      ))}
+                    </span>
+                  </div>
+                )}
               </div>
             </Panel>
             <Panel title="Weighted pipeline">
-              <div className="px-5 pb-5">
+              <div className="flex flex-1 flex-col px-5 pb-5">
                 <div className="flex overflow-hidden rounded-sm" role="group" aria-label="Filter the pipeline by stage">
                   {stages.map((stage, index) => (
                     <button
@@ -611,7 +646,7 @@ export default function EnterpriseSalesWorkspace() {
                     </button>
                   ))}
                 </div>
-                <div className="mt-3 min-h-[5.25rem] rounded-sm bg-slate-50 px-4 py-3 text-sm">
+                <div className="mt-3 flex min-h-[5.25rem] flex-1 flex-col justify-center rounded-sm bg-slate-50 px-4 py-3 text-sm">
                   {selected ? (
                     <div>
                       <div className="flex items-center justify-between gap-3">
@@ -680,41 +715,70 @@ export default function EnterpriseSalesWorkspace() {
                 </button>
               }
             >
-              <div className="overflow-x-auto px-5 pb-4">
-                <table className="w-full min-w-[620px] text-sm">
+              <div className="px-5 pb-4">
+                <table className="w-full table-fixed text-sm">
+                  <colgroup>
+                    <col />
+                    <col className="w-32 2xl:w-44" />
+                    {showScope && <col className="w-28" />}
+                    <col className="w-28" />
+                    <col className="w-9 2xl:w-48" />
+                    <col className="w-32 2xl:w-36" />
+                  </colgroup>
                   <thead className="border-b border-slate-200 text-left text-slate-500">
                     <tr>
-                      <th className="py-2 pr-3">Opportunity</th>
-                      <th className="pr-3">Client</th>
-                      {showScope && <th className="pr-3">Scope</th>}
-                      <th className="whitespace-nowrap pr-3">Deadline</th>
-                      <th className="pr-3">Owner</th>
-                      <th>Status</th>
+                      <th className="truncate py-2 pr-3 font-semibold">Opportunity</th>
+                      <th className="truncate pr-3 font-semibold">Client</th>
+                      {showScope && <th className="truncate pr-3 font-semibold">Scope</th>}
+                      <th className="whitespace-nowrap pr-3 font-semibold">Deadline</th>
+                      <th className="relative pr-3 font-semibold">
+                        <span className="sr-only 2xl:not-sr-only">Owner</span>
+                      </th>
+                      <th className="whitespace-nowrap font-semibold">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {deadlines.map((row) => (
-                      <tr key={row.id}>
-                        <td className="py-2.5 pr-3 font-medium">{row.deal_name}</td>
-                        <td className="pr-3">{row.client_name}</td>
+                      // Same as Requires attention: the row opens the record, the name is the keyboard control.
+                      <tr
+                        key={row.id}
+                        onClick={() => navigate(`/sales/opportunities?record=${row.id}`)}
+                        className="cursor-pointer align-middle transition-colors hover:bg-slate-50"
+                      >
+                        <td className="py-2.5 pr-3">
+                          <button
+                            type="button"
+                            title={row.deal_name}
+                            onClick={(event) => {
+                              event.stopPropagation(); // the row would open the same record a second time
+                              navigate(`/sales/opportunities?record=${row.id}`);
+                            }}
+                            className="block w-full truncate rounded-sm text-left font-medium text-slate-900 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                          >
+                            {row.deal_name}
+                          </button>
+                        </td>
+                        <td className="truncate pr-3" title={row.client_name}>{row.client_name}</td>
                         {showScope && (
-                          <td className="pr-3 capitalize">
+                          <td className="truncate pr-3 capitalize">
                             {row.scope_type?.replaceAll("_", " ") || "—"}
                           </td>
                         )}
-                        <td className="whitespace-nowrap pr-3">{dateLabel(row.submission_due_date)}</td>
-                        <td className="pr-3">
-                          <span className="flex items-center gap-2">
+                        <td className="whitespace-nowrap pr-3 tabular-nums">{dateLabel(row.submission_due_date)}</td>
+                        <td className="relative pr-3" title={row.owner_name || "Unassigned"}>
+                          <span className="flex min-w-0 items-center gap-2">
                             <Initials name={row.owner_name} />
-                            {row.owner_name || "Unassigned"}
+                            <span className="sr-only 2xl:not-sr-only 2xl:truncate">{row.owner_name || "Unassigned"}</span>
                           </span>
                         </td>
-                        <td>
-                          <span className="flex gap-1">
-                            <ClockIcon className="h-4 w-4 text-blue-600" />
-                            {row.stage === "proposal"
-                              ? "In preparation"
-                              : row.stage === "lead" ? "Open" : decisionText(row.stage_display)}
+                        <td className="whitespace-nowrap">
+                          <span className="flex min-w-0 items-center gap-1">
+                            <ClockIcon aria-hidden="true" className="h-4 w-4 shrink-0 text-blue-600" />
+                            <span className="truncate">
+                              {row.stage === "proposal"
+                                ? "In preparation"
+                                : row.stage === "lead" ? "Open" : decisionText(row.stage_display)}
+                            </span>
                           </span>
                         </td>
                       </tr>
