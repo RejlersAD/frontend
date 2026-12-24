@@ -99,8 +99,15 @@ export default function ApprovalsCommandCenter() {
 
   useEffect(() => {
     refresh()
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible' && !reviewOpen.current) refresh() }, Math.max(API_CONFIG.dashboardRefreshInterval || 60000, 60000))
-    return () => { clearInterval(timer); request.current?.abort() }
+    const refreshIfIdle = () => { if (document.visibilityState === 'visible' && !reviewOpen.current) refresh() }
+    const timer = window.setInterval(refreshIfIdle, Math.max(API_CONFIG.dashboardRefreshInterval || 60000, 60000))
+    window.addEventListener('radai:new-notification', refreshIfIdle)
+    return () => { clearInterval(timer); window.removeEventListener('radai:new-notification', refreshIfIdle); request.current?.abort() }
+  }, [refresh])
+  // The server closes the notices of a finished request, so the bell and inbox re-read them with this queue.
+  const refreshAfterChange = useCallback(() => {
+    refresh()
+    window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { source: 'approvals' } }))
   }, [refresh])
 
   const rows = useMemo(() => sortApprovals(types.flatMap(type => sources[type.id]?.rows || [])), [sources, types])
@@ -211,8 +218,8 @@ export default function ApprovalsCommandCenter() {
     </div><ApprovalDecisionSummary item={selected} details={selected?._details} onClose={() => setSelection(null)} onReview={item => openReview(item)} onReject={item => openReview(item, 'reject')} onDelete={canDeleteApproval(selected, rbac) ? setDeleting : undefined} canDecide={selected?._canDecide === true} busy={loading} /></div>
     <footer className="apc-page-footer"><span><i className={failed.length ? 'is-partial' : ''} aria-hidden="true" />{loading ? 'Updating queues…' : updatedAt ? `Last refreshed ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Awaiting queue data'}</span><span>Authorized queues · Amounts in original currency · Record age shown</span></footer>
     {settings && <SettingsDialog onClose={closeSettings}><h2 id="apc-settings-title">Approval settings</h2><p>Your available queues follow the approval routes and permissions set in each workspace.</p><QueueCoverage types={types} sources={sources} loading={loading} /><div className="apc-settings-note"><InformationCircleIcon aria-hidden="true" /><span>Assignment, required signatures and approval stages are managed in the source workflow.</span></div><button type="button" className="apc-button" disabled={loading} onClick={refresh}><ArrowPathIcon aria-hidden="true" />Refresh queues</button></SettingsDialog>}
-    {deleting && <ApprovalDeleteDialog item={deleting} onClose={() => setDeleting(null)} onDeleted={reference => { setDeleting(null); setSelection(undefined); setNotice(`${reference} was deleted.`); refresh() }} />}
-  </div>{review && review.types === types && review.token === token && <ApprovalReviewDialog item={review.item} initialAction={review.action} onClose={closeReview} onDecision={refresh} />}</>
+    {deleting && <ApprovalDeleteDialog item={deleting} onClose={() => setDeleting(null)} onDeleted={reference => { setDeleting(null); setSelection(undefined); setNotice(`${reference} was deleted.`); refreshAfterChange() }} />}
+  </div>{review && review.types === types && review.token === token && <ApprovalReviewDialog item={review.item} initialAction={review.action} onClose={closeReview} onDecision={refreshAfterChange} />}</>
 }
 
 function Kpi({ label, value, note, icon: Icon, tone }) {

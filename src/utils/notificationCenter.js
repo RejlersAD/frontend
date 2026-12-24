@@ -6,7 +6,16 @@ export const notificationCategory = (notification) => String(
 
 export const notificationPriority = (notification) => String(notification.priority || 'NORMAL').toUpperCase()
 
-export const isApprovalNotification = (notification) => notificationCategory(notification) === 'APPROVAL'
+// "Approvals" means the same here as on the Approvals page: a decision this person still has to make.
+// The server says so; older cached responses without the flag fall back to the category.
+export const isApprovalNotification = (notification) => typeof notification.awaiting_decision === 'boolean'
+  ? notification.awaiting_decision
+  : notificationCategory(notification) === 'APPROVAL'
+
+export const closedApprovalText = (notification) => {
+  if (notification?.metadata?.record_removed) return 'This request was deleted.'
+  return notification?.metadata?.approval_obsolete ? 'No longer waiting for your decision.' : ''
+}
 
 export const isUrgentNotification = (notification) => ['HIGH', 'URGENT', 'CRITICAL'].includes(notificationPriority(notification))
 

@@ -34,6 +34,8 @@ const metadataTarget = (metadata = {}) => {
  * Same-origin absolute URLs become internal routes; external URLs remain full URLs.
  */
 export const resolveNotificationTarget = (notification) => {
+  // The record behind this notice was deleted: there is nothing left to open.
+  if (notification?.metadata?.record_removed) return null
   const recordTarget = metadataTarget(notification?.metadata)
   const rawTarget = String(
     recordTarget

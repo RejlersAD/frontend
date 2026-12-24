@@ -5,7 +5,7 @@
   --apc-red: #c9143b; --apc-red-soft: #fff1f5; --apc-green: #007e62; --apc-amber: #aa5000;
   --apc-row: #f8faff; --apc-track: #eaf0f7;
   display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; scrollbar-width: thin; scrollbar-color: #b4c6dd transparent;
-  padding: 0 24px 16px; color: var(--apc-text); background: radial-gradient(ellipse at 70% 0%, #f6f9fd 0%, transparent 65%), var(--apc-bg);
+  padding: 10px 24px 12px; color: var(--apc-text); background: radial-gradient(ellipse at 70% 0%, #f6f9fd 0%, transparent 65%), var(--apc-bg);
   font-family: 'Segoe UI Variable', 'Segoe UI', Inter, sans-serif; font-size: 12px; line-height: 1.4;
 }
 .apc-page *, .apc-settings-dialog * { box-sizing: border-box; }
@@ -73,7 +73,9 @@
 .apc-table td { height: 58px; padding: 10px; border-bottom: 1px solid var(--apc-border); vertical-align: middle; }
 .apc-table td:first-child { padding-left: 15px; }
 .apc-table td:last-child { text-align: right; padding-right: 14px; }
-.apc-table tbody tr { cursor: pointer; transition: background .1s; }
+.apc-table :is(th, td):last-child { position: sticky; right: 0; box-shadow: -6px 0 6px -6px #21385b2e; }
+.apc-table td:last-child { background: inherit; }
+.apc-table tbody tr { background: var(--apc-surface); cursor: pointer; transition: background .1s; }
 .apc-table tbody tr:hover { background: var(--apc-row); }
 .apc-table tbody tr[data-selected='true'] { background: #f0f6ff; box-shadow: inset 4px 0 var(--apc-blue); }
 .apc-table tbody tr[data-selected='true'][data-priority='urgent'] { background: var(--apc-red-soft); box-shadow: inset 4px 0 var(--apc-red); }

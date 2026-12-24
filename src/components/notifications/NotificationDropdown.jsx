@@ -10,6 +10,7 @@ import {
 } from '@heroicons/react/24/outline'
 import { canDecideOffboardingNotification } from '../../utils/approvalCapabilities'
 import { formatDistanceToNow } from '../../utils/dateFormatter'
+import { closedApprovalText, isApprovalNotification } from '../../utils/notificationCenter'
 import { resolveNotificationTarget } from '../../utils/notificationNavigation'
 import './NotificationDropdown.css'
 
@@ -138,7 +139,7 @@ const NotificationDropdown = forwardRef(({
   const visibleNotifications = notifications.filter((notification) => {
     const category = categoryName(notification)
     if (filter === 'unread' && notification.is_read) return false
-    if (filter === 'approvals' && category !== 'APPROVAL') return false
+    if (filter === 'approvals' && !isApprovalNotification(notification)) return false
     if (filter === 'system' && category !== 'SYSTEM') return false
     return !searchTerm || [notification.title, notification.message, categoryStyle(notification).label]
       .some((value) => String(value || '').toLocaleLowerCase().includes(searchTerm))
@@ -304,6 +305,7 @@ const NotificationDropdown = forwardRef(({
                                   </p>
                                 )
                               )}
+                              {closedApprovalText(notification) && <p className="notification-drawer__decision-status">{closedApprovalText(notification)}</p>}
                               {actionTarget && (
                                 <Link to={actionTarget.href} reloadDocument={actionTarget.isExternal} className="notification-drawer__record-link"
                                   onClick={() => {

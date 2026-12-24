@@ -45,6 +45,7 @@ import {
   notificationCategory,
   notificationPriority,
   isApprovalNotification,
+  closedApprovalText,
   isUrgentNotification,
   notificationSourceKey,
   notificationDateGroup,
@@ -1444,6 +1445,11 @@ const NotificationPanel = () => {
                 <p className="notification-center__description">
                   {selectedNotification.message || "No description provided."}
                 </p>
+                {closedApprovalText(selectedNotification) && (
+                  <p className="notification-center__closed">
+                    {closedApprovalText(selectedNotification)}
+                  </p>
+                )}
               </section>
               <section className="notification-center__detail-section">
                 <h3>Details</h3>
