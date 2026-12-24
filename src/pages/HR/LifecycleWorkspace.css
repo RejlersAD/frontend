@@ -13,10 +13,49 @@
 @media(max-width:1350px){.lw-grid{grid-template-columns:minmax(0,1.7fr) minmax(320px,1fr)}.lw-filters{flex-wrap:wrap}.lw-filter{flex-basis:28%}.lw-search{flex-basis:28%}.lw-segments button{padding:4px 6px}.lw-panel-heading{flex-wrap:wrap}.lw-row-actions{gap:6px}.lw-next-bottom{flex-wrap:wrap}.lw-metric{gap:12px!important}.lw-detail-meta{gap:25px}.lw-detail-person{flex-wrap:wrap}}
 @media(max-width:1050px){.lw-grid{grid-template-columns:minmax(0,1fr)}.lw-right{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);align-items:start}.lw-metrics{gap:8px}.lw-metric-icon{height:36px;width:36px}.lw-workspace .lw-metric{padding:12px 10px}.lw-metric small{font-size:11px}.lw-metric strong{font-size:24px}.lw-details{min-height:0}}
 @media(max-width:650px){.employee-lifecycle.employee-lifecycle-reference{padding:12px}.lw-heading{flex-direction:column;gap:12px;margin-bottom:14px}.employee-lifecycle-reference .lw-heading h1{font-size:25px}.lw-heading-actions{width:100%}.lw-heading-actions>*{flex:1}.lw-heading p{font-size:12px}.lw-tabs{overflow:auto}.lw-tabs button{padding-left:12px;padding-right:12px;white-space:nowrap;font-size:12px}.lw-filters{padding:10px;gap:9px}.lw-filter{flex-basis:100%}.lw-filter>span:first-child{min-width:85px}.lw-search{flex-basis:100%}.lw-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.lw-metric strong{font-size:25px}.lw-workspace .lw-metric{gap:10px!important}.lw-metric-icon{height:36px;width:36px}.lw-right{display:flex}.lw-panel{padding:9px}.lw-segments{max-width:100%;overflow:auto}.lw-panel h2{font-size:15px}.lw-detail-person{flex-wrap:nowrap}.lw-detail-person h3{font-size:16px}.lw-detail-person .lw-status{margin-left:auto}.lw-detail-meta{margin-top:7px;justify-content:flex-start;padding-left:62px}.lw-pagination{gap:8px}.lw-checklist li{gap:10px}.lw-checklist small{font-size:10px}.lw-next-bottom{padding-left:40px}.lw-workload{width:100%}}
-/* Completed pre-onboarding forms, above the employee workflows. */
-.lw-forms{margin-bottom:12px;padding-bottom:9px}.lw-forms-table{min-width:680px}.lw-forms-table td strong,.lw-forms-table td small{display:block}.lw-forms-table td small{color:var(--lw-muted)}.lw-forms-table td .lw-forms-match{color:#8a5200}.lw-forms .lw-row-actions{justify-content:flex-start}.lw-forms-note{margin:6px 0 0;color:var(--lw-muted)}
+/* New hires and pre-onboarding forms, listed inside Employee workflows. */
 .lw-form-state{display:inline-block;padding:3px 9px;border-radius:10px;font-weight:600;white-space:nowrap}.lw-form-review{background:#e1efff;color:#0050d0}.lw-form-waiting{background:#fff1d6;color:#7a4b00}.lw-form-verified{background:#d5f5e4;color:#0b6b42}
 .lw-forms-next{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:0 22px 22px;padding:12px 14px;border-radius:8px;background:#e9f8f0;color:#0b5c39}.lw-forms-next p{display:flex;align-items:center;gap:9px;margin:0}
-@media(max-width:650px){.lw-forms-table{min-width:0}.lw-forms-table th:nth-child(2),.lw-forms-table td:nth-child(2),.lw-forms-table th:nth-child(3),.lw-forms-table td:nth-child(3){display:none}.lw-forms-table td{overflow-wrap:anywhere}.lw-forms .lw-row-actions{flex-wrap:wrap}}
-.lw-hires-table td{vertical-align:middle}.lw-hire-offer{background:#eef2f8;color:#44587a}.lw-hire-ready{background:#d8f5e1;color:#076a2b}.lw-hire-onboarding{background:#e6f0ff;color:#0053c7}.lw-hire-joined{background:#087443;color:#fff}.lw-hire-next{display:flex;align-items:center;justify-content:space-between;gap:12px}.lw-hire-next>span{min-width:0}.lw-hire-next button{flex-shrink:0}.lw-hire-due{color:#a04a00;font-weight:600}.lw-done{display:inline-flex;align-items:center;gap:5px;color:#087443}
-@media(max-width:650px){.lw-hire-next{flex-direction:column;align-items:flex-start;gap:6px}}
+.lw-hire-offer{background:#eef2f8;color:#44587a}.lw-hire-ready{background:#d8f5e1;color:#076a2b}.lw-hire-onboarding{background:#e6f0ff;color:#0053c7}.lw-hire-joined{background:#087443;color:#fff}.lw-hire-due{color:#a04a00;font-weight:600}.lw-done{display:inline-flex;align-items:center;gap:5px;color:#087443}
+/* Stages before the onboarding checklist, in the same table as the existing workflows. */
+.lw-stages{flex-wrap:wrap;gap:5px;margin-bottom:7px}
+.lw-badge-new_hire{color:#0b5c4a;background:#d9f4ec}.lw-badge-form{color:#7a4b00;background:#fff1d6}.lw-badge-joined{color:#0065ff;background:#e0efff}
+.lw-journey-identity{display:block;padding-left:38px}.lw-journey-identity small{display:block;color:var(--lw-muted);overflow-wrap:anywhere}.lw-journey-identity .lw-forms-match{color:#8a5200}
+.lw-journey-progress small{display:block;margin-top:3px;color:var(--lw-muted)}.lw-workspace .lw-hire-due{color:#a04a00}.lw-date-note{display:block;color:var(--lw-muted)}
+.lw-workflow-table small.lw-hire-due{display:block;margin-top:3px}
+.lw-source-note{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;margin:6px 0;color:var(--lw-muted)}
+.lw-journey-facts{margin:0;padding:4px 0 8px;border-top:1px solid var(--lw-line)}.lw-journey-facts>div{display:grid;grid-template-columns:16px minmax(110px,auto) minmax(0,1fr);gap:9px;align-items:center;padding:5px 0}.lw-journey-facts svg{color:#6d84a5}.lw-journey-facts dt{color:var(--lw-muted)}.lw-journey-facts dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere}
+.lw-journey-note{margin:0 0 10px;color:var(--lw-muted)}.lw-journey-actions{justify-content:flex-start;margin-top:10px}
+/* The list follows its own width, not the screen's: with the sidebar open a laptop can have a narrow list. */
+.lw-workflows{container:lw-workflows/inline-size}
+.lw-workflows .lw-workflow-table{min-width:660px}.lw-workflow-table .lw-row-actions{flex-wrap:wrap;gap:6px 8px}
+@container lw-workflows (max-width:700px){
+.lw-workflows .lw-workflow-table{min-width:0}.lw-workflow-table,.lw-workflow-table tbody{display:block}
+.lw-workflow-table thead tr{display:flex;align-items:center;gap:8px}.lw-workflow-table thead th{display:none;width:auto}.lw-workflow-table thead th:first-child,.lw-workflow-table thead th:nth-child(4){display:block;width:auto}
+.lw-workflow-table tbody tr{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:6px 8px;align-items:start;padding:10px 5px;border-top:1px solid var(--lw-line)}
+.lw-workflow-table tbody td{display:block;border:0;padding:0;min-width:0;height:auto}
+.lw-workflow-table tbody td:first-child{padding-top:6px}.lw-workflow-table tbody td:nth-child(3){text-align:right}
+.lw-workflow-table tbody td:nth-child(4){grid-column:3;grid-row:2;text-align:right}.lw-workflow-table tbody td:nth-child(5){grid-column:2;grid-row:2;padding-left:38px}
+.lw-workflow-table tbody td:nth-child(6){grid-column:3;grid-row:3;justify-self:end}.lw-workflow-table tbody td:nth-child(7){grid-column:2;grid-row:3;padding-left:38px}
+.lw-workflow-table .lw-person strong,.lw-workflow-table .lw-person small{white-space:normal;overflow-wrap:anywhere}.lw-workflow-table .lw-row-actions{justify-content:flex-start}.lw-workflow-table .lw-progress{width:64px}
+.lw-workflow-table tbody td.lw-empty{grid-column:1/-1;text-align:center}
+}
+@media(max-width:650px){.lw-right{align-items:stretch}}
+/* Dark theme. */
+.dark .employee-lifecycle.employee-lifecycle-reference{background:#101b2d;color:#e2eafa}
+.dark .lw-workspace{--lw-line:#33455e;--lw-muted:#a8b9d2;color:#e2eafa}
+.dark .lw-workspace :is(.lw-heading p,.lw-person small,.lw-detail-person p,.lw-detail-meta small,.lw-next-bottom small,.lw-checklist-heading>span,.lw-pagination,.lw-empty,.lw-filter svg,.lw-detail-meta svg,.lw-journey-facts svg,.lw-metric strong svg){color:#a8b9d2}
+.dark .lw-workspace :is(.lw-tabs button,.lw-detail-meta,.lw-checklist li,.lw-next-bottom,.lw-pagination button){color:#e2eafa}
+.dark .lw-workspace :is(.lw-panel,.lw-filters,.lw-start-menu>div){background:#152238;border-color:#33455e}
+.dark .lw-workspace .lw-template-dialog{background:#152238;color:#e2eafa}
+.dark .lw-workspace :is(.lw-select select,.lw-search,.lw-segments button){background:#101b2d;border-color:#405475;color:#e2eafa}
+.dark .lw-workspace .lw-tabs button span{background:#33455e;color:#e2eafa}
+.dark .lw-workspace .lw-button:not(.lw-primary),.dark .lw-workspace .lw-review:not(.lw-primary){background:#101b2d;border-color:#4a78b8;color:#8fc2ff}
+.dark .lw-workspace .lw-review:not(.lw-primary):hover,.dark .lw-start-menu>div button:hover{background:#1d3352}
+.dark .lw-workspace :is(.lw-tabs button[aria-selected=true],.lw-link){color:#8fc2ff}
+.dark .lw-workspace :is(.lw-segments button[aria-pressed=true],.lw-pagination button[aria-current=page]){background:#0065ff;border-color:#0065ff;color:#fff}
+.dark .lw-workspace td,.dark .lw-pagination{border-color:#33455e}.dark .lw-workflow-table .lw-selected{background:#1b3050}
+.dark .lw-workspace .lw-metric{background:#16283f;border-color:#345174}.dark .lw-workspace .lw-purple{background:#221f42;border-color:#4b4287}.dark .lw-workspace .lw-red{background:#351e2b;border-color:#74384a}.dark .lw-workspace .lw-amber{background:#302817;border-color:#6b5628}
+.dark .lw-workspace :is(.lw-red strong,.lw-overdue){color:#ff9aa5}.dark .lw-workspace :is(.lw-hire-due,.lw-journey-identity .lw-forms-match){color:#ffc978}.dark .lw-workspace .lw-done{color:#6ddba6}
+.dark .lw-check-circle{background:#101b2d}
+.dark .lw-workspace .lw-progress{background:#33455e;border-color:#405475}.dark .lw-workspace .lw-workload th{color:#a8b9d2}

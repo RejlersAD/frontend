@@ -369,7 +369,8 @@ const HR_PAGES = [
     who: 'Staff with onboarding access. HR staff with edit access can manage every onboarding stage. In offboarding, the team that owns a stage updates it.',
     steps: [
       'On Overview, look at overdue tasks and upcoming dates.',
-      'Under Completed pre-onboarding forms, press Review form, check the answers and press Verify submission. Then press Create employee.',
+      'Employee workflows lists everyone, from new hires to completed cases. Use the stage buttons above the list to see one group.',
+      'For someone at Pre-onboarding form, press Review form, check the answers and press Verify submission. Then press Create employee.',
       'Open a person and work through the checklist. The next stage opens when the current one is complete.',
       'Press Start Checklist to create the standard tasks for a stage, then mark each task complete.',
       'For a leaver, press Start offboarding. Choose the person, exit reason and last working day, then the project managers, HR coordinator and HR final approver.',

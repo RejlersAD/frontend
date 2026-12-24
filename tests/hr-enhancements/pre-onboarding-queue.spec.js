@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test'
 
 const person = { invitation: 10, state: 'submitted', submitted_at: '2026-12-22T08:00:00Z', candidate: 7, reference: 'CAN-0007', name: 'Amira Example', email: 'amira@example.test', position: '', department: '', can_convert: false, also_registered: ['CAN-0003'] }
-const section = page => page.getByRole('region', { name: 'Completed pre-onboarding forms' })
+const section = page => page.getByRole('region', { name: 'Employee workflows' })
 
 async function setup(page, { outcome = '', forms = [person], started = 0, listStatus = 200, search = '' } = {}) {
   const state = { outcome, forms: structuredClone(forms), calls: [], errors: [] }
@@ -36,10 +36,10 @@ async function setup(page, { outcome = '', forms = [person], started = 0, listSt
 
 test('a submitted form is reviewed, verified and turned into an employee from Onboarding', async ({ page }, testInfo) => {
   const state = await setup(page)
-  await expect(section(page).getByText('Ready for review')).toBeVisible()
+  await expect(section(page).locator('tbody').getByText('Ready for review')).toBeVisible()
   await expect(section(page).getByText('Same email as CAN-0003 in Talent Acquisition')).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('queue.png') })
-  await section(page).getByRole('button', { name: 'Open form of Amira Example' }).click()
+  await section(page).locator('tbody').getByRole('button', { name: 'Review form: Amira Example' }).click()
   const dialog = page.getByRole('dialog', { includeHidden: false }).filter({ hasText: 'Pre-onboarding form' })
   const verify = dialog.getByRole('button', { name: 'Verify submission' })
   await expect(dialog.getByText('Identity as per passport')).toBeVisible()
@@ -72,26 +72,29 @@ test('the notification link opens the form directly, and closing returns to the 
 
 test('a person HR decided against cannot be verified here', async ({ page }) => {
   await setup(page, { outcome: 'not_proceeding' })
-  await section(page).getByRole('button', { name: 'Open form of Amira Example' }).click()
+  await section(page).locator('tbody').getByRole('button', { name: 'Review form: Amira Example' }).click()
   await expect(page.getByRole('alert')).toContainText('Not proceeding')
   await expect(page.getByRole('button', { name: 'Verify submission' })).toBeDisabled()
 })
 
 test('empty, unavailable and no-access states are clear', async ({ page }) => {
   await setup(page, { forms: [], started: 2 })
+  await section(page).getByRole('button', { name: 'Pre-onboarding forms (0)' }).click()
   await expect(section(page)).toContainText('No forms are waiting')
   await expect(section(page)).toContainText('2 forms have been saved but not submitted yet')
   await setup(page, { listStatus: 500 })
   await expect(section(page).getByRole('button', { name: 'Try again' })).toBeVisible()
   await setup(page, { listStatus: 403 })
-  await expect(section(page)).toHaveCount(0)
+  await expect(section(page).getByRole('button', { name: /^Pre-onboarding forms/ })).toHaveCount(0)
 })
 
 test('phone layout keeps the page within the screen', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await setup(page)
-  await expect(section(page).getByText('Ready for review')).toBeVisible()
+  await expect(section(page).locator('tbody').getByText('Ready for review')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  await expect(section(page).getByRole('button', { name: 'Open form of Amira Example' })).toBeInViewport({ ratio: 1 })
+  // Only vertical scrolling: the action must not be hidden to the side.
+  await section(page).locator('tbody').getByRole('row').first().evaluate(row => window.scrollTo(0, row.getBoundingClientRect().top + window.scrollY - 200))
+  await expect(section(page).locator('tbody').getByRole('button', { name: 'Review form: Amira Example' })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: testInfo.outputPath('phone.png') })
 })

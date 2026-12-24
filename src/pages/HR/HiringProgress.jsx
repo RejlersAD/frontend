@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import PropTypes from 'prop-types'
-import { RefreshCw } from 'lucide-react'
 import { ArrowTrendingUpIcon, UserPlusIcon } from '@heroicons/react/24/outline'
 import { talentAcquisitionService as service } from '../../services/talentAcquisition.service'
 import { formatOnboardingDate } from './onboardingDashboardData'
@@ -16,48 +15,18 @@ const loadShared = (key) => {
   return promise
 }
 
-function useHiringProgress(refreshKey, shared) {
+function useHiringProgress(refreshKey) {
   const [state, setState] = useState({ data: null, denied: false, error: false })
-  const load = useCallback(() => (shared ? loadShared(refreshKey) : service.hiringProgress())
+  const load = useCallback(() => loadShared(refreshKey)
     .then(data => setState({ data, denied: false, error: false }))
-    .catch(failure => setState(previous => ({ data: previous.data, denied: [401, 403].includes(failure?.response?.status), error: true }))), [refreshKey, shared])
+    .catch(failure => setState(previous => ({ data: previous.data, denied: [401, 403].includes(failure?.response?.status), error: true }))), [refreshKey])
   useEffect(() => { load() }, [load])
   return { ...state, load }
 }
 
-/** Onboarding page: everyone chosen in Talent Acquisition, with the next step, until they have joined. */
-export default function NewHires({ onCreateEmployee, onOpenOnboarding, navigate, refreshKey }) {
-  const { data, denied, error, load } = useHiringProgress(refreshKey, false)
-  const [showAll, setShowAll] = useState(false)
-  if (denied) return null
-  // People with a submitted form are listed in the section below, with their form.
-  const rows = (data?.rows || []).filter(row => !row.in_forms)
-  const act = row => {
-    if (row.next_action === 'create') return onCreateEmployee(row.id)
-    if (row.next_action === 'onboarding' && row.onboarding) return onOpenOnboarding({ id: row.onboarding.id, user: row.employee.user_id, employee_name: row.name })
-    return navigate(hiringRoute(row))
-  }
-  return <section className="lw-panel lw-forms" aria-label="New hires from Talent Acquisition">
-    <div className="lw-panel-heading"><h2>New hires from Talent Acquisition{data && ` (${rows.length})`}</h2>
-      {rows.length > 5 && <button className="lw-link" onClick={() => setShowAll(value => !value)}>{showAll ? 'Show fewer' : `View all (${rows.length})`}</button>}</div>
-    {error && !data ? <p className="lw-empty" role="alert">New hires could not be loaded. <button className="lw-link" onClick={load}>Try again</button></p>
-      : !data ? <p className="lw-empty" role="status"><RefreshCw size={14} className="animate-spin" /> Loading new hires…</p>
-        : !rows.length ? <p className="lw-empty">Nobody is on the way in. People appear here once their status is Selected or later.</p>
-          : <div className="lw-table-scroll"><table className="lw-forms-table lw-hires-table"><thead><tr><th>Person</th><th>Position</th><th>Joining date</th><th>Stage</th><th>Next step</th></tr></thead>
-            <tbody>{(showAll ? rows : rows.slice(0, 5)).map(row => <tr key={row.id}>
-              <td><strong>{row.name}</strong><small>{row.reference}{row.employee && ` · ${row.employee.number}`}</small></td>
-              <td>{row.position || 'Not set'}</td>
-              <td>{formatOnboardingDate(row.joining_date)}</td>
-              <td><span className={`lw-form-state lw-hire-${row.stage}`}>{STAGES[row.stage]}</span>{progressText(row) && <small>{progressText(row)}</small>}</td>
-              <td><span className="lw-hire-next"><span className={row.attention ? 'lw-hire-due' : ''}>{row.next_step}</span><button className={`lw-review${row.next_action === 'create' ? ' lw-primary' : ''}`} aria-label={`${HIRING_ACTIONS[row.next_action]}: ${row.name}`} onClick={() => act(row)}>{HIRING_ACTIONS[row.next_action]}</button></span></td>
-            </tr>)}</tbody></table></div>}
-  </section>
-}
-NewHires.propTypes = { onCreateEmployee: PropTypes.func.isRequired, onOpenOnboarding: PropTypes.func.isRequired, navigate: PropTypes.func.isRequired, refreshKey: PropTypes.oneOfType([PropTypes.number, PropTypes.string]) }
-
 /** HR Dashboard: the whole path from candidate to joined, and who needs HR next. */
 export function HiringProgressPanels({ navigate, refreshKey }) {
-  const { data, denied, error, load } = useHiringProgress(refreshKey, true)
+  const { data, denied, error, load } = useHiringProgress(refreshKey)
   if (denied) return null
   const counts = data?.counts || {}, alerts = data?.alerts || {}
   const tiles = [['review', 'In review', '/hr/talent-acquisition'], ['offer', 'Offer and documents', '/hr/talent-acquisition'], ['ready', 'Ready to create', '/hr/onboarding'],
