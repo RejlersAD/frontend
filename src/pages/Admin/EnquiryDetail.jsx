@@ -1,4 +1,4 @@
-import { radaiAlert, radaiConfirm, radaiPrompt } from '../../services/radaiDialog'
+import { radaiAlert, radaiPrompt } from '../../services/radaiDialog'
 import React, { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -7,6 +7,8 @@ import {
   PaperClipIcon, PhoneIcon, TrashIcon, UserIcon, UsersIcon, XMarkIcon,
 } from '@heroicons/react/24/outline'
 import apiService from '../../services/api.service'
+import { confirmEnquiryDeletion, deleteEnquiry } from '../../components/enquiries/enquiryOperations'
+import useCanDeleteEnquiries from '../../components/enquiries/useCanDeleteEnquiries'
 import './enquiry-typography.css'
 
 const STATUS_OPTIONS = [
@@ -32,6 +34,7 @@ const titleCase = (value = '') => value.replaceAll('_', ' ').replace(/\b\w/g, (l
 export default function EnquiryDetail () {
   const { id } = useParams()
   const navigate = useNavigate()
+  const canDelete = useCanDeleteEnquiries()
   const [enquiry, setEnquiry] = useState(null)
   const [representatives, setRepresentatives] = useState([])
   const [loading, setLoading] = useState(true)
@@ -101,9 +104,14 @@ export default function EnquiryDetail () {
   }
 
   const remove = async () => {
-    if (!(await radaiConfirm(`Delete ${enquiry.reference}? This cannot be undone.`))) return
-    await apiService.delete(`/enquiry/${id}/`)
-    navigate('/admin/enquiries')
+    if (!(await confirmEnquiryDeletion(enquiry))) return
+    setSaving(true)
+    try {
+      await deleteEnquiry(enquiry)
+      navigate('/admin/enquiries')
+    } catch (requestError) {
+      await radaiAlert(requestError.message)
+    } finally { setSaving(false) }
   }
 
   const sendToHR = async () => {
@@ -225,7 +233,7 @@ export default function EnquiryDetail () {
 
           <Card title="Administrative notes"><textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows="6" className="w-full rounded border border-slate-300 p-3 text-xs outline-none focus:border-emerald-700" placeholder="Internal administrative notes…"/><button onClick={() => patch({ admin_notes: notes })} disabled={saving || notes === (enquiry.admin_notes || '')} className="mt-2 w-full rounded bg-slate-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">Save notes</button></Card>
 
-          <button onClick={remove} className="flex w-full items-center justify-center gap-2 rounded border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50"><TrashIcon className="h-4 w-4" />Delete enquiry</button>
+          {canDelete && <button type="button" onClick={remove} disabled={saving} className="flex w-full items-center justify-center gap-2 rounded border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-50 disabled:opacity-40"><TrashIcon className="h-4 w-4" />Delete enquiry</button>}
         </aside>
       </section>
       {escalationOpen && <EscalationDialog reference={enquiry.reference} reason={escalationReason} setReason={setEscalationReason} error={actionError} saving={saving} onCancel={() => setEscalationOpen(false)} onConfirm={escalate} />}

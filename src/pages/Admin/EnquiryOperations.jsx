@@ -6,16 +6,17 @@ import {
   ArrowDownTrayIcon, ArrowPathIcon, ArrowRightIcon, ChartBarIcon, ChartPieIcon,
   CheckCircleIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DocumentTextIcon,
   ExclamationTriangleIcon, FunnelIcon, InformationCircleIcon, ListBulletIcon, MagnifyingGlassIcon,
-  PlusCircleIcon, SignalIcon, UserIcon, UsersIcon, XMarkIcon,
+  PlusCircleIcon, SignalIcon, TrashIcon, UserIcon, UsersIcon, XMarkIcon,
 } from '@heroicons/react/24/outline'
 import apiService from '../../services/api.service'
 import EnquiryTriageSummary from '../../components/enquiries/EnquiryTriageSummary'
 import EnquiryAssignDialog from '../../components/enquiries/EnquiryAssignDialog'
 import {
   ENQUIRY_PAGE_SIZE, ENQUIRY_PRIORITIES, ENQUIRY_STATUSES, INITIAL_ENQUIRY_FILTERS,
-  dateTime, enquiriesCsv, enquiryAge, enquiryMetrics, enquiryParams, metricText,
-  priorityLabel, readEnquiryList, statusLabel,
+  confirmEnquiryDeletion, dateTime, deleteEnquiry, enquiriesCsv, enquiryAge,
+  enquiryMetrics, enquiryParams, enquiryReference, metricText, priorityLabel, readEnquiryList, statusLabel,
 } from '../../components/enquiries/enquiryOperations'
+import useCanDeleteEnquiries from '../../components/enquiries/useCanDeleteEnquiries'
 import './EnquiryOperations.css'
 
 const requestError = (error, fallback) => typeof error?.response?.data?.detail === 'string'
@@ -24,6 +25,7 @@ const requestError = (error, fallback) => typeof error?.response?.data?.detail =
 export default function EnquiryOperations() {
   const navigate = useNavigate()
   const user = useSelector(state => state.auth?.user)
+  const canDelete = useCanDeleteEnquiries()
   const [filters, setFilters] = useState(INITIAL_ENQUIRY_FILTERS)
   const [page, setPage] = useState(1)
   const [revision, setRevision] = useState(0)
@@ -36,6 +38,7 @@ export default function EnquiryOperations() {
   const [analytics, setAnalytics] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [deletingId, setDeletingId] = useState(null)
   const exportController = useRef(null)
   const queueNavigation = useRef(null)
   const params = useMemo(() => enquiryParams(filters, page), [filters, page])
@@ -130,6 +133,22 @@ export default function EnquiryOperations() {
     if (window.innerWidth < 1200) requestAnimationFrame(() => document.getElementById('eop-triage-summary-title')?.scrollIntoView({ block: 'start', behavior: 'auto' }))
   }
 
+  const removeEnquiry = async record => {
+    if (deletingId !== null || !(await confirmEnquiryDeletion(record))) return
+    setDeletingId(record.id)
+    setNotice(null)
+    try {
+      const outcome = await deleteEnquiry(record)
+      setRegister(current => ({ ...current, items: current.items.filter(row => row.id !== record.id) }))
+      setSelectedId(undefined)
+      setRevision(value => value + 1)
+      setNotice(outcome === 'deleted' ? { message: `${enquiryReference(record)} was deleted.`, tone: 'success' }
+        : { message: `${enquiryReference(record)} is no longer in this list. It was already deleted or moved.`, tone: 'warning' })
+    } catch (error) {
+      setNotice({ message: error.message, tone: 'error' })
+    } finally { setDeletingId(null) }
+  }
+
   const exportFiltered = async () => {
     if (exporting) return
     exportController.current?.abort()
@@ -214,13 +233,13 @@ export default function EnquiryOperations() {
                   <td><span className={`eop-priority eop-priority--${['urgent', 'high', 'normal', 'low'].includes(row.urgency) ? row.urgency : 'unknown'}`}>{priorityLabel(row.urgency)}</span></td>
                   <td><span className={`eop-status eop-status--${row.status || 'unknown'}`}>{statusLabel(row.status)}</span></td>
                   <td className={row.is_overdue ? 'eop-due eop-overdue' : 'eop-due'}><DueDate value={row.due_at} /></td>
-                  <td><button type="button" className="eop-button eop-open" aria-label={`Open ${row.reference || row.id} summary`} onClick={() => selectRow(row)}>Open</button></td>
+                  <td><button type="button" className="eop-button eop-open" aria-label={`Open ${row.reference || row.id} summary`} onClick={() => selectRow(row)}>Open</button>{canDelete && <button type="button" className="eop-icon-button eop-delete" aria-label={`Delete ${enquiryReference(row)}`} title="Delete enquiry" disabled={deletingId !== null} onClick={event => { event.stopPropagation(); removeEnquiry(row) }}><TrashIcon aria-hidden="true" /></button>}</td>
                 </tr>)}</tbody>
               </table></div>}
         {!loading && !register.error && register.count > 0 && <footer className="eop-pagination"><span>{(page - 1) * ENQUIRY_PAGE_SIZE + 1}–{Math.min(page * ENQUIRY_PAGE_SIZE, register.count)} of {register.count} enquiries</span><div><button type="button" className="eop-icon-button" aria-label="Previous page" disabled={page <= 1} onClick={() => goToPage(page - 1)}><ChevronLeftIcon aria-hidden="true" /></button><span>Page {page} of {totalPages}</span><button type="button" className="eop-icon-button" aria-label="Next page" disabled={page >= totalPages} onClick={() => goToPage(page + 1)}><ChevronRightIcon aria-hidden="true" /></button></div></footer>}
       </section>
 
-      <EnquiryTriageSummary item={selected} detail={detailMatches ? detail.data : null} loading={detailLoading} error={detailMatches ? detail.error : ''} onRetry={() => setDetailRevision(value => value + 1)} onClose={() => setSelectedId(null)} onAssign={record => { if (detailReady) setAssignment({ record, user }) }} onOpen={openDetail} canAssign={detailReady} />
+      <EnquiryTriageSummary item={selected} detail={detailMatches ? detail.data : null} loading={detailLoading} error={detailMatches ? detail.error : ''} onRetry={() => setDetailRevision(value => value + 1)} onClose={() => setSelectedId(null)} onAssign={record => { if (detailReady) setAssignment({ record, user }) }} onOpen={openDetail} canAssign={detailReady} onDelete={canDelete ? removeEnquiry : undefined} deleting={deletingId !== null} />
     </div>
 
     <section className="eop-service-health eop-panel" aria-label="Service health"><h2><SignalIcon aria-hidden="true" />Service health</h2>

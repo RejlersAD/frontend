@@ -110,6 +110,7 @@ export const ADMIN_HELP_ARTICLES = [
       ['New enquiry', 'Creates a request for someone.'],
       ['Overdue', 'Shows requests that have passed their deadline.'],
       ['Export', 'Downloads the filtered list, up to 5,000 requests.'],
+      ['Delete', 'Permanently removes an unwanted request, after you confirm. It cannot be undone.'],
       ['View service analytics', 'Shows response times and results.'],
       ['Clear filters', 'Shows the complete list again.'],
     ],

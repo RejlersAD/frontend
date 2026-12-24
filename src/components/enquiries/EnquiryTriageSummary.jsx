@@ -2,11 +2,11 @@
 import React from 'react';
 import {
   ArrowPathIcon, ArrowRightIcon, CheckCircleIcon, ClipboardDocumentListIcon,
-  InformationCircleIcon, UserPlusIcon, XMarkIcon,
+  InformationCircleIcon, TrashIcon, UserPlusIcon, XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { ENQUIRY_TRIAGE_SUGGESTIONS, enquiryTriageDate, enquiryTriageFacts, enquiryTriageRecord, enquiryTriageTimeline } from './enquiryTriagePresentation';
 
-export default function EnquiryTriageSummary({ item, detail, loading = false, error, onRetry, onClose, onAssign, onOpen, canAssign = false }) {
+export default function EnquiryTriageSummary({ item, detail, loading = false, error, onRetry, onClose, onAssign, onOpen, canAssign = false, onDelete, deleting = false }) {
   const record = enquiryTriageRecord(item, !loading && !error ? detail : null);
   const timeline = enquiryTriageTimeline(record);
   const errorText = typeof error === 'string' ? error : error?.message || 'Could not load enquiry details.';
@@ -46,7 +46,9 @@ export default function EnquiryTriageSummary({ item, detail, loading = false, er
       <section className="eop-triage-description" aria-labelledby="eop-triage-description-title"><h3 id="eop-triage-description-title">Request description</h3>
         <p tabIndex={0} role="region" aria-labelledby="eop-triage-description-title">{description || 'Description not recorded.'}</p>
       </section>
-      <footer className="eop-triage-footer"><button type="button" className="eop-button eop-button--assign" onClick={() => onAssign?.(record)}
+      <footer className="eop-triage-footer">{onDelete && <button type="button" className="eop-button eop-button--delete" onClick={() => onDelete(record)} disabled={deleting}>
+        <TrashIcon aria-hidden="true" />{deleting ? 'Deleting…' : 'Delete'}
+      </button>}<button type="button" className="eop-button eop-button--assign" onClick={() => onAssign?.(record)}
         disabled={canAssign !== true || loading} title={canAssign === true ? 'Assign this enquiry' : 'Assignment is not available for this request.'}>
         <UserPlusIcon aria-hidden="true" />Assign
       </button><button type="button" className="eop-button eop-button--primary" onClick={() => onOpen?.(record)}>

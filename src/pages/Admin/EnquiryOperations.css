@@ -60,13 +60,13 @@
 .eop-table th { height: 31px; padding: 8px 9px; border-bottom: 1px solid var(--eop-border); background: linear-gradient(180deg, var(--eop-subtle), var(--eop-surface)); color: var(--eop-muted); font-size: 8.5px; line-height: 14px; text-transform: uppercase; font-weight: 650; white-space: nowrap; }
 .eop-table th:nth-child(1) { width: 9%; padding-left: 13px; }
 .eop-table th:nth-child(2) { width: 9%; }
-.eop-table th:nth-child(3) { width: 26%; }
+.eop-table th:nth-child(3) { width: 24%; }
 .eop-table th:nth-child(4) { width: 10%; }
 .eop-table th:nth-child(5) { width: 10%; }
 .eop-table th:nth-child(6) { width: 8%; }
 .eop-table th:nth-child(7) { width: 10%; }
 .eop-table th:nth-child(8) { width: 10.5%; }
-.eop-table th:nth-child(9) { width: 7.5%; text-align: right; padding-right: 14px; }
+.eop-table th:nth-child(9) { width: 9.5%; text-align: right; padding-right: 14px; }
 .eop-table td { padding: 8px 9px; height: 53px; vertical-align: middle; border-bottom: 1px solid var(--eop-border); }
 .eop-table td:first-child { padding-left: 13px; }
 .eop-table td:last-child { text-align: right; padding-right: 13px; }
@@ -98,6 +98,8 @@
 .eop-due time { display: flex; flex-wrap: wrap; gap: 0 3px; font-size: 10px; color: inherit; }
 .eop-due time > span { white-space: nowrap; }
 .eop-page .eop-open { min-height: 28px; padding: 4px 11px; border-color: #a3c3ff; color: var(--eop-blue); font-size: 10.5px; }
+.eop-page .eop-delete { width: 28px; height: 28px; margin-left: 6px; vertical-align: middle; color: var(--eop-red); }
+.eop-page .eop-delete:hover:not(:disabled) { background: var(--eop-rose); color: var(--eop-red); border-color: var(--eop-red); }
 .eop-pagination { margin-top: auto; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 12px; color: var(--eop-muted); font-size: 10px; }
 .eop-pagination > div { display: flex; align-items: center; gap: 8px; }
 .eop-icon-button { display: inline-flex; justify-content: center; align-items: center; border: 1px solid var(--eop-border); border-radius: 4px; background: var(--eop-surface); color: var(--eop-muted); padding: 3px; width: 25px; height: 25px; }
@@ -137,6 +139,8 @@
 .eop-triage-footer .eop-button { flex: 1; padding-inline: 10px; min-height: 33px; font-size: 11px; }
 .eop-triage-footer .eop-button--assign { color: var(--eop-blue); border-color: #a3c3ff; }
 .eop-triage-footer .eop-button--primary { flex: 1.25; }
+.eop-page .eop-triage-footer .eop-button--delete { flex: 0 0 auto; color: var(--eop-red); border-color: #f0bcc8; }
+.eop-page .eop-triage-footer .eop-button--delete:hover:not(:disabled) { color: var(--eop-red); background: var(--eop-rose); border-color: var(--eop-red); }
 .eop-triage-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 9px; min-height: 350px; color: var(--eop-muted); }
 .eop-triage-empty > svg { width: 34px; height: 34px; color: var(--eop-blue); }
 .eop-triage-empty h3 { font-size: 14px; color: var(--eop-text); }

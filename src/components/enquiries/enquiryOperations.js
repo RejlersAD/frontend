@@ -1,3 +1,6 @@
+import apiService from '../../services/api.service'
+import { radaiConfirm } from '../../services/radaiDialog'
+
 export const ENQUIRY_STATUSES = [
   ['', 'All statuses'], ['new', 'New'], ['assigned', 'Assigned'], ['in_progress', 'In progress'],
   ['waiting_user', 'Waiting for user'], ['responded', 'Responded'], ['escalated', 'Escalated'],
@@ -58,6 +61,28 @@ export function enquiryMetrics(stats) {
     median: responseCount > 0 ? metricNumber(stats?.median_response_hours) : null,
     responseCount, firstResponseSla: slaCount > 0 && sla !== null && sla <= 100 ? sla : null,
     slaCount, resolvedWeek: metricNumber(stats?.resolved_this_week),
+  }
+}
+export const enquiryReference = record => record.reference || `ENQ-${record.id}`
+
+export const confirmEnquiryDeletion = record => radaiConfirm(
+  `Delete ${enquiryReference(record)} "${record.subject || 'Untitled enquiry'}" from ${record.name || 'an unrecorded requester'}?\n\n`
+  + 'This permanently deletes the enquiry with its replies, notes and attachments. It cannot be undone.\n\n'
+  + 'To keep a record instead, open the enquiry and set its status to Spam.',
+  { confirmLabel: 'Delete permanently', cancelLabel: 'Keep enquiry' },
+)
+
+/** Returns 'deleted', or 'missing' when somebody else already removed or moved it. Throws a readable error otherwise. */
+export async function deleteEnquiry(record) {
+  try {
+    await apiService.delete(`/enquiry/${encodeURIComponent(record.id)}/`, { suppressErrorToast: true })
+    return 'deleted'
+  } catch (error) {
+    const status = error?.response?.status
+    if (status === 404) return 'missing'
+    throw new Error(status === 403 ? `You do not have permission to delete enquiries. ${enquiryReference(record)} was not deleted.`
+      : status ? `${enquiryReference(record)} could not be deleted. Please try again.`
+        : `No answer from the server, so ${enquiryReference(record)} may not have been deleted. Refresh the list to check.`)
   }
 }
 export function enquiriesCsv(items) {
