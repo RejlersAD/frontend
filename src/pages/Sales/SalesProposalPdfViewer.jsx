@@ -177,9 +177,7 @@ function PdfReviewDocument({ url, title, pageNumber, onPageChange, zoom, onZoomC
   useEffect(() => {
     const element = stageRef.current;
     if (!element) return undefined;
-    const measure = () => setWidth(Math.max(0, element.clientWidth - 56));
-    measure();
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     observer.observe(element);
     return () => observer.disconnect();
   }, [custom]);

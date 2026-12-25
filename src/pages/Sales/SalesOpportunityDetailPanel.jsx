@@ -218,8 +218,8 @@ export default function SalesOpportunityDetailPanel({
     if (next < 0) return;
     event.preventDefault();
     activate(tabs[next]);
-    const tabs_list = event.currentTarget.parentElement
-      .querySelectorAll('[role="tab"]');
+    const tabs_list =
+      event.currentTarget.parentElement.querySelectorAll('[role="tab"]');
     tabs_list[next]?.focus();
   };
   if (loading || error || !record)
@@ -467,7 +467,7 @@ export default function SalesOpportunityDetailPanel({
                       Open full record
                     </button>
                   )}
-                
+
                   {secondaryActions.map((action) => (
                     <button
                       key={action.id}
@@ -553,7 +553,13 @@ export default function SalesOpportunityDetailPanel({
             />
           </div>
         )}
-        {activeTab === "Analysis" && <SalesOpportunityAnalysis key={record.id} record={record} onAction={onAction} />}
+        {activeTab === "Analysis" && (
+          <SalesOpportunityAnalysis
+            key={record.id}
+            record={record}
+            onAction={onAction}
+          />
+        )}
         {activeTab === "Kick-off" && (
           <SalesOpportunityKickOff key={record.id} record={record} />
         )}
@@ -854,4 +860,3 @@ SalesOpportunityDetailPanel.propTypes = {
   ),
   locked: PropTypes.bool,
 };
-
