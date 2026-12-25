@@ -8,6 +8,7 @@ import {
 import useModalAccessibility from '../../../hooks/useModalAccessibility'
 import SharedRecordTargetSelector from './SharedRecordTargetSelector'
 import OpportunitySourceSelector from './OpportunitySourceSelector'
+import { getNextProjectCode } from '../../../services/projectControl.service'
 import '../SharedRecordsWorkspace.css'
 
 const FIELD_DEFAULTS = Object.fromEntries(
@@ -66,6 +67,7 @@ export default function ProjectFormModal({
   const [fieldErrors, setFieldErrors] = useState({})
   const [selectedClient, setSelectedClient] = useState(null)
   const [opportunity, setOpportunity] = useState(null)
+  const [suggestedCode, setSuggestedCode] = useState('')
   const dialogRef = useModalAccessibility(open, onClose, submitting)
 
   useEffect(() => {
@@ -75,8 +77,23 @@ export default function ProjectFormModal({
       setFieldErrors({})
       setSelectedClient(null)
       setOpportunity(null)
+      setSuggestedCode('')
     }
   }, [open, initial])
+
+  // Create: Project Code starts with the next company number; people can change it.
+  useEffect(() => {
+    if (!open || mode !== 'create') return undefined
+    const controller = new AbortController()
+    getNextProjectCode({ signal: controller.signal })
+      .then(({ code }) => {
+        if (controller.signal.aborted || !code) return
+        setSuggestedCode(code)
+        setValues(prev => (prev.code ? prev : { ...prev, code }))
+      })
+      .catch(() => {})   // no suggestion: the field stays empty and required, as before
+    return () => controller.abort()
+  }, [open, mode])
 
   if (!open) return null
 
@@ -115,8 +132,11 @@ export default function ProjectFormModal({
     setSubmitting(true)
     setServerError(null)
     try {
+      const fields = stripBlanks(values)
+      // The suggested number is assigned again by the server at save, so two people never get the same one.
+      if (mode === 'create' && suggestedCode && fields.code === suggestedCode) delete fields.code
       await onSubmit({
-        ...stripBlanks(values),
+        ...fields,
         // From an opportunity the server sets the client from it; otherwise the chosen client record.
         ...(mode === 'create' && opportunity ? { source_opportunity_id: opportunity.id }
           : mode === 'create' && selectedClient ? { client_id: selectedClient.id } : {}),
@@ -177,7 +197,10 @@ export default function ProjectFormModal({
                 <legend className="text-sm font-semibold text-slate-700 mb-3">{section.title}</legend>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   {mode === 'create' && section.fields.some(field => field.name === 'client_name') && <div className="sm:col-span-3"><SharedRecordTargetSelector kind="client" value={selectedClient} disabled={submitting || Boolean(opportunity)} onChange={client => { setSelectedClient(client); if (client) setField('client_name', client.label) }} /></div>}
-                  {section.fields.map((f) => (
+                  {section.fields.map((field) => {
+                    const f = mode === 'create' && field.name === 'code' && suggestedCode
+                      ? { ...field, help: 'Next free number. You can change it.' } : field
+                    return (
                     <div
                       key={f.name}
                       className={f.colSpan === 3 ? 'sm:col-span-3' : f.colSpan === 2 ? 'sm:col-span-2' : ''}
@@ -202,7 +225,8 @@ export default function ProjectFormModal({
                         <p id={`project-field-${f.name}-description`} className="mt-1 text-xs text-rose-700">{fieldErrors[f.name]}</p>
                       )}
                     </div>
-                  ))}
+                    )
+                  })}
                 </div>
               </fieldset>
             ))}

@@ -16,6 +16,8 @@ export const getPhaseFlags = () => unwrap(apiClient.get(EP.phaseFlags))
 export const listProjects     = (params)    => unwrap(apiClient.get(EP.projects, { params }))
 export const getProject       = (id)        => unwrap(apiClient.get(`${EP.projects}${id}/`))
 export const createProject    = (payload)   => unwrap(apiClient.post(EP.projects, payload))
+// The next company project number (59 + five digits). The server assigns it again when a create sends no code.
+export const getNextProjectCode = (options = {}) => unwrap(apiClient.get(`${EP.projects}next-code/`, { signal: options.signal }))
 export const updateProject    = (id, body)  => unwrap(apiClient.patch(`${EP.projects}${id}/`, body))
 export const deleteProject    = (id, expectedUpdatedAt) => unwrap(apiClient.delete(`${EP.projects}${id}/`, {
   data: { permanent: true, expected_updated_at: expectedUpdatedAt }, suppressErrorToast: true,
