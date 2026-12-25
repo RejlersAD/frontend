@@ -935,6 +935,16 @@ class SalesService {
     ).data;
   }
 
+  // Opportunities from the proposal stage onward that have no project yet (Create Project → Start from opportunity).
+  async getProjectCandidates(search = "", options = {}) {
+    return (
+      await apiClient.get(`${BASE_URL}/deals/project-candidates/`, {
+        params: search ? { search } : {},
+        signal: options.signal,
+      })
+    ).data;
+  }
+
   // ============================================================================
   // SALES LETTERS
   // ============================================================================
