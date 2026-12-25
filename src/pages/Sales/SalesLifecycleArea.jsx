@@ -1635,17 +1635,20 @@ function SalesAreaWorkspace({ area, workspaceCounts, setWorkspaceCounts }) {
       return showAction(
         {
           title: "Convert to project",
-          submitLabel: "Create project",
-          description:
-            "Conversion requires an approved award and Project Manager-accepted handover.",
-          fields: [
-            {
-              name: "project_code",
-              label: "Reserved project code",
-              required: true,
-            },
-            { name: "project_name", label: "Project name" },
-          ],
+          submitLabel: record.pre_award_project ? "Convert to project" : "Create project",
+          description: record.pre_award_project
+            ? "Conversion requires an approved award and Project Manager-accepted handover. This opportunity already has a project created before award; conversion uses that project and keeps its code and name."
+            : "Conversion requires an approved award and Project Manager-accepted handover.",
+          fields: record.pre_award_project
+            ? []
+            : [
+                {
+                  name: "project_code",
+                  label: "Reserved project code",
+                  required: true,
+                },
+                { name: "project_name", label: "Project name" },
+              ],
           execute: (values) =>
             salesService.convertToProject(
               actionId === "convert_handover" ? record.opportunity : record.id,

@@ -7,7 +7,23 @@ import {
 } from '../../../config/projectControl.config'
 import useModalAccessibility from '../../../hooks/useModalAccessibility'
 import SharedRecordTargetSelector from './SharedRecordTargetSelector'
+import OpportunitySourceSelector from './OpportunitySourceSelector'
 import '../SharedRecordsWorkspace.css'
+
+const FIELD_DEFAULTS = Object.fromEntries(
+  PROJECT_FORM_SECTIONS.flatMap(section => section.fields.map(f => [f.name, f.defaultValue ?? ''])),
+)
+
+// Fill only fields the person has not changed (blank or still the form default).
+const fillFromOpportunity = (values, prefill = {}) => {
+  const next = { ...values }
+  Object.entries(prefill).forEach(([name, value]) => {
+    if (!(name in FIELD_DEFAULTS) || value === '' || value === null || value === undefined) return
+    const current = values[name]
+    if (current === '' || current === null || current === undefined || current === FIELD_DEFAULTS[name]) next[name] = value
+  })
+  return next
+}
 
 const buildInitial = (project) => {
   const base = {}
@@ -49,6 +65,7 @@ export default function ProjectFormModal({
   const [serverError, setServerError] = useState(null)
   const [fieldErrors, setFieldErrors] = useState({})
   const [selectedClient, setSelectedClient] = useState(null)
+  const [opportunity, setOpportunity] = useState(null)
   const dialogRef = useModalAccessibility(open, onClose, submitting)
 
   useEffect(() => {
@@ -57,6 +74,7 @@ export default function ProjectFormModal({
       setServerError(null)
       setFieldErrors({})
       setSelectedClient(null)
+      setOpportunity(null)
     }
   }, [open, initial])
 
@@ -66,6 +84,14 @@ export default function ProjectFormModal({
     ...prev, [name]: value,
     ...(mode === 'create' && name === 'project_type' && value !== 'engineering' && !prev.scope_type ? { scope_type: 'other' } : {}),
   }))
+
+  const chooseOpportunity = (choice) => {
+    setOpportunity(choice)
+    if (!choice) return
+    setValues(prev => fillFromOpportunity(prev, choice.prefill))
+    setSelectedClient(choice.client)
+    if (choice.client?.label) setField('client_name', choice.client.label)
+  }
 
   const validate = () => {
     const errs = {}
@@ -91,7 +117,9 @@ export default function ProjectFormModal({
     try {
       await onSubmit({
         ...stripBlanks(values),
-        ...(mode === 'create' && selectedClient ? { client_id: selectedClient.id } : {}),
+        // From an opportunity the server sets the client from it; otherwise the chosen client record.
+        ...(mode === 'create' && opportunity ? { source_opportunity_id: opportunity.id }
+          : mode === 'create' && selectedClient ? { client_id: selectedClient.id } : {}),
         custom_fields: {
           ...project?.custom_fields,
           project_type: values.project_type,
@@ -108,7 +136,7 @@ export default function ProjectFormModal({
           fe[k] = Array.isArray(v) ? v.join(', ') : String(v)
         })
         setFieldErrors((prev) => ({ ...prev, ...fe }))
-        setServerError(data.detail || 'Please correct the highlighted fields.')
+        setServerError(data.detail || fe.source_opportunity_id || fe.client_id || 'Please correct the highlighted fields.')
       } else {
         setServerError(err?.message || 'Failed to save project.')
       }
@@ -142,11 +170,13 @@ export default function ProjectFormModal({
               </div>
             )}
 
+            {mode === 'create' && <div><OpportunitySourceSelector value={opportunity} disabled={submitting} onChange={chooseOpportunity} /></div>}
+
             {PROJECT_FORM_SECTIONS.map((section) => (
               <fieldset key={section.id} className="border-t border-slate-100 pt-4 first:border-0 first:pt-0">
                 <legend className="text-sm font-semibold text-slate-700 mb-3">{section.title}</legend>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  {mode === 'create' && section.fields.some(field => field.name === 'client_name') && <div className="sm:col-span-3"><SharedRecordTargetSelector kind="client" value={selectedClient} disabled={submitting} onChange={client => { setSelectedClient(client); if (client) setField('client_name', client.label) }} /></div>}
+                  {mode === 'create' && section.fields.some(field => field.name === 'client_name') && <div className="sm:col-span-3"><SharedRecordTargetSelector kind="client" value={selectedClient} disabled={submitting || Boolean(opportunity)} onChange={client => { setSelectedClient(client); if (client) setField('client_name', client.label) }} /></div>}
                   {section.fields.map((f) => (
                     <div
                       key={f.name}
