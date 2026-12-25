@@ -11,7 +11,7 @@ const candidate = {
     contract_value: '950000.00', currency: 'USD' },
 }
 
-async function prepare(page) {
+async function prepare(page, { nextCode = '5901227' } = {}) {
   const unexpected = [], requests = [], errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(() => { localStorage.setItem('radai_access_token', 'synthetic-session') })
@@ -22,6 +22,10 @@ async function prepare(page) {
       const search = (url.searchParams.get('search') || '').toLowerCase()
       const results = !search || candidate.label.toLowerCase().includes(search) ? [candidate] : []
       await route.fulfill({ status: 200, json: { results, has_more: false } }); return
+    }
+    if (url.pathname.endsWith('/projects/next-code/')) {
+      requests.push(url.pathname)
+      await route.fulfill(nextCode ? { status: 200, json: { code: nextCode } } : { status: 403, json: { detail: 'No access.' } }); return
     }
     if (url.pathname.endsWith('/projects/shared-record-targets/')) {
       await route.fulfill({ status: 200, json: { results: [], has_more: false } }); return
@@ -46,7 +50,7 @@ test('choosing an opportunity fills the empty fields, keeps typed ones and locks
   await choose(page)
   await expect(dialog(page).getByRole('status').first()).toContainText('Linked to Q-SYN-1 · Proposal (pre-award)')
   await expect(field(page, 'Project Name')).toHaveValue('Name typed by hand')
-  await expect(field(page, 'Project Code')).toHaveValue('')
+  await expect(field(page, 'Project Code')).toHaveValue('5901227')   // the opportunity does not set the code
   await expect(field(page, 'Start Date')).toHaveValue('2027-01-01')
   await expect(field(page, 'End Date')).toHaveValue('2027-06-30')
   await expect(field(page, 'Contract Value')).toHaveValue('950000.00')
@@ -76,6 +80,30 @@ test('clearing the opportunity unlocks the client and sends no link', async ({ p
   await dialog(page).getByRole('button', { name: /save/i }).click()
   await expect.poll(() => page.evaluate(() => window.submitted.length)).toBe(1)
   expect((await page.evaluate(() => window.submitted))[0]).not.toHaveProperty('source_opportunity_id')
+})
+
+test('Project Code starts with the next number; kept, the server assigns it; typed, it is sent', async ({ page }) => {
+  await prepare(page)
+  await expect(field(page, 'Project Code')).toHaveValue('5901227')
+  await expect(dialog(page).getByText('Next free number. You can change it.')).toBeVisible()
+  await field(page, 'Project Name').fill('Invented project')
+  await dialog(page).getByRole('button', { name: /save/i }).click()
+  await expect.poll(() => page.evaluate(() => window.submitted.length)).toBe(1)
+  expect((await page.evaluate(() => window.submitted))[0]).not.toHaveProperty('code')
+  await field(page, 'Project Code').fill('FIN-RESERVED-7')
+  await dialog(page).getByRole('button', { name: /save/i }).click()
+  await expect.poll(() => page.evaluate(() => window.submitted.length)).toBe(2)
+  expect((await page.evaluate(() => window.submitted))[1].code).toBe('FIN-RESERVED-7')
+})
+
+test('without a suggested number the code stays empty and required', async ({ page }) => {
+  await prepare(page, { nextCode: null })
+  await expect(field(page, 'Project Code')).toHaveValue('')
+  await expect(dialog(page).getByText('Unique short code')).toBeVisible()
+  await field(page, 'Project Name').fill('Invented project')
+  await dialog(page).getByRole('button', { name: /save/i }).click()
+  await expect(dialog(page).getByText('Project Code is required')).toBeVisible()
+  expect(await page.evaluate(() => window.submitted.length)).toBe(0)
 })
 
 test('search narrows the list; the row fits without page overflow and passes axe', async ({ page }) => {
