@@ -45,6 +45,69 @@ class SalesService {
     ).data;
   }
 
+  // Internal bid kick-off meeting (KOM) of an opportunity.
+  kickOffUrl(id, komId = "", action = "") {
+    const base = `${BASE_URL}/deals/${encodeURIComponent(id)}/kick-off/`;
+    return komId ? `${base}${encodeURIComponent(komId)}/${action ? `${action}/` : ""}` : base;
+  }
+
+  async getKickOff(id, signal) {
+    return (await apiClient.get(this.kickOffUrl(id), { ...EMAIL_REQUEST_OPTIONS, signal })).data;
+  }
+
+  async startKickOff(id) {
+    return (await apiClient.post(this.kickOffUrl(id), {}, EMAIL_REQUEST_OPTIONS)).data;
+  }
+
+  async updateKickOff(id, komId, changes) {
+    return (await apiClient.patch(this.kickOffUrl(id, komId), changes, EMAIL_REQUEST_OPTIONS)).data;
+  }
+
+  async refreshKickOffAgenda(id, komId, rowVersion) {
+    return (
+      await apiClient.post(this.kickOffUrl(id, komId, "refresh-agenda"), { row_version: rowVersion },
+        EMAIL_REQUEST_OPTIONS)
+    ).data;
+  }
+
+  async approveKickOff(id, komId, rowVersion) {
+    return (
+      await apiClient.post(this.kickOffUrl(id, komId, "approve"), { row_version: rowVersion },
+        { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD })
+    ).data;
+  }
+
+  /** Generate the KOM PowerPoint (draft: send its row_version; approved revision: no body needed). */
+  async createKickOffPresentation(id, komId, rowVersion) {
+    const body = rowVersion === undefined ? {} : { row_version: rowVersion };
+    return (
+      await apiClient.post(this.kickOffUrl(id, komId, "presentation"), body,
+        { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD })
+    ).data;
+  }
+
+  /** The filed KOM PowerPoint as PDF pages, shown before download: a Blob. */
+  async getKickOffPresentationPreview(id, komId, { signal } = {}) {
+    try {
+      const response = await apiClient.get(this.kickOffUrl(id, komId, "presentation-preview"), {
+        ...EMAIL_REQUEST_OPTIONS,
+        responseType: "blob",
+        timeout: API_TIMEOUT_UPLOAD,
+        signal,
+      });
+      return response.data;
+    } catch (error) {
+      if (error.response?.data instanceof Blob) {
+        try {
+          error.response.data = JSON.parse(await error.response.data.text());
+        } catch {
+          /* Keep the safe generic message for a non-JSON response. */
+        }
+      }
+      throw error;
+    }
+  }
+
   async getOpportunityAnalysisSources(id, offset = 0, signal) {
     return (
       await apiClient.get(`${BASE_URL}/deals/${id}/analysis/sources/`, {

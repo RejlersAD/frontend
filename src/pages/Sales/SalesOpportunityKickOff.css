@@ -1,0 +1,28 @@
+﻿.sok-panel { display: grid; gap: 12px; min-width: 0; padding: 14px 0; }
+.sok-bar, .sok-controls, .sok-pager, .sok-feedback {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.sok-bar { justify-content: space-between; }
+.sok-bar h3 { margin: 0; font-size: 16px; color: #142448; }
+.sok-bar span, .sok-pager { color: #475467; font-size: 12px; }
+.sok-feedback { color: #963133; }
+.sok-viewer, .sok-panel > .sok-placeholder {
+  overflow: hidden; border: 1px solid #dce3ee; border-radius: 8px;
+}
+.sok-screen { min-width: 0; }
+.sok-placeholder {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; min-height: 164px; height: 100%; margin: 0; padding: 12px;
+  text-align: center; background: #f5f7fb; color: #53627a;
+}
+.sok-placeholder p { margin: 0; }
+.sok-viewer .sales-proposal-pdf-viewer { display: block; height: auto; min-height: 0; }
+.sok-viewer .sppdf-navigation, .sok-viewer .sppdf-page-caption { display: none; }
+.sok-viewer .sppdf-stage {
+  height: auto; min-height: 0; padding: 0; overflow: hidden; scrollbar-gutter: auto;
+}
+.sok-viewer .sppdf-stage:has(.sppdf-loading) { aspect-ratio: 16 / 9; }
+.sok-viewer .sppdf-paper { box-shadow: none; }
+.sok-pager { justify-content: center; padding: 5px; border-top: 1px solid #dce3ee; }
+.sok-pager span { min-width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
+.sok-panel button:disabled { opacity: .5; cursor: default; }

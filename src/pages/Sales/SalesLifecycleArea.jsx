@@ -27,6 +27,7 @@ import {
 } from "@heroicons/react/24/outline";
 
 import salesService from "../../services/sales.service";
+import { getNextProjectCode } from "../../services/projectControl.service";
 import SalesActionDialog from "./SalesActionDialog";
 import SalesBidDecisionDialog from "./SalesBidDecisionDialog";
 import SalesOpportunityHistory from "./SalesOpportunityHistory";
@@ -1631,7 +1632,23 @@ function SalesAreaWorkspace({ area, workspaceCounts, setWorkspaceCounts }) {
         },
         { outcome: "lost" },
       );
-    if (actionId === "convert_project" || actionId === "convert_handover")
+    if (actionId === "convert_project" || actionId === "convert_handover") {
+      // The code field starts with the next company project number (people can change it). Kept as is,
+      // or left empty, the server assigns the next number at conversion.
+      const convertKey = {};
+      let suggested = "";
+      if (!record.pre_award_project)
+        getNextProjectCode()
+          .then(({ code }) => {
+            if (!code) return;
+            suggested = code;
+            setActionValues((prev) =>
+              prev._convertKey === convertKey && !prev.project_code
+                ? { ...prev, project_code: code }
+                : prev,
+            );
+          })
+          .catch(() => {});   // no Project Control access: the field stays empty
       return showAction(
         {
           title: "Convert to project",
@@ -1644,19 +1661,28 @@ function SalesAreaWorkspace({ area, workspaceCounts, setWorkspaceCounts }) {
             : [
                 {
                   name: "project_code",
-                  label: "Reserved project code",
-                  required: true,
+                  label: "Project code",
+                  help: "Next free number. You can change it. Left empty, the next number is assigned.",
                 },
                 { name: "project_name", label: "Project name" },
               ],
-          execute: (values) =>
-            salesService.convertToProject(
+          execute: (values) => {
+            const code = String(values.project_code || "").trim();
+            return salesService.convertToProject(
               actionId === "convert_handover" ? record.opportunity : record.id,
-              values,
-            ),
+              {
+                ...(code && code !== suggested ? { project_code: code } : {}),
+                project_name: values.project_name,
+              },
+            );
+          },
         },
-        { project_name: record.opportunity_name || record.deal_name || "" },
+        {
+          project_name: record.opportunity_name || record.deal_name || "",
+          _convertKey: convertKey,
+        },
       );
+    }
     if (actionId === "approve_proposal")
       return showAction({
         title: "Review and approve proposal",

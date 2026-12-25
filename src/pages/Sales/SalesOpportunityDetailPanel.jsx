@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import SalesOpportunityHistory from "./SalesOpportunityHistory";
 import SalesOpportunityAnalysis from "./SalesOpportunityAnalysis.jsx";
+import SalesOpportunityKickOff from "./SalesOpportunityKickOff.jsx";
 import SalesOpportunityWorkspace from "./SalesOpportunityWorkspace.jsx";
 import { opportunityMoney } from "./salesOpportunityRegistration";
 import {
@@ -54,7 +55,7 @@ const scopeLabels = {
   epcm: "EPCM",
   pmc: "PMC",
 };
-const tabs = ["Overview", "Analysis", "Activity"];
+const tabs = ["Overview", "Analysis", "Kick-off", "Activity"];
 const formatDate = (value, includeTime = false) => {
   const raw = text(value);
   if (!raw) return "Not provided";
@@ -553,6 +554,9 @@ export default function SalesOpportunityDetailPanel({
           </div>
         )}
         {activeTab === "Analysis" && <SalesOpportunityAnalysis key={record.id} record={record} onAction={onAction} />}
+        {activeTab === "Kick-off" && (
+          <SalesOpportunityKickOff key={record.id} record={record} />
+        )}
         {activeTab === "Overview" && (
           <>
             <Section number={1} title="Identity">
