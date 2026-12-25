@@ -77,6 +77,37 @@ class SalesService {
     ).data;
   }
 
+  /** Generate the KOM PowerPoint (draft: send its row_version; approved revision: no body needed). */
+  async createKickOffPresentation(id, komId, rowVersion) {
+    const body = rowVersion === undefined ? {} : { row_version: rowVersion };
+    return (
+      await apiClient.post(this.kickOffUrl(id, komId, "presentation"), body,
+        { ...EMAIL_REQUEST_OPTIONS, timeout: API_TIMEOUT_UPLOAD })
+    ).data;
+  }
+
+  /** The filed KOM PowerPoint as PDF pages, shown before download: a Blob. */
+  async getKickOffPresentationPreview(id, komId, { signal } = {}) {
+    try {
+      const response = await apiClient.get(this.kickOffUrl(id, komId, "presentation-preview"), {
+        ...EMAIL_REQUEST_OPTIONS,
+        responseType: "blob",
+        timeout: API_TIMEOUT_UPLOAD,
+        signal,
+      });
+      return response.data;
+    } catch (error) {
+      if (error.response?.data instanceof Blob) {
+        try {
+          error.response.data = JSON.parse(await error.response.data.text());
+        } catch {
+          /* Keep the safe generic message for a non-JSON response. */
+        }
+      }
+      throw error;
+    }
+  }
+
   async getOpportunityAnalysisSources(id, offset = 0, signal) {
     return (
       await apiClient.get(`${BASE_URL}/deals/${id}/analysis/sources/`, {

@@ -32,10 +32,39 @@ export function formFromDraft(draft) {
       reference: row.reference || "",
       justification: row.justification || "",
     })),
+    included: Object.fromEntries(
+      (draft?.agenda || []).filter((item) => item.optional).map((item) => [item.key, Boolean(item.included)]),
+    ),
+    compliance: Object.fromEntries(
+      Object.entries(draft?.compliance || {}).map(([id, row]) => [id, { status: row.status, note: row.note || "" }]),
+    ),
+    clarifications: (draft?.clarifications || []).map((row) => ({
+      id: row.id || "",
+      question: row.question || "",
+      include: row.include !== false,
+      origin: row.origin || "team",
+      source_file: row.source_file || "",
+      source_page: row.source_page || "",
+    })),
+    actions: (draft?.actions || []).map((row) => ({
+      id: row.id || "",
+      task: row.task || "",
+      owner: row.owner || "",
+      due: row.due || "",
+      status: row.status || "open",
+      agenda_key: row.agenda_key || "",
+      origin: row.origin || "team",
+    })),
   };
 }
 
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+
+/** Compliance entries the API keeps: a status other than "open" or a note. */
+const keptCompliance = (compliance) =>
+  Object.fromEntries(
+    Object.entries(compliance).filter(([, row]) => row.status !== "open" || row.note.trim()),
+  );
 
 /** Only the changed parts of the form, in the API's PATCH shape (without row_version). */
 export function changedFields(draft, form) {
@@ -49,8 +78,45 @@ export function changedFields(draft, form) {
     Object.entries(form.notes).filter(([key, value]) => value !== (saved.notes[key] ?? "")),
   );
   if (Object.keys(notes).length) changes.agenda_notes = notes;
+  const included = Object.fromEntries(
+    Object.entries(form.included || {}).filter(([key, value]) => value !== saved.included[key]),
+  );
+  if (Object.keys(included).length) changes.agenda_included = included;
   if (!same(form.decisions, saved.decisions)) changes.decisions = form.decisions;
+  const compliance = keptCompliance(form.compliance || {});
+  if (!same(compliance, keptCompliance(saved.compliance))) changes.compliance = compliance;
+  if (!same(form.clarifications, saved.clarifications)) changes.clarifications = form.clarifications;
+  if (!same(form.actions, saved.actions)) changes.actions = form.actions;
   return changes;
+}
+
+export const emptyAction = () => ({
+  id: "",
+  task: "",
+  owner: "",
+  due: "",
+  status: "open",
+  agenda_key: "",
+  origin: "team",
+});
+
+export const emptyQuestion = () => ({
+  id: "",
+  question: "",
+  include: true,
+  origin: "team",
+  source_file: "",
+  source_page: "",
+});
+
+/** {status key: count} of the listed requirements; a requirement without an entry is "open". */
+export function complianceTally(items, compliance) {
+  const tally = {};
+  (items || []).forEach((row) => {
+    const status = compliance?.[row.id]?.status || "open";
+    tally[status] = (tally[status] || 0) + 1;
+  });
+  return tally;
 }
 
 export const emptyDecision = () => ({

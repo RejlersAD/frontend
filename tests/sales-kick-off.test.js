@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   changedFields,
+  complianceTally,
+  emptyAction,
   errorMessage,
   formFromDraft,
   fromLocalInput,
@@ -38,6 +40,38 @@ test('meeting time round-trips between the input and the API', () => {
   assert.equal(toLocalInput(iso), '2027-01-10T09:30');
   assert.equal(fromLocalInput(''), null);
   assert.equal(toLocalInput('not a date'), '');
+});
+
+const FULL = {
+  ...DRAFT,
+  agenda: [...DRAFT.agenda, { key: 'objectives', title: 'Objectives', optional: true, included: false, notes: '' }],
+  compliance: { 'TR-2': { status: 'comply', note: 'In scope' } },
+  clarifications: [{ id: 'Q-1', question: 'How many trains?', include: true, origin: 'tender',
+    source_file: 'SOW.pdf', source_page: 'p. 4' }],
+  actions: [{ id: 'A-1', task: 'Submit the proposal', owner: '', due: '2027-03-15', status: 'open',
+    agenda_key: 'schedule', origin: 'suggested' }],
+};
+
+test('team entries are sent only when they change', () => {
+  assert.deepEqual(changedFields(FULL, formFromDraft(FULL)), {});
+  const form = formFromDraft(FULL);
+  form.included = { objectives: true };
+  form.compliance = { ...form.compliance, 'TR-1': { status: 'open', note: '' } };   // still "open": not sent
+  assert.deepEqual(changedFields(FULL, form), { agenda_included: { objectives: true } });
+  form.compliance = { ...form.compliance, 'TR-1': { status: 'deviation', note: '' } };
+  form.actions = [{ ...form.actions[0], owner: 'Kim Lead' }, emptyAction()];
+  form.clarifications = [{ ...form.clarifications[0], include: false }];
+  const changes = changedFields(FULL, form);
+  assert.deepEqual(changes.compliance, { 'TR-2': { status: 'comply', note: 'In scope' },
+    'TR-1': { status: 'deviation', note: '' } });
+  assert.equal(changes.actions[0].owner, 'Kim Lead');
+  assert.equal(changes.actions.length, 2);
+  assert.equal(changes.clarifications[0].include, false);
+});
+
+test('compliance tally counts requirements without a status as open', () => {
+  const items = [{ id: 'TR-1' }, { id: 'TR-2' }, { id: 'TR-3' }];
+  assert.deepEqual(complianceTally(items, FULL.compliance), { open: 2, comply: 1 });
 });
 
 test('status line and error messages', () => {

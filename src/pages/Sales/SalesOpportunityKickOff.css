@@ -1,162 +1,28 @@
-/* Kick-off tab inside the opportunity panel: only the panel body scrolls, nothing overflows sideways. */
-.sok {
-  min-width: 0;
-  padding-bottom: 8px;
+﻿.sok-panel { display: grid; gap: 12px; min-width: 0; padding: 14px 0; }
+.sok-bar, .sok-controls, .sok-pager, .sok-feedback {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
 }
-.sok input,
-.sok select,
-.sok textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid #d0d9e5;
-  border-radius: 4px;
-  background: #fff;
-  color: #101828;
-  font: inherit;
-  font-size: 12px;
+.sok-bar { justify-content: space-between; }
+.sok-bar h3 { margin: 0; font-size: 16px; color: #142448; }
+.sok-bar span, .sok-pager { color: #475467; font-size: 12px; }
+.sok-feedback { color: #963133; }
+.sok-viewer, .sok-panel > .sok-placeholder {
+  overflow: hidden; border: 1px solid #dce3ee; border-radius: 8px;
 }
-.sok textarea {
-  resize: vertical;
-  margin-top: 4px;
+.sok-screen { min-width: 0; }
+.sok-placeholder {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; min-height: 164px; height: 100%; margin: 0; padding: 12px;
+  text-align: center; background: #f5f7fb; color: #53627a;
 }
-.sok input:disabled,
-.sok select:disabled,
-.sok textarea:disabled {
-  background: #f6f8fb;
-  color: #475467;
+.sok-placeholder p { margin: 0; }
+.sok-viewer .sales-proposal-pdf-viewer { display: block; height: auto; min-height: 0; }
+.sok-viewer .sppdf-navigation, .sok-viewer .sppdf-page-caption { display: none; }
+.sok-viewer .sppdf-stage {
+  height: auto; min-height: 0; padding: 0; overflow: hidden; scrollbar-gutter: auto;
 }
-.sok-status {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 8px 0;
-  border-bottom: 1px solid #e6ecf3;
-  color: #344054;
-  font-size: 12px;
-  font-weight: 600;
-}
-.sok-actions,
-.sok-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.sok-footer {
-  justify-content: flex-end;
-  padding: 8px 0;
-}
-.sok-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 4px;
-}
-.sok-grid label span {
-  display: block;
-  color: #475467;
-  font-size: 11px;
-}
-.sok-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: center;
-  margin-top: 4px;
-}
-.sok-heading-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-.sok-subheading,
-.sok-item h4 {
-  margin: 8px 0 2px;
-  color: #344054;
-  font-size: 12px;
-  font-weight: 600;
-}
-.sok-item + .sok-item {
-  border-top: 1px dashed #edf1f6;
-}
-.sok-facts,
-.sok-decisions {
-  margin: 2px 0;
-  padding-left: 16px;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.sok-decisions p {
-  margin: 1px 0;
-}
-.sok-source,
-.sok-hint {
-  color: #667085;
-  font-size: 11px;
-}
-.sok-hint {
-  margin: 0 0 4px;
-}
-.sok-empty,
-.sok-line,
-.sok-notes {
-  margin: 2px 0;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.sok-empty {
-  color: #667085;
-  font-style: italic;
-}
-.sok-notes {
-  white-space: pre-wrap;
-}
-.sok-decision {
-  padding: 6px 0;
-  border-bottom: 1px dashed #edf1f6;
-}
-.sok-link,
-.sok-icon {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: 3px;
-  background: transparent;
-  color: #1757bd;
-  font-size: 12px;
-  cursor: pointer;
-}
-.sok-icon {
-  color: #667085;
-}
-.sok-link:disabled,
-.sok-icon:disabled {
-  color: #98a2b3;
-  cursor: default;
-}
-.sok-link svg,
-.sok-icon svg {
-  width: 13px;
-  height: 13px;
-}
-.sok-warning,
-.sok-error {
-  margin: 6px 0;
-  padding: 5px 8px;
-  border-radius: 4px;
-  font-size: 12px;
-}
-.sok-warning {
-  background: #fff8e6;
-  color: #8a5a00;
-}
-.sok-error {
-  background: #fff0f0;
-  color: #a7363b;
-}
+.sok-viewer .sppdf-stage:has(.sppdf-loading) { aspect-ratio: 16 / 9; }
+.sok-viewer .sppdf-paper { box-shadow: none; }
+.sok-pager { justify-content: center; padding: 5px; border-top: 1px solid #dce3ee; }
+.sok-pager span { min-width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
+.sok-panel button:disabled { opacity: .5; cursor: default; }
