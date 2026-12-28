@@ -31,8 +31,14 @@ const scopeTypes = [
   "other",
 ];
 const currencies = ["AED", "USD", "EUR", "GBP", "SAR", "QAR"];
+// Shown in this order (the server's list order would put "Others" mid-list).
 const manualOpportunityTypes = new Set([
   "eoi",
+  "rft",
+  "rfp",
+  "itt",
+  "rfi",
+  "pqq",
   "budgetary",
   "technical",
   "commercial",
@@ -97,6 +103,7 @@ export default function SalesEmailOpportunityForm({
   classificationCode,
   manual = false,
   frameworks = [],
+  onFormInput = undefined,
 }) {
   const headingId = useId();
   const descriptionId = useId();
@@ -105,9 +112,9 @@ export default function SalesEmailOpportunityForm({
   const extracted = information || {};
   const registration = useSalesRegistrationOptions();
   const opportunityTypes = manual
-    ? registration.opportunityTypes.filter((option) =>
-        manualOpportunityTypes.has(option.value),
-      )
+    ? [...manualOpportunityTypes]
+        .map((value) => registration.opportunityTypes.find((option) => option.value === value))
+        .filter(Boolean)
     : registration.opportunityTypes;
   const [owner, setOwner] = useState("");
   const ownerInitialized = useRef(false);
@@ -245,7 +252,11 @@ export default function SalesEmailOpportunityForm({
             <XMarkIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         </header>
-        <form onSubmit={onSubmit} className="min-h-0 overflow-y-auto p-5">
+        <form
+          onSubmit={onSubmit}
+          onInput={onFormInput}
+          className="min-h-0 overflow-y-auto p-5"
+        >
           {error && (
             <p
               role="alert"
@@ -688,6 +699,7 @@ SalesEmailOpportunityForm.propTypes = {
   reloadingEmail: PropTypes.bool,
   reviewPanel: PropTypes.node,
   requireSourceReload: PropTypes.bool,
+  onFormInput: PropTypes.func,
 };
 SalesEmailOpportunityForm.defaultProps = {
   subject: "",

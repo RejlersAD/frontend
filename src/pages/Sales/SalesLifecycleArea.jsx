@@ -79,7 +79,7 @@ const AREAS = {
     ],
     editFields: [
       ["deal_name", "Opportunity name"],
-      ["opportunity_type", "Opportunity type", "select", ["", "eoi", "budgetary", "technical", "commercial", "techno_commercial", "other", "tender", "rfq", "direct_enquiry"]
+      ["opportunity_type", "Opportunity type", "select", ["", "eoi", "budgetary", "technical", "commercial", "techno_commercial", "other", "tender", "rft", "rfp", "itt", "rfq", "rfi", "pqq", "direct_enquiry"]
 ],
       ["open_date", "Open date", "date"],
       ["submission_due_date", "Due date", "date"],
@@ -462,6 +462,9 @@ const opportunityTypeText = (typeValue) => {
   const value = String(typeValue || "").toLowerCase();
   if (value === "eoi") return "EOI (Expression of Interest)";
   if (value === "rfq") return "RFQ";
+  const requests = { rft: "RFT (Request for Tender)", rfp: "RFP (Request for Proposal)", itt: "ITT (Invitation to Tender)",
+    rfi: "RFI (Request for Information)", pqq: "PQQ (Prequalification)" };
+  if (requests[value]) return requests[value];
   return label(typeValue || "Not provided");
 };
 
@@ -585,8 +588,19 @@ const lifecycleActions = (area, record) => {
       );
     if (record.stage === "awarded")
       actions.push({ id: "convert_project", label: "Convert to project" });
-    // Prepare Letter actions - available after bid decision
-    if (record.bid_decision === "bid" || record.bid_decision === "conditional_bid") {
+    // Request type decides the preparation workflow (backend request_routing).
+    const routing = record.request_routing || null;
+    const open = !["awarded", "converted", "lost", "no_bid", "cancelled"].includes(record.stage);
+    if (open && routing?.progress_suggestion?.to)
+      actions.push({ id: "request_type_progress", label: `Progress to ${String(routing.progress_suggestion.to).toUpperCase()}` });
+    if (open && routing && (routing.needs_review || routing.workflow === "unconfirmed"))
+      actions.push({ id: "request_type_confirm", label: "Confirm request type" });
+    if (open && String(record.opportunity_type || "").toLowerCase() === "rfq")
+      actions.push({ id: "request_type_technical", label: routing?.technical_required ? "Quotation only (no technical proposal)" : "Technical proposal required" });
+    // Prepare Letter actions - available after bid decision; the EOI letter only
+    // when the request is an EOI (or its type is not confirmed yet).
+    if ((record.bid_decision === "bid" || record.bid_decision === "conditional_bid")
+        && (!routing || ["eoi_letter", "unconfirmed"].includes(routing.workflow))) {
       actions.push({ id: "prepare_letter_eoi", label: "Prepare EOI Letter" });
     }
     if (record.bid_decision === "no_bid") {
@@ -1449,6 +1463,53 @@ function SalesAreaWorkspace({ area, workspaceCounts, setWorkspaceCounts }) {
         deleteId: record.id,
         execute: () => salesService.deleteDeal(record.id),
       });
+    const routing = record.request_routing || {};
+    const reasonField = { name: "reason", label: "Reason", type: "textarea", rows: 3, full: true };
+    if (actionId === "request_type_progress") {
+      const suggestion = routing.progress_suggestion || {};
+      const target = String(suggestion.to || "").toUpperCase();
+      return showAction({
+        title: `Progress to ${target}`,
+        submitLabel: `Progress to ${target}`,
+        description: `A ${target} was received for this EOI. ${record.deal_code} keeps its VF code and moves to the ${target === "RFQ" ? "quotation" : "proposal"} workflow. No new opportunity is registered.`,
+        fields: [reasonField],
+        execute: (values) => salesService.changeRequestType(record.id, {
+          opportunityType: String(suggestion.to || "").toLowerCase(),
+          technicalRequired: Boolean(suggestion.technical_required), reason: values.reason || "",
+        }),
+      });
+    }
+    if (actionId === "request_type_confirm")
+      return showAction({
+        title: "Confirm request type",
+        submitLabel: "Confirm",
+        description: routing.detected_type
+          ? `RADAI read the client's requested deliverables as ${String(routing.detected_type).toUpperCase()}. Confirm or correct it; the type decides the preparation workflow.`
+          : "Choose what the client is requesting; the type decides the preparation workflow.",
+        fields: [
+          { name: "opportunity_type", label: "Request type", type: "select", required: true,
+            options: ["eoi", "rft", "rfp", "itt", "rfq", "rfi", "pqq", "tender", "budgetary", "technical", "commercial", "techno_commercial", "direct_enquiry", "other"]
+              .map((value) => ({ value, label: opportunityTypeText(value) })) },
+          reasonField,
+        ],
+        execute: (values) => salesService.changeRequestType(record.id, {
+          opportunityType: values.opportunity_type, reason: values.reason || "",
+        }),
+      }, { opportunity_type: record.opportunity_type || routing.detected_type || "" });
+    if (actionId === "request_type_technical") {
+      const required = !routing.technical_required;
+      return showAction({
+        title: required ? "Technical proposal required" : "Quotation only",
+        submitLabel: "Save",
+        description: required
+          ? "The client asks for technical content with this RFQ: the full technical and commercial proposal is prepared."
+          : "The client asks for a commercial quotation only: no technical proposal is built.",
+        fields: [reasonField],
+        execute: (values) => salesService.changeRequestType(record.id, {
+          opportunityType: "rfq", technicalRequired: required, reason: values.reason || "",
+        }),
+      });
+    }
     if (actionId === "qualify")
       return showAction(
         {

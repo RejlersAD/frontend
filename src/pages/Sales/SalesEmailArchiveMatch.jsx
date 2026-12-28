@@ -1,31 +1,38 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import salesService from "../../services/sales.service";
 
+// Existing opportunities this saved email may belong to. A certain match is
+// usually linked automatically when the email arrives; this lets a person
+// choose when RADAI is not certain.
 export default function SalesEmailArchiveMatch({ intake, classification, disabled, onLinked }) {
-  const [match, setMatch] = useState(null);
+  const [result, setResult] = useState({ loading: true, state: "none", matches: [] });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
-  const check = async () => {
-    setBusy(true);
-    setMatch(null);
-    setMessage("");
-    try {
-      const result = await salesService.getEmailOpportunityMatches(intake.id);
-      if (result.state === "unique_match" && result.matches?.length === 1) {
-        setMatch(result.matches[0]);
-      } else {
-        setMessage("No unique exact client/reference match. Continue manual review.");
-      }
-    } catch (error) {
-      setMessage(error?.response?.data?.detail || "Opportunity matching is unavailable. Refresh and retry.");
-    } finally {
-      setBusy(false);
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    salesService
+      .getEmailOpportunityMatches(intake.id)
+      .then((data) => {
+        if (active)
+          setResult({
+            loading: false,
+            state: data?.state || "none",
+            matches: Array.isArray(data?.matches) ? data.matches : [],
+          });
+      })
+      .catch((error) => {
+        if (!active) return;
+        setResult({ loading: false, state: "none", matches: [] });
+        setMessage(error?.response?.data?.detail || "Opportunity matching is unavailable. Refresh and retry.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [intake.id]);
 
-  const link = async () => {
+  const link = async (match) => {
     setBusy(true);
     setMessage("");
     try {
@@ -37,28 +44,47 @@ export default function SalesEmailArchiveMatch({ intake, classification, disable
       });
       onLinked();
     } catch (error) {
-      setMatch(null);
       setMessage(error?.response?.data?.detail || "The link could not be saved. Reload the email and review again.");
     } finally {
       setBusy(false);
     }
   };
 
+  if (!result.loading && !result.matches.length && !message) return null;
   return (
     <section aria-label="Existing opportunity match" className="mb-3 rounded border border-slate-200 p-3 text-sm">
       <p className="font-semibold">Existing opportunity</p>
-      <p className="my-2 text-slate-600">Check the exact client and reference before creating another opportunity.</p>
-      <button type="button" className="rounded border px-3 py-2" disabled={disabled || busy} onClick={check}>
-        {busy ? "Working..." : "Check existing opportunity"}
-      </button>
-      {match && (
-        <div className="mt-2">
-          <p>{match.code} - {match.title}</p>
-          <p className="my-2">Review this match and confirm the email classification before linking.</p>
-          <button type="button" className="rounded border px-3 py-2" disabled={disabled || busy || !classification} onClick={link}>
-            Confirm link to this opportunity
-          </button>
-        </div>
+      {result.loading ? (
+        <p role="status" className="mt-1 text-slate-600">Checking existing opportunities…</p>
+      ) : (
+        <>
+          <p className="my-2 text-slate-600">
+            {result.state === "certain"
+              ? "This email belongs to the opportunity below. Link it instead of creating a new VF code."
+              : "This email may belong to one of these opportunities. Choose the right one, or create a new opportunity."}
+          </p>
+          {!classification && result.matches.length > 0 && (
+            <p className="mb-2 text-xs text-slate-600">Confirm the email classification to link it.</p>
+          )}
+          <ul className="space-y-2">
+            {result.matches.map((match) => (
+              <li key={match.id} className="flex min-w-0 flex-col gap-2 rounded border border-slate-100 p-2 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words font-semibold text-slate-900">{match.deal_code} · {match.deal_name}</p>
+                  <p className="break-words text-xs text-slate-600">
+                    {[match.reason, match.client_name, match.stage_display, match.owner_name].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                {match.can_open && (
+                  <button type="button" className="shrink-0 rounded border px-3 py-1.5 text-xs font-semibold"
+                    disabled={disabled || busy || !classification} onClick={() => link(match)}>
+                    {busy ? "Linking…" : "Link to this opportunity"}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       {message && <p role="status" className="mt-2">{message}</p>}
     </section>

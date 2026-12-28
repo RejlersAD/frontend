@@ -27,6 +27,7 @@ import SalesEmailArchiveMatch from "./SalesEmailArchiveMatch";
 import SalesEmailReview from "./SalesEmailReview";
 import { isOpportunityClassification } from "./salesEmailReviewState";
 import SalesEmailOpportunityForm from "./SalesEmailOpportunityForm";
+import SalesPossibleDuplicates from "./SalesPossibleDuplicates";
 import { registrationFields } from "./salesOpportunityRegistration";
 import { withoutCustomerMatch } from "./SalesEmailCustomerMatch";
 import useSalesEmailClients from "./useSalesEmailClients";
@@ -184,7 +185,10 @@ function ImportedEmailIntakes() {
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState(null);
   const [conversionFieldErrors, setConversionFieldErrors] = useState({});
-  useEffect(() => { setConversionFieldErrors({}); }, [dialog, selectedId]);
+  // Server 409 email_matches_opportunity: the email belongs to an existing opportunity.
+  const [emailMatches, setEmailMatches] = useState([]);
+  const [matchOverrideReason, setMatchOverrideReason] = useState("");
+  useEffect(() => { setConversionFieldErrors({}); setEmailMatches([]); setMatchOverrideReason(""); }, [dialog, selectedId]);
   const [confirmedClassification, setConfirmedClassification] = useState("");
   const [reviewVersion, setReviewVersion] = useState(0);
   const [classificationReviewRequired, setClassificationReviewRequired] = useState(false);
@@ -405,11 +409,19 @@ function ImportedEmailIntakes() {
         scope_type: form.get("scope_type"),
         client_reference: form.get("client_reference"),
         description: form.get("description"),
+        ...(matchOverrideReason.trim() ? { duplicate_override_reason: matchOverrideReason.trim() } : {}),
       });
       updateRecord(result.intake);
+      setEmailMatches([]);
+      setMatchOverrideReason("");
       setDialog(null);
     } catch (requestError) {
       const data = requestError?.response?.data;
+      if (requestError?.response?.status === 409 && data?.code === "email_matches_opportunity") {
+        setEmailMatches(Array.isArray(data.matches) ? data.matches : []);
+        setError(typeof data.detail === "string" ? data.detail : "This email belongs to an existing opportunity.");
+        return;
+      }
       const sourceChanged = ([409, 410].includes(requestError?.response?.status) && !["email_already_converted", "email_tender_already_exists", "email_customer_conflict"].includes(data?.code)) || Boolean(data?.source_token);
       if (sourceChanged) {
         setSourceReloadRequired(true);
@@ -629,7 +641,7 @@ function ImportedEmailIntakes() {
                           Confirm the classification, then select <strong>Create opportunity</strong>. The proposal deadline, client and scope are filled in from this email.
                         </p>
                       )}
-                      {selected.source_message_id?.startsWith("onedrive-test:") && !selected.opportunity &&
+                      {!selected.opportunity &&
                         selected.can_create_opportunity === true && ["received", "under_review"].includes(selected.status) && (
                         <SalesEmailArchiveMatch key={`archive-match:${selected.id}:${reviewVersion}`} intake={selected}
                           classification={confirmedClassification} disabled={reviewBlocked || sourceReloadRequired}
@@ -725,10 +737,15 @@ function ImportedEmailIntakes() {
           requireSourceReload={reviewBlocked || sourceReloadRequired || !isOpportunityClassification(confirmedClassification)}
           onReloadEmail={sourceReloadRequired || detailState.error ? () => loadDetail(selectedId) : null}
           reloadingEmail={detailPending}
-          reviewPanel={classificationReviewRequired && <SalesEmailReview key={reviewVersion} information={extracted} subject={selected.subject}
-            disabled={reviewBlocked || sourceReloadRequired}
-            confirmedClassification={confirmedClassification} onConfirmClassification={setConfirmedClassification}
-            onClassificationChange={() => setConfirmedClassification("")} />}
+          reviewPanel={<>
+            <SalesPossibleDuplicates matches={emailMatches} disabled={saving}
+              onOpen={(match) => { setDialog(null); navigate(`/sales/opportunities?record=${encodeURIComponent(match.id)}`); }}
+              overrideReason={matchOverrideReason} onOverrideReason={setMatchOverrideReason} />
+            {classificationReviewRequired && <SalesEmailReview key={reviewVersion} information={extracted} subject={selected.subject}
+              disabled={reviewBlocked || sourceReloadRequired}
+              confirmedClassification={confirmedClassification} onConfirmClassification={setConfirmedClassification}
+              onClassificationChange={() => setConfirmedClassification("")} />}
+          </>}
           subject={selected.subject}
           receivedAt={selected.received_at}
           classificationCode={confirmedClassification}

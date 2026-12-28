@@ -1393,6 +1393,22 @@ class SalesService {
     return response.data;
   }
 
+  // Possible duplicates for the Register Opportunity dialog ({ client, client_reference, deal_name }).
+  /** Confirm or correct the client request type (also EOI -> RFT on the same VF). */
+  async changeRequestType(dealId, { opportunityType, technicalRequired, reason = "" }) {
+    const body = { opportunity_type: opportunityType, reason };
+    if (typeof technicalRequired === "boolean") body.technical_required = technicalRequired;
+    return (await apiClient.post(`${BASE_URL}/deals/${dealId}/request-type/`, body)).data;
+  }
+
+  async getPossibleDuplicates(params, config = {}) {
+    const response = await apiClient.get(
+      `${BASE_URL}/deals/possible-duplicates/`,
+      { ...config, params },
+    );
+    return response.data;
+  }
+
   async exportDeals(ids) {
     const response = await apiClient.post(
       `${BASE_URL}/deals/export/`,

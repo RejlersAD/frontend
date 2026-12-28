@@ -26,3 +26,13 @@
 .sok-pager { justify-content: center; padding: 5px; border-top: 1px solid #dce3ee; }
 .sok-pager span { min-width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
 .sok-panel button:disabled { opacity: .5; cursor: default; }
+.sok-preview-dialog .MuiDialog-paper {
+  width: min(calc(100vw - 24px), 148vh, 1600px);
+  max-height: calc(100dvh - 24px);
+  margin: 12px;
+  padding: 12px;
+  gap: 8px;
+}
+.sok-preview-dialog .sok-viewer { display: flex; flex-direction: column; min-height: 0; }
+.sok-preview-dialog .sok-screen { overflow: auto; }
+.sok-preview-dialog .sok-pager { flex-shrink: 0; }

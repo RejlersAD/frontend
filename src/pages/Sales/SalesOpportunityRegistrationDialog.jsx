@@ -3,6 +3,10 @@ import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import salesService from "../../services/sales.service";
 import SalesEmailOpportunityForm from "./SalesEmailOpportunityForm";
+import SalesPossibleDuplicates, {
+  MIN_OVERRIDE_REASON,
+  hasBlockingMatch,
+} from "./SalesPossibleDuplicates";
 import useSalesEmailClients from "./useSalesEmailClients";
 import {
   OPEN_EMAIL_STATUSES,
@@ -95,6 +99,7 @@ RegistrationEmailSource.propTypes = {
   onUse: PropTypes.func.isRequired,
 };
 
+
 export default function SalesOpportunityRegistrationDialog({
   onClose,
   onCreated,
@@ -111,6 +116,79 @@ export default function SalesOpportunityRegistrationDialog({
   const inFlight = useRef(false);
   const requestId = useRef(null);
   if (!requestId.current) requestId.current = crypto.randomUUID();
+  const panelRef = useRef(null);
+  const [lookup, setLookup] = useState({ client_reference: "", deal_name: "" });
+  const [duplicates, setDuplicates] = useState([]);
+  const [previous, setPrevious] = useState(null);
+  const [overrideReason, setOverrideReason] = useState("");
+  const knownClient = clients.records.some(
+    (client) => client.id === clientChoice,
+  )
+    ? clientChoice
+    : "";
+  const onFormInput = (event) => {
+    const { elements } = event.currentTarget;
+    const next = {
+      client_reference: elements.namedItem("client_reference")?.value || "",
+      deal_name: elements.namedItem("deal_name")?.value || "",
+    };
+    setLookup((current) =>
+      current.client_reference === next.client_reference &&
+      current.deal_name === next.deal_name
+        ? current
+        : next,
+    );
+  };
+  useEffect(() => {
+    const reference = lookup.client_reference.trim();
+    const name = lookup.deal_name.trim();
+    if (!/\d/.test(reference) && (!knownClient || name.length < 6)) {
+      setDuplicates((current) => (current.length ? [] : current));
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      salesService
+        .getPossibleDuplicates(
+          {
+            ...(knownClient ? { client: knownClient } : {}),
+            client_reference: reference,
+            deal_name: name,
+          },
+          { signal: controller.signal },
+        )
+        .then((data) =>
+          setDuplicates(Array.isArray(data?.matches) ? data.matches : []),
+        )
+        .catch(() => {
+          /* Advisory only: the server checks again when saving. */
+        });
+    }, 400);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [knownClient, lookup]);
+  useEffect(() => {
+    setPrevious((current) =>
+      current &&
+      duplicates.some(
+        (match) =>
+          match.id === current.id && match.kind === "retender_candidate",
+      )
+        ? current
+        : null,
+    );
+  }, [duplicates]);
+  const showDuplicates = (message) => {
+    setState({ saving: false, fieldErrors: {}, error: message });
+    requestAnimationFrame(() => {
+      const form = panelRef.current?.closest("form");
+      if (form) form.scrollTop = 0;
+    });
+  };
+  const duplicateMessage =
+    "This tender may already be registered. Open the existing opportunity, or confirm this is a different one and give a reason.";
   useEffect(() => {
     let active = true;
     salesService
@@ -136,6 +214,14 @@ export default function SalesOpportunityRegistrationDialog({
     )
       return;
     const form = new FormData(event.currentTarget);
+    const reason = overrideReason.trim();
+    if (
+      hasBlockingMatch(duplicates) &&
+      reason.length < MIN_OVERRIDE_REASON
+    ) {
+      showDuplicates(duplicateMessage);
+      return;
+    }
     inFlight.current = true;
     setState({ saving: true, error: "", fieldErrors: {} });
     try {
@@ -150,10 +236,20 @@ export default function SalesOpportunityRegistrationDialog({
         framework: form.get("framework") || null,
         estimated_hours: form.get("estimated_hours") || null,
         project_duration_months: form.get("project_duration_months") || null,
+        ...(previous ? { previous_opportunity: previous.id } : {}),
+        ...(reason ? { duplicate_override_reason: reason } : {}),
       });
       onCreated(record);
     } catch (error) {
       const data = error?.response?.data;
+      if (
+        error?.response?.status === 409 &&
+        data?.code === "opportunity_may_exist"
+      ) {
+        setDuplicates(Array.isArray(data.matches) ? data.matches : []);
+        showDuplicates(data.detail || duplicateMessage);
+        return;
+      }
       const fieldErrors = Object.fromEntries(
         Object.entries(data || {})
           .filter(
@@ -182,14 +278,33 @@ export default function SalesOpportunityRegistrationDialog({
   return (
     <SalesEmailOpportunityForm
       manual
+      onFormInput={onFormInput}
       reviewPanel={
-        <RegistrationEmailSource
-          disabled={state.saving}
-          onUse={(id) => {
-            onClose();
-            navigate(emailSourcePath(id));
-          }}
-        />
+        <>
+          <div ref={panelRef}>
+            <SalesPossibleDuplicates
+              matches={duplicates}
+              disabled={state.saving}
+              previous={previous}
+              onRetender={setPrevious}
+              onOpen={(match) => {
+                onClose();
+                navigate(
+                  `/sales/opportunities?record=${encodeURIComponent(match.id)}`,
+                );
+              }}
+              overrideReason={overrideReason}
+              onOverrideReason={setOverrideReason}
+            />
+          </div>
+          <RegistrationEmailSource
+            disabled={state.saving}
+            onUse={(id) => {
+              onClose();
+              navigate(emailSourcePath(id));
+            }}
+          />
+        </>
       }
       clients={clients.records}
       clientChoice={clientChoice}

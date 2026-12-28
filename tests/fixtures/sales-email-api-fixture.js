@@ -95,6 +95,11 @@ async function prepare(page, options = {}) {
       response = state.importedHandler
         ? await state.importedHandler({ request, url })
         : { body: structuredClone(state.imported), hold: state.importedHold }
+    } else if (/\/sales\/email-intakes\/[^/]+\/opportunity-matches\/$/.test(url.pathname)) {
+      // Saved emails check existing opportunities on open; default: no match.
+      response = state.matchesHandler
+        ? await state.matchesHandler({ request, url })
+        : { body: { state: 'none', matches: [] } }
     } else if (/\/sales\/email-intakes\/[^/]+\/$/.test(url.pathname)) {
       const id = decodeURIComponent(url.pathname.split('/').at(-2))
       const records = Array.isArray(state.imported) ? state.imported : state.imported.results

@@ -15,11 +15,18 @@ const saved = () => ({
   },
 })
 
-test('archive match is read-only until classification and explicit link confirmation', async ({ page }) => {
+const existing = {
+  id: 'existing-one', deal_code: 'Q-102101', deal_name: 'Existing tender', kind: 'email_certain',
+  certainty: 'certain', reason: 'Same client and project reference', client_name: 'Synthetic client',
+  stage_display: 'Proposal', owner_name: 'Current reviewer', can_open: true,
+}
+
+test('matched saved email links only after classification is confirmed', async ({ page }) => {
   const record = saved()
   const path = '/api/v1/sales/email-intakes/archive-review/link-opportunity/'
   const state = await prepare(page, {
     view: 'imported', imported: paginated([record]), allowConversion: true, allowedConversionPath: path,
+    matchesHandler: async () => ({ body: { state: 'certain', matches: [existing] } }),
     conversionHandler: async ({ request }) => {
       expect(request.postDataJSON()).toMatchObject({
         opportunity: 'existing-one', source_token: 'synthetic-source-token-1',
@@ -29,51 +36,49 @@ test('archive match is read-only until classification and explicit link confirma
       return { status: 200, body: state.imported.results[0] }
     },
   })
-  await page.route('**/opportunity-matches/', route => route.fulfill({
-    json: { state: 'unique_match', matches: [{ id: 'existing-one', code: 'Q-102101', title: 'Existing tender' }] },
-  }))
   const panel = page.getByRole('region', { name: 'Existing opportunity match' })
   await expect(panel).toBeVisible()
-  await panel.getByRole('button', { name: 'Check existing opportunity' }).click()
-  await expect(panel.getByText('Q-102101 - Existing tender')).toBeVisible()
-  const confirmLink = panel.getByRole('button', { name: 'Confirm link to this opportunity' })
-  await expect(confirmLink).toBeDisabled()
+  await expect(panel.getByText('Q-102101 · Existing tender')).toBeVisible()
+  await expect(panel.getByText(/Same client and project reference/)).toBeVisible()
+  const link = panel.getByRole('button', { name: 'Link to this opportunity' })
+  await expect(link).toBeDisabled()
   expect(state.requests.filter(row => row.method === 'POST')).toHaveLength(0)
   await page.getByRole('button', { name: 'Confirm classification', exact: true }).click()
-  await expect(confirmLink).toBeEnabled()
-  await confirmLink.click()
+  await expect(link).toBeEnabled()
+  await link.click()
   await expect(panel).toHaveCount(0)
   expect(state.requests.filter(row => row.method === 'POST')).toHaveLength(1)
   expect(state.errors).toEqual([])
   expect(state.unexpected).toEqual([])
 })
 
-test('ambiguous and unavailable matches stay reviewable without writes', async ({ page }) => {
-  const state = await prepare(page, { view: 'imported', imported: paginated([saved()]) })
+test('no match hides the panel; unavailable matching shows the reason without writes', async ({ page }) => {
   let failed = false
-  await page.route('**/opportunity-matches/', route => route.fulfill({
-    status: failed ? 403 : 200,
-    json: failed ? { detail: 'Matching access revoked.' } : { state: 'requires_review', matches: [] },
-  }))
-  const panel = page.getByRole('region', { name: 'Existing opportunity match' })
-  await panel.getByRole('button', { name: 'Check existing opportunity' }).click()
-  await expect(panel.getByRole('status')).toContainText('No unique exact')
+  const state = await prepare(page, {
+    view: 'imported', imported: paginated([saved()]),
+    matchesHandler: async () => (failed
+      ? { status: 403, body: { detail: 'Matching access revoked.' } }
+      : { body: { state: 'none', matches: [] } }),
+  })
+  await expect(page.getByRole('button', { name: 'Confirm classification', exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Existing opportunity match' })).toHaveCount(0)
   failed = true
-  await panel.getByRole('button', { name: 'Check existing opportunity' }).click()
+  await page.reload()
+  const panel = page.getByRole('region', { name: 'Existing opportunity match' })
   await expect(panel.getByRole('status')).toContainText('Matching access revoked.')
   expect(state.requests.filter(row => row.method === 'POST')).toHaveLength(0)
 })
 
 test('archive matching remains keyboard accessible at mobile width', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 })
-  await prepare(page, { view: 'imported', imported: paginated([saved()]) })
-  await page.route('**/opportunity-matches/', route => route.fulfill({
-    json: { state: 'requires_review', matches: [] },
-  }))
-  const check = page.getByRole('button', { name: 'Check existing opportunity' })
-  await expect(check).toBeEnabled()
-  await check.focus()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('region', { name: 'Existing opportunity match' }).getByRole('status')).toContainText('No unique exact')
+  await prepare(page, {
+    view: 'imported', imported: paginated([saved()]),
+    matchesHandler: async () => ({ body: { state: 'possible', matches: [{ ...existing, kind: 'email_possible', certainty: 'possible', reason: 'Similar project name' }] } }),
+  })
+  await page.getByRole('button', { name: 'Confirm classification', exact: true }).click()
+  const link = page.getByRole('region', { name: 'Existing opportunity match' }).getByRole('button', { name: 'Link to this opportunity' })
+  await expect(link).toBeEnabled()
+  await link.focus()
+  await expect(link).toBeFocused()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
