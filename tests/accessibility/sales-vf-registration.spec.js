@@ -4,8 +4,10 @@ const types = [
   { value: 'eoi', label: 'EOI' }, { value: 'budgetary', label: 'Budgetary' },
   { value: 'technical', label: 'Technical' }, { value: 'commercial', label: 'Commercial' },
   { value: 'techno_commercial', label: 'Techno Commerical' }, { value: 'other', label: 'Others' },
-  { value: 'tender', label: 'Tender' }, { value: 'rfq', label: 'RFQ' },
-  { value: 'direct_enquiry', label: 'Direct enquiry' },
+  { value: 'tender', label: 'Tender' }, { value: 'rft', label: 'RFT (Request for Tender)' },
+  { value: 'rfp', label: 'RFP (Request for Proposal)' }, { value: 'itt', label: 'ITT (Invitation to Tender)' },
+  { value: 'rfq', label: 'RFQ' }, { value: 'rfi', label: 'RFI (Request for Information)' },
+  { value: 'pqq', label: 'PQQ (Prequalification)' }, { value: 'direct_enquiry', label: 'Direct enquiry' },
 ]
 const options = { default_owner: 11, owners: [{ id: 11, name: 'Current reviewer' }, { id: 12, name: 'Assigned reviewer' }], opportunity_types: types }
 const record = { id: 'vf-one', deal_code: 'Q-102101', deal_name: 'Registered package', client: 'client-one', client_name: 'Example Energy LLC', owner_name: 'Current reviewer', created_by_name: 'Current reviewer', created_at: '2026-09-30T08:00:00Z', open_date: '2026-09-30', stage: 'lead', stage_display: 'Open', estimated_value: null, currency: '', expected_close_date: null, submission_due_date: null }
@@ -69,17 +71,19 @@ for (const overview of [false, true]) test(`minimal ${overview ? 'overview' : 'r
   expect(writes[0].body.created_by).toBeUndefined()
   expect(state.errors).toEqual([])
 })
-test('manual registration offers exactly the six requested types and saves the selection', async ({ page }) => {
+test('manual registration offers the requested types, including the client request types, and saves the selection', async ({ page }) => {
   const state = await manual(page)
   const type = form(page).getByLabel('Opportunity type', { exact: true })
   await expect(type.locator('option')).toHaveText([
-    'Select opportunity type', 'EOI', 'Budgetary', 'Technical', 'Commercial', 'Techno Commerical', 'Others',
+    'Select opportunity type', 'EOI', 'RFT (Request for Tender)', 'RFP (Request for Proposal)',
+    'ITT (Invitation to Tender)', 'RFI (Request for Information)', 'PQQ (Prequalification)',
+    'Budgetary', 'Technical', 'Commercial', 'Techno Commerical', 'Others',
   ])
-  await type.selectOption('techno_commercial')
-  await form(page).getByLabel('Opportunity name', { exact: true }).fill('Technical-commercial package')
+  await type.selectOption('rft')
+  await form(page).getByLabel('Opportunity name', { exact: true }).fill('Tender package')
   await form(page).getByLabel('Client', { exact: true }).selectOption('client-one')
   await form(page).getByRole('button', { name: 'Create opportunity', exact: true }).click()
-  expect(state.requests.find(item => item.method === 'POST').body.opportunity_type).toBe('techno_commercial')
+  expect(state.requests.find(item => item.method === 'POST').body.opportunity_type).toBe('rft')
   expect(state.errors).toEqual([])
 })
 test('failed manual registration preserves values and retry identity while preventing a duplicate in-flight save', async ({ page }) => {

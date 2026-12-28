@@ -31,8 +31,14 @@ const scopeTypes = [
   "other",
 ];
 const currencies = ["AED", "USD", "EUR", "GBP", "SAR", "QAR"];
+// Shown in this order (the server's list order would put "Others" mid-list).
 const manualOpportunityTypes = new Set([
   "eoi",
+  "rft",
+  "rfp",
+  "itt",
+  "rfi",
+  "pqq",
   "budgetary",
   "technical",
   "commercial",
@@ -106,9 +112,9 @@ export default function SalesEmailOpportunityForm({
   const extracted = information || {};
   const registration = useSalesRegistrationOptions();
   const opportunityTypes = manual
-    ? registration.opportunityTypes.filter((option) =>
-        manualOpportunityTypes.has(option.value),
-      )
+    ? [...manualOpportunityTypes]
+        .map((value) => registration.opportunityTypes.find((option) => option.value === value))
+        .filter(Boolean)
     : registration.opportunityTypes;
   const [owner, setOwner] = useState("");
   const ownerInitialized = useRef(false);
