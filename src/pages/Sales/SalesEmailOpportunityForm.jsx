@@ -97,6 +97,7 @@ export default function SalesEmailOpportunityForm({
   classificationCode,
   manual = false,
   frameworks = [],
+  onFormInput = undefined,
 }) {
   const headingId = useId();
   const descriptionId = useId();
@@ -245,7 +246,11 @@ export default function SalesEmailOpportunityForm({
             <XMarkIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         </header>
-        <form onSubmit={onSubmit} className="min-h-0 overflow-y-auto p-5">
+        <form
+          onSubmit={onSubmit}
+          onInput={onFormInput}
+          className="min-h-0 overflow-y-auto p-5"
+        >
           {error && (
             <p
               role="alert"
@@ -688,6 +693,7 @@ SalesEmailOpportunityForm.propTypes = {
   reloadingEmail: PropTypes.bool,
   reviewPanel: PropTypes.node,
   requireSourceReload: PropTypes.bool,
+  onFormInput: PropTypes.func,
 };
 SalesEmailOpportunityForm.defaultProps = {
   subject: "",

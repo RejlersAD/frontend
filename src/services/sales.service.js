@@ -1393,6 +1393,15 @@ class SalesService {
     return response.data;
   }
 
+  // Possible duplicates for the Register Opportunity dialog ({ client, client_reference, deal_name }).
+  async getPossibleDuplicates(params, config = {}) {
+    const response = await apiClient.get(
+      `${BASE_URL}/deals/possible-duplicates/`,
+      { ...config, params },
+    );
+    return response.data;
+  }
+
   async exportDeals(ids) {
     const response = await apiClient.post(
       `${BASE_URL}/deals/export/`,
