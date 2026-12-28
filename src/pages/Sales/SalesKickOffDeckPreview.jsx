@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import Dialog from "@mui/material/Dialog";
+import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 import salesService from "../../services/sales.service";
 import SalesProposalPdfViewer from "./SalesProposalPdfViewer";
 import { errorMessage } from "./salesKickOff";
@@ -11,6 +12,7 @@ export default function SalesKickOffDeckPreview({ dealId, kom }) {
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(0);
+  const [expanded, setExpanded] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -34,7 +36,7 @@ export default function SalesKickOffDeckPreview({ dealId, kom }) {
     };
   }, [dealId, kom.id, retry]);
 
-  return <div className="sok-viewer">
+  const viewer = <div className="sok-viewer">
     <div className="sok-screen">
       {error ? <div className="sok-placeholder"><p role="alert">{error}</p>
         <button type="button" className="sor-detail-secondary" onClick={() => setRetry(retry + 1)}>Retry preview</button>
@@ -51,6 +53,26 @@ export default function SalesKickOffDeckPreview({ dealId, kom }) {
         onClick={() => setPage(page + 1)}><ChevronRight aria-hidden="true" /></button>
     </nav>}
   </div>;
+
+  return <>
+    {!expanded && viewer}
+    <div className="sok-controls">
+      <button type="button" className="sor-detail-secondary" aria-haspopup="dialog"
+        onClick={() => setExpanded(true)}>
+        <Maximize2 aria-hidden="true" />Preview presentation
+      </button>
+    </div>
+    <Dialog open={expanded} onClose={() => setExpanded(false)} maxWidth={false}
+      className="sok-preview-dialog" aria-label="KOM presentation preview">
+      <header className="sok-bar">
+        <h3>KOM presentation preview</h3>
+        <button type="button" className="sor-detail-secondary" onClick={() => setExpanded(false)}>
+          <X aria-hidden="true" />Close
+        </button>
+      </header>
+      {expanded && viewer}
+    </Dialog>
+  </>;
 }
 
 SalesKickOffDeckPreview.propTypes = {

@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { proposalReviewPdf } from "../fixtures/sales-proposal-pdf.fixture";
 
 import {
   prepareRegister,
@@ -16,6 +17,35 @@ const vf = (page, index) =>
   });
 const search = (page) =>
   page.getByRole("textbox", { name: "Search opportunities", exact: true });
+
+test("KOM presentation preview expands the selected slide and retains navigation on close", async ({ page }) => {
+  await prepareRegister(page);
+  await page.route("**/deals/opportunity-0/kick-off/", route => route.fulfill({ json: {
+    go_decision: true, can_edit: false,
+    draft: { id: "meeting", revision: 1, status: "draft", deck_file: { name: "KOM.pptx", file_id: "deck" } },
+  } }));
+  await page.route("**/meeting/presentation-preview/", route => route.fulfill({
+    contentType: "application/pdf", body: proposalReviewPdf({ pages: 3 }),
+  }));
+  await vf(page, 0).click();
+  await rail(page).getByRole("tab", { name: "Kick-off" }).click();
+  const slide = number => page.getByRole("img", { name: `KOM.pptx, page ${number} of 3` });
+  await expect(slide(1)).toBeVisible();
+  await page.getByRole("button", { name: "Next slide" }).click();
+  await expect(slide(2)).toBeVisible();
+  const inlineWidth = (await slide(2).boundingBox()).width;
+  const preview = page.getByRole("button", { name: "Preview presentation" });
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "KOM presentation preview" });
+  await expect(dialog.getByRole("img", { name: "KOM.pptx, page 2 of 3" })).toBeVisible();
+  expect((await slide(2).boundingBox()).width).toBeGreaterThan(inlineWidth);
+  await dialog.getByRole("button", { name: "Next slide" }).click();
+  await expect(slide(3)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Next slide" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeFocused();
+  await expect(slide(3)).toBeVisible();
+});
 const menu = (page, label) =>
   page.locator("summary").filter({ hasText: new RegExp(`^\\s*${label}\\s*$`) });
 
