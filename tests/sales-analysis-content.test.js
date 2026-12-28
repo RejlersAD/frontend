@@ -79,6 +79,21 @@ test("next steps follow what is open, and a recorded decision changes the path",
   assert.deepEqual(regret.map((step) => step.key), ["decision", "regret", "close"]);
 });
 
+test("the next step after a Go follows the client request type", () => {
+  const after = (workflow, extra = {}) =>
+    decisionSteps({ evaluation: {}, deadline: {}, decision: "GO", workflow, ...extra }).at(-1);
+  assert.equal(after("quotation", { proposalPath: true }).label, "Prepare the quotation");
+  assert.equal(after("information_response").label, "Prepare the information response");
+  assert.equal(after("information_response").action, undefined);
+  assert.equal(after("prequalification").label, "Complete the prequalification questionnaire");
+  assert.equal(after("unconfirmed").key, "request_type");
+  assert.equal(after("proposal", { proposalPath: true }).label, "Prepare the technical proposal");
+  assert.equal(after("eoi_letter").key, "eoi");
+  // A proposal already started is always continued.
+  assert.equal(after("quotation", { proposalPath: true, proposalQuote: { id: "q" } }).label,
+    "Continue the technical proposal");
+});
+
 test("drivers need positive evidence; concerns name the deadline conflict", () => {
   const none = buildAnalysisContent({}, { opportunity_summary: { project_facts: {} } }, { today: TODAY });
   assert.match(none.drivers[0], /^No positive evidence yet/);

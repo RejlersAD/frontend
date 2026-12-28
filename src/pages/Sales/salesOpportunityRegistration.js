@@ -22,16 +22,9 @@ export const detectedOpportunityType = (information, classification) => {
   ).toLowerCase();
   if (["rfq", "request_for_quotation"].includes(value)) return "rfq";
   if (["eoi", "expression_of_interest"].includes(value)) return "eoi";
-  if (
-    [
-      "tender_opportunity",
-      "tender",
-      "rft",
-      "itt",
-      "rfp",
-      "proposal_request",
-    ].includes(value)
-  )
+  // Specific request types route the same way as "tender" (RFT) but keep their name.
+  if (["rft", "itt", "rfp"].includes(value)) return value;
+  if (["tender_opportunity", "tender", "proposal_request"].includes(value))
     return "tender";
   if (["direct_enquiry", "direct_inquiry"].includes(value))
     return "direct_enquiry";

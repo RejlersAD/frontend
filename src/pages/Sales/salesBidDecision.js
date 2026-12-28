@@ -90,6 +90,11 @@ export const typeLabel = (value) => {
     OTHER: 'Other',
     TENDER: 'Tender',
     RFQ: 'RFQ',
+    RFT: 'RFT',
+    RFP: 'RFP',
+    ITT: 'ITT',
+    RFI: 'RFI',
+    PQQ: 'PQQ',
     DIRECT_ENQUIRY: 'Direct Enquiry',
   };
   const key = String(value || '').toUpperCase();

@@ -287,7 +287,7 @@ export function decisionScorecard(evaluation, deadline) {
 // What must happen next, built from what is actually open. Each step names an existing
 // action: a tab, a detail section, a refresh, the decision, or the letter/proposal.
 export function decisionSteps({ evaluation, deadline, decision, proposalPath, proposalQuote, canDecide,
-  decideLabel = "Record decision" }) {
+  decideLabel = "Record decision", workflow = "" }) {
   const inventory = asList(evaluation?.source_inventory);
   const unread = inventory.filter((item) => item.status !== "ready").length;
   const clarifications = asList(evaluation?.critical_clarifications).length;
@@ -331,7 +331,21 @@ export function decisionSteps({ evaluation, deadline, decision, proposalPath, pr
     ? step("decision", `${decision} decision recorded`, "", null, true)
     : step("decision", "Record the GO/NO-GO decision", "A person decides; the analysis is advisory.",
       canDecide ? { type: "decision", label: decideLabel } : null));
-  if (decision) steps.push(proposalPath
+  // The next step follows what the client requested (request type), not a fixed proposal path.
+  if (decision && workflow === "quotation" && !proposalQuote)
+    steps.push(step("proposal", "Prepare the quotation",
+      "The client asks for a commercial quotation; mark \"Technical proposal required\" if it also asks for technical content.",
+      { type: "proposal", label: "Open proposals" }));
+  else if (decision && workflow === "information_response")
+    steps.push(step("information", "Prepare the information response",
+      "Reply with the company or technical information the client requested; no proposal is needed."));
+  else if (decision && workflow === "prequalification")
+    steps.push(step("prequalification", "Complete the prequalification questionnaire",
+      "Use the client's form and approved company documents; no proposal is needed."));
+  else if (decision && workflow === "unconfirmed" && !proposalQuote)
+    steps.push(step("request_type", "Confirm the request type",
+      "EOI, RFT, RFP, ITT, RFQ, RFI or PQQ decides which preparation work starts."));
+  else if (decision) steps.push(proposalPath
     ? step("proposal", proposalQuote ? "Continue the technical proposal" : "Prepare the technical proposal", "",
       { type: "proposal", label: proposalQuote ? "Open proposal" : "Open proposals" })
     : step("eoi", "Prepare the EOI response", "Uses the approved Rejlers template; only project details change.",

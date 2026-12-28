@@ -175,15 +175,17 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
   const opportunity = isMissing(summary.project_name)
     ? record.deal_name
     : summary.project_name;
-  // After a Go, an existing linked proposal is always offered. Without one, a
-  // tender, RFQ or other proposal request leads to the technical proposal; an
-  // EOI, or an opportunity with no type recorded, keeps the EOI letter.
+  // After a Go, an existing linked proposal is always offered. Otherwise the
+  // request type decides (backend request_routing): proposal, quotation, EOI
+  // letter, information response or prequalification.
   const opportunityType = String(record.opportunity_type || "").toLowerCase();
   const proposalQuote = linkedProposal(record);
+  const workflow = proposalQuote
+    ? "proposal"
+    : record.request_routing?.workflow ||
+      (opportunityType && !["eoi", "eio"].includes(opportunityType) ? "proposal" : "eoi_letter");
   const proposalPath =
-    ["GO", "CONDITIONAL GO"].includes(officialDecision) &&
-    (Boolean(proposalQuote) ||
-      (Boolean(opportunityType) && !["eoi", "eio"].includes(opportunityType)));
+    ["GO", "CONDITIONAL GO"].includes(officialDecision) && ["proposal", "quotation"].includes(workflow);
   const openProposal = () =>
     navigate(
       proposalQuote
@@ -199,6 +201,7 @@ export default function SalesOpportunityAnalysis({ record, onAction }) {
     decision: officialDecision,
     proposalPath,
     proposalQuote,
+    workflow,
     canDecide,
     decideLabel:
       record.stage === "lead" ? "Continue qualification" : "Record decision",

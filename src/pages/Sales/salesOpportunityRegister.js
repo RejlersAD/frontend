@@ -53,6 +53,12 @@ export const typeLabel = (value) => {
     commercial: "Commercial",
     techno_commercial: "Techno Commerical",
     other: "Others",
+    rft: "RFT",
+    rfp: "RFP",
+    itt: "ITT",
+    rfq: "RFQ",
+    rfi: "RFI",
+    pqq: "PQQ",
   };
   const key = String(value || "").toLowerCase();
   return Object.hasOwn(labels, key)
