@@ -121,7 +121,11 @@ test('a chart bar filters by its month and a second click clears it', async ({ p
 test('needs action tabs show the right work', async ({ page }) => {
   await page.setViewportSize({ width: 1672, height: 941 })
   await open(page)
-  const panel = page.getByRole('region', { name: 'Needs action' })
+  const trigger = page.getByRole('button', { name: 'Needs action 6' })
+  const panel = page.getByRole('dialog', { name: 'Needs action' })
+  await expect(panel).toBeHidden()
+  await trigger.click()
+  await expect(panel.getByRole('button', { name: 'Review suppliers' })).toBeVisible()
   await expect(panel.getByRole('listitem')).toHaveCount(5, { timeout: 120000 })
   await panel.getByRole('button', { name: 'Show all 6' }).click()
   await expect(panel.getByRole('listitem')).toHaveCount(6)
@@ -131,7 +135,37 @@ test('needs action tabs show the right work', async ({ page }) => {
     await expect(panel).toContainText(text)
   }
   await expect(panel.getByRole('button', { name: /Invoices/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(trigger).toBeFocused()
 })
+
+for (const [size, viewport] of [['wide', { width: 1920, height: 947 }], ['laptop', { width: 1366, height: 768 }], ['phone', { width: 390, height: 640 }]]) {
+  test(`nothing scrolls sideways and the popup fits the ${size} screen`, async ({ page }, info) => {
+    await page.setViewportSize(viewport)
+    await open(page)
+    await ready(page)
+    const sideways = () => page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.proc-overview-table-scroll, .proc-overview-flow, .proc-action-dialog[open], .proc-action-dialog[open] .proc-needs-list')].filter(node => node.scrollWidth > node.clientWidth).map(node => `${node.className || node.tagName} ${node.scrollWidth}>${node.clientWidth}`))
+    expect(await sideways()).toEqual([])
+    await page.screenshot({ path: info.outputPath(`${size}-page.png`), fullPage: true })
+    await page.locator('.proc-overview-table-grid').screenshot({ path: info.outputPath(`${size}-tables.png`) })
+    await page.locator('.proc-overview-flow-panel').screenshot({ path: info.outputPath(`${size}-flow.png`) })
+
+    await page.getByRole('button', { name: 'Needs action 6' }).click()
+    const panel = page.getByRole('dialog', { name: 'Needs action' })
+    await panel.getByRole('button', { name: 'Show all 6' }).click()
+    await expect(panel.getByRole('listitem')).toHaveCount(6)
+    expect(await sideways()).toEqual([])
+    const fit = await panel.evaluate(node => { const list = node.querySelector('.proc-needs-list'); return { popup: node.scrollHeight <= node.clientHeight, height: node.getBoundingClientRect().height, listScrolls: list.scrollHeight > list.clientHeight } })
+    expect(fit).toEqual({ popup: true, height: viewport.height, listScrolls: size === 'phone' })
+    await panel.getByRole('listitem').last().getByRole('link').scrollIntoViewIfNeeded()
+    await expect(panel.getByRole('listitem').last().getByRole('link')).toBeInViewport()
+    await expect(panel.getByRole('button', { name: 'Close needs action' })).toBeInViewport()
+    await expect(panel.getByRole('button', { name: 'Review suppliers' })).toBeInViewport()
+    await axe(page, '.proc-action-dialog')
+    await page.screenshot({ path: info.outputPath(`${size}-popup.png`) })
+  })
+}
 
 test('a person without register access sees figures but no way into the records', async ({ page }) => {
   await page.setViewportSize({ width: 1672, height: 941 })
@@ -141,6 +175,8 @@ test('a person without register access sees figures but no way into the records'
   const main = page.locator('.proc-overview-workspace')
   await expect(main.getByRole('link', { name: 'Open in register' })).toHaveCount(0)
   await expect(main.getByRole('button', { name: /Review/ })).toHaveCount(0)
+  await main.getByRole('button', { name: 'Needs action 6' }).click()
+  await expect(main.getByRole('button', { name: 'Review suppliers' })).toHaveCount(0)
   await expect(main.getByRole('link', { name: /^(Open PO-JAN|Review Beta)/ })).toHaveCount(1) // their own action list only
 })
 
