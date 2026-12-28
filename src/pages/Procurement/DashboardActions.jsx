@@ -12,9 +12,9 @@ export default function DashboardActions({ actions, counts, loading }) {
   const active = tabs.some(([key]) => key === tab) ? tab : 'all'
   const rows = actions.filter(row => row.groups?.includes(active)), visible = expanded ? rows : rows.slice(0, PREVIEW)
   const limited = (counts?.all || 0) > actions.length
-  return <section className="proc-overview-panel proc-needs" aria-label="Needs action">
+  return <section className="proc-overview-panel proc-needs" aria-label="Open work">
     <div className="proc-overview-panel-header">
-      <div><div className="proc-overview-panel-title"><h2>Needs action</h2></div><p>Open work in this view. “Mine” is work waiting for you now.</p></div>
+      <div><div className="proc-overview-panel-title"><h2>Open work</h2></div><p>“Mine” is work waiting for you now.</p></div>
       <div className="proc-needs-tabs" role="group" aria-label="Filter open work">{tabs.map(([key, label]) => <button key={key} type="button" aria-pressed={active === key} onClick={() => { setTab(key); setExpanded(false) }}>{label} <b>{counts?.[key] ?? 0}</b></button>)}</div>
     </div>
     {!rows.length ? <p className="proc-overview-empty">{loading ? 'Loading open work…' : active === 'mine' ? 'Nothing is waiting for you.' : 'No open work in this view.'}</p>
