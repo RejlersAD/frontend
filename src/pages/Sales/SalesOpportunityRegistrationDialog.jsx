@@ -3,6 +3,10 @@ import PropTypes from "prop-types";
 import { useNavigate } from "react-router-dom";
 import salesService from "../../services/sales.service";
 import SalesEmailOpportunityForm from "./SalesEmailOpportunityForm";
+import SalesPossibleDuplicates, {
+  MIN_OVERRIDE_REASON,
+  hasBlockingMatch,
+} from "./SalesPossibleDuplicates";
 import useSalesEmailClients from "./useSalesEmailClients";
 import {
   OPEN_EMAIL_STATUSES,
@@ -95,150 +99,6 @@ RegistrationEmailSource.propTypes = {
   onUse: PropTypes.func.isRequired,
 };
 
-const DUPLICATE_KIND_LABEL = {
-  exact_open: "Same client and tender reference",
-  retender_candidate: "Same tender, closed",
-  related_other_client: "Same reference, another client",
-  similar_name: "Similar name, same client",
-};
-const MIN_OVERRIDE_REASON = 10;
-const smallButtonClass =
-  "rounded-md border border-blue-600 bg-white px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-not-allowed disabled:border-slate-300 disabled:text-slate-500";
-
-export function PossibleDuplicates({
-  matches,
-  disabled,
-  previous,
-  onRetender,
-  onOpen,
-  overrideReason,
-  onOverrideReason,
-}) {
-  const headingId = useId();
-  const reasonId = useId();
-  const [confirming, setConfirming] = useState(false);
-  if (!matches.length && !previous) return null;
-  const blocking = matches.some((match) => match.kind === "exact_open");
-  return (
-    <section
-      aria-labelledby={headingId}
-      className={`mb-4 rounded-lg border p-3 ${blocking ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"}`}
-    >
-      <h3 id={headingId} className="text-sm font-semibold text-[#102a47]">
-        {blocking
-          ? "This tender may already be registered"
-          : "Related opportunities"}
-      </h3>
-      <p className="mt-0.5 text-xs leading-5 text-slate-600">
-        {blocking
-          ? "Open the existing opportunity, or confirm this is a different one and give a reason."
-          : "Check these before a new VF code is created."}
-      </p>
-      <ul className="mt-2 space-y-2">
-        {matches.map((match) => (
-          <li
-            key={match.id}
-            className="flex min-w-0 flex-col gap-2 rounded-md bg-white p-2 text-xs text-slate-700 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="min-w-0">
-              <p className="break-words font-semibold text-slate-900">
-                {match.deal_code} · {match.deal_name}
-              </p>
-              <p className="break-words text-slate-600">
-                {[
-                  DUPLICATE_KIND_LABEL[match.kind],
-                  match.client_name,
-                  match.client_reference,
-                  match.stage_display,
-                  match.owner_name,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              {match.can_open && (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onOpen(match)}
-                  className={smallButtonClass}
-                >
-                  Open
-                </button>
-              )}
-              {match.kind === "retender_candidate" && (
-                <button
-                  type="button"
-                  disabled={disabled || previous?.id === match.id}
-                  onClick={() => onRetender(match)}
-                  className={smallButtonClass}
-                >
-                  {previous?.id === match.id
-                    ? "Re-tender selected"
-                    : "Register as re-tender"}
-                </button>
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {previous && (
-        <p className="mt-2 text-xs text-slate-700">
-          Will be registered as a re-tender of {previous.deal_code}.{" "}
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => onRetender(null)}
-            className="font-semibold text-blue-700 underline"
-          >
-            Undo
-          </button>
-        </p>
-      )}
-      {blocking &&
-        (confirming || overrideReason ? (
-          <div className="mt-3 text-xs font-semibold text-slate-700">
-            <label htmlFor={reasonId}>
-              Why is this a different opportunity?
-            </label>
-            <textarea
-              id={reasonId}
-              value={overrideReason}
-              disabled={disabled}
-              maxLength={500}
-              rows={2}
-              onChange={(event) => onOverrideReason(event.target.value)}
-              className="mt-1 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-100"
-            />
-            <span className="block font-normal text-slate-600">
-              At least {MIN_OVERRIDE_REASON} characters. Saved in the
-              opportunity history.
-            </span>
-          </div>
-        ) : (
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => setConfirming(true)}
-            className={`${smallButtonClass} mt-3`}
-          >
-            This is a different opportunity
-          </button>
-        ))}
-    </section>
-  );
-}
-PossibleDuplicates.propTypes = {
-  matches: PropTypes.array.isRequired,
-  disabled: PropTypes.bool.isRequired,
-  previous: PropTypes.object,
-  onRetender: PropTypes.func.isRequired,
-  onOpen: PropTypes.func.isRequired,
-  overrideReason: PropTypes.string.isRequired,
-  onOverrideReason: PropTypes.func.isRequired,
-};
-PossibleDuplicates.defaultProps = { previous: null };
 
 export default function SalesOpportunityRegistrationDialog({
   onClose,
@@ -356,7 +216,7 @@ export default function SalesOpportunityRegistrationDialog({
     const form = new FormData(event.currentTarget);
     const reason = overrideReason.trim();
     if (
-      duplicates.some((match) => match.kind === "exact_open") &&
+      hasBlockingMatch(duplicates) &&
       reason.length < MIN_OVERRIDE_REASON
     ) {
       showDuplicates(duplicateMessage);
@@ -422,7 +282,7 @@ export default function SalesOpportunityRegistrationDialog({
       reviewPanel={
         <>
           <div ref={panelRef}>
-            <PossibleDuplicates
+            <SalesPossibleDuplicates
               matches={duplicates}
               disabled={state.saving}
               previous={previous}

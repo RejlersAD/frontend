@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   RefreshCw as ArrowPathIcon,
   ArrowRight as ArrowRightIcon,
@@ -21,6 +21,7 @@ import SalesEmailBody from "./SalesEmailBody";
 import SalesEmailDetectedInformation from "./SalesEmailDetectedInformation";
 import SalesEmailAnalysis from "./SalesEmailAnalysis";
 import SalesEmailOpportunityForm from "./SalesEmailOpportunityForm";
+import SalesPossibleDuplicates from "./SalesPossibleDuplicates";
 import { registrationFields } from "./salesOpportunityRegistration";
 import SalesEmailReader from "./SalesEmailReader";
 import SalesEmailPageHeader from "./SalesEmailPageHeader";
@@ -662,6 +663,10 @@ function MailboxOpportunityForm({ connection, message, classificationCode, onCla
     clients, canCreateClient: message.canCreateClient === true, reviewKey: message.id,
   });
   const [reviewedClassification, setReviewedClassification] = useState(classificationCode);
+  const navigate = useNavigate();
+  // Server 409 email_matches_opportunity: the email belongs to an existing opportunity.
+  const [emailMatches, setEmailMatches] = useState([]);
+  const [matchOverrideReason, setMatchOverrideReason] = useState("");
   const [state, setState] = useState({ submitting: false, error: message.sourceToken ? "" : "Reload email details before creating the opportunity.", fieldErrors: {}, reloadRequired: !message.sourceToken, reloading: false, refreshed: null });
   useEffect(() => {
     if (!clients.denied) return;
@@ -702,6 +707,7 @@ function MailboxOpportunityForm({ connection, message, classificationCode, onCla
         ...registrationFields(form),
         scope_type: form.get("scope_type"),
         description: form.get("description"),
+        ...(matchOverrideReason.trim() ? { duplicate_override_reason: matchOverrideReason.trim() } : {}),
       });
       if (!active()) return;
       if (!text(result?.opportunity?.id) || typeof result.created !== "boolean") throw new Error("Invalid opportunity result.");
@@ -711,6 +717,15 @@ function MailboxOpportunityForm({ connection, message, classificationCode, onCla
       const status = error?.response?.status;
       if (status === 404) {
         onUnavailable();
+        return;
+      }
+      if (status === 409 && error?.response?.data?.code === "email_matches_opportunity") {
+        const data = error.response.data;
+        setEmailMatches(Array.isArray(data.matches) ? data.matches : []);
+        setState((current) => ({
+          ...current, fieldErrors: {},
+          error: typeof data.detail === "string" ? data.detail : "This email belongs to an existing opportunity.",
+        }));
         return;
       }
       const fieldErrors = {};
@@ -806,6 +821,9 @@ function MailboxOpportunityForm({ connection, message, classificationCode, onCla
     onReloadEmail={state.reloadRequired ? reloadEmail : null}
     reloadingEmail={state.reloading}
     reviewPanel={<>
+      <SalesPossibleDuplicates matches={emailMatches} disabled={state.submitting}
+        onOpen={(match) => { onClose(); navigate(`/sales/opportunities?record=${encodeURIComponent(match.id)}`); }}
+        overrideReason={matchOverrideReason} onOverrideReason={setMatchOverrideReason} />
       {(state.refreshed || !isOpportunityClassification(reviewedClassification)) && <SalesEmailReview key={state.refreshed?.sourceToken || message.sourceToken}
         disabled={state.submitting || state.reloading}
         information={(state.refreshed || message).information} subject={(state.refreshed || message).subject}
