@@ -5,14 +5,15 @@ const access = area => `Staff with ${area} access. If a button is missing or gre
 
 export const PROCUREMENT_HELP_ARTICLES = [
   guide({
-    id: 'procurement-dashboard', title: 'Procurement overview', summary: 'Spend, requisitions, orders and suppliers at a glance.',
-    purpose: 'The starting page for Procurement. It shows committed spend, approved requisitions, order progress and supplier readiness for the projects and period you choose.',
+    id: 'procurement-dashboard', title: 'Procurement overview', summary: 'PO value, savings, cycle time and suppliers at a glance.',
+    purpose: 'The starting page for Procurement. It shows PO value, budget savings, how quickly approved requisitions become purchase orders, spend and supplier status for the projects and period you choose.',
     who: access('Procurement'),
     steps: [
-      'Press Reporting scope and choose the projects or department you want to report on.',
-      'Choose the reporting period.',
-      'Press a month, supplier or order status in a chart to filter the page.',
-      'Open the records behind a figure to see the details.',
+      'Choose the period and the project.',
+      'Press More filters to report on your projects, a department or your own dates.',
+      'Press Needs action to see the open work.',
+      'Press a month or supplier in a chart to filter the page.',
+      'Press Open in register or View all suppliers to see the records behind the figures.',
       'Press Clear filters to return to the full report.',
     ],
     extra: [{ heading: 'How a purchase moves through RADAI', steps: [
@@ -23,7 +24,7 @@ export const PROCUREMENT_HELP_ARTICLES = [
       'Finance matches the supplier invoice with the order and the receipt.',
     ] }],
     buttons: [
-      ['Reporting scope', 'Chooses your projects, one project, a department or the whole portfolio.'],
+      ['More filters', 'Chooses your projects, one project, a department or the whole portfolio.'],
       ['Export', 'Downloads the full report or the monthly spend.'],
       ['Refresh report', 'Loads the latest figures.'],
       ['New requisition', 'Starts a purchase recommendation.'],
@@ -31,8 +32,9 @@ export const PROCUREMENT_HELP_ARTICLES = [
       ['Monthly, Cumulative', 'Switch the spend chart between each month and the running total.'],
     ],
     problems: [
+      ['A saving shows a dash', 'The PO has no linked requisition with a budget in AED, or several orders share that requisition.'],
+      ['A cycle time shows a dash', 'The requisition approval date or the PO issue date is not recorded.'],
       ['Spend chart unavailable: an approved FX rate is missing', 'Finance must add the exchange rate for that currency.'],
-      ['Requisition figures do not change when you filter by order status', 'This is expected. The order status filter applies to orders only.'],
       ['Your account does not have access to this procurement report', 'Choose a smaller reporting scope or ask for access.'],
     ],
   }),

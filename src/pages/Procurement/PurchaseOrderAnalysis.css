@@ -1,0 +1,42 @@
+.proc-overview-heading h1 { white-space: nowrap; }
+.proc-overview-eyebrow { margin: 0; color: #0b766d !important; font-size: 11px !important; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+.proc-overview-filter { display: grid; gap: 3px; font-size: 11px; font-weight: 600; }
+.proc-overview-filter select { max-width: 190px; height: 34px; border: 1px solid var(--proc-overview-border); border-radius: 6px; padding: 0 8px; background: #fff; color: var(--proc-overview-ink); }
+.proc-overview-toolbar { align-items: flex-end; }
+.proc-overview-updated { align-self: center; }
+.proc-kpi-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+.proc-kpi-card { min-width: 0; padding: 14px 16px; border: 1px solid var(--proc-overview-border); border-radius: 10px; background: #fff; }
+.proc-kpi-card h2 { margin: 0; color: var(--proc-overview-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
+.proc-kpi-card h2.proc-kpi-title { color: var(--proc-overview-ink); font-size: 15px; font-weight: 650; line-height: 21px; }
+.proc-kpi-card p { margin: 0; color: var(--proc-overview-muted); font-size: 11px; line-height: 17px; }
+.proc-kpi-card > strong, .proc-overview-workspace .proc-kpi-cards button { display: block; margin: 2px 0; color: var(--proc-overview-ink); font-size: 24px; font-weight: 700; line-height: 31px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
+.proc-kpi-cards button:hover, .proc-kpi-projects button:hover { color: var(--proc-overview-blue); text-decoration: underline; text-underline-offset: 3px; }
+.proc-kpi-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.proc-kpi-bar { display: block; height: 8px; margin: 5px 0; border-radius: 4px; background: #e2e8f0; overflow: hidden; }
+.proc-kpi-bar > span { display: block; height: 100%; border-radius: 4px; background: #0d9488; }
+.proc-kpi-projects { margin: 6px 0 0; padding: 0; list-style: none; }
+.proc-kpi-projects { max-height: 190px; overflow-y: auto; }
+.proc-kpi-projects li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.proc-kpi-projects .proc-kpi-bar { grid-column: 1 / -1; }
+.proc-kpi-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.proc-kpi-heading select { height: 34px; border: 1px solid var(--proc-overview-border); border-radius: 6px; padding: 0 8px; background: #fff; color: var(--proc-overview-ink); }
+.proc-kpi-scroll { position: relative; overflow-x: auto; }
+.proc-kpi-table { width: 100%; min-width: 620px; border-collapse: collapse; text-align: left; font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
+.proc-kpi-table th, .proc-kpi-table td { padding: 8px; border-bottom: 1px solid #e2e8f0; font-weight: 400; overflow-wrap: anywhere; }
+.proc-kpi-table thead th { white-space: nowrap; color: var(--proc-overview-muted); font-size: 11px; font-weight: 650; }
+.proc-kpi-table td:nth-child(n+4) { white-space: nowrap; }
+.proc-kpi-table a { color: #0057c9; font-weight: 600; }
+.proc-kpi-table .is-late { color: #b4232f; font-weight: 600; }
+.proc-kpi-table .is-met { color: #14693a; font-weight: 600; }
+@media (max-width: 1200px) {
+  .proc-kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .proc-kpi-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 680px) {
+  .proc-kpi-card { padding: 11px 12px; }
+  .proc-kpi-card > strong, .proc-overview-workspace .proc-kpi-cards button { font-size: 18px; line-height: 25px; }
+  .proc-overview-filter { flex: 1 1 130px; }
+  .proc-overview-filter select { width: 100%; max-width: none; }
+}

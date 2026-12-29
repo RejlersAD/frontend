@@ -26,11 +26,11 @@ test.describe('authenticated procurement command centre', () => {
 
   test('supports keyboard operation and WCAG 2.2 AA', async ({ page }) => {
     await page.goto('/procurement', { waitUntil: 'domcontentloaded' })
-    await expect(page.getByRole('heading', { name: 'Procurement', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Procurement Intelligence', exact: true })).toBeVisible()
     await page.getByRole('button', { name: /^Needs action/ }).click()
-    await expect(page.getByRole('region', { name: 'Action required' })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Needs action' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('table', { name: /recent procurement approvals/i })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'PO analysis and reporting' })).toBeVisible()
 
     await page.getByRole('button', { name: 'View procurement controls' }).focus()
     await page.keyboard.press('Enter')
@@ -46,7 +46,7 @@ test.describe('authenticated procurement command centre', () => {
   test('keeps controls usable at 320 CSS pixels', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 })
     await page.goto('/procurement', { waitUntil: 'domcontentloaded' })
-    await page.getByRole('button', { name: /current portfolio/i }).click()
+    await page.getByRole('button', { name: 'More filters' }).click()
     await expect(page.getByLabel('Dashboard reporting scope')).toBeVisible()
     const dimensions = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,

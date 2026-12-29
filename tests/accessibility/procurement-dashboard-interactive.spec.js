@@ -17,6 +17,22 @@ const ACTIONS = [
   action('draft_purchase_order', 'PO-DRAFT', 'critical', false, ['drafts']), ...[1, 2, 3].map(index => action('awaiting_approval', `PR-WAIT-${index}`, 'info', false, ['approvals'])),
 ]
 
+// Cycle and budget as the server returns them: one late, one on time, one not measurable.
+const CYCLES = { o1: 15, o2: 8 }, BUDGETS = { o1: 150000, o2: 100000 }
+const orderAnalysis = (rows, access) => {
+  const total = sum(rows), measured = rows.filter(row => CYCLES[row[0]] != null), within = measured.filter(row => CYCLES[row[0]] <= 10).length
+  const compared = rows.filter(row => BUDGETS[row[0]]), budget = compared.reduce((value, row) => value + BUDGETS[row[0]], 0), saving = budget - sum(compared)
+  const savings = { budget: String(budget), amount: compared.length ? String(saving) : null, percent: budget ? Math.round(saving / budget * 1000) / 10 : null, comparable_orders: compared.length }
+  const compliance = { target_days: 10, target_percent: 90, measured_orders: measured.length, within_target: within, exceeded_target: measured.length - within, unmeasured_orders: rows.length - measured.length, percent: measured.length ? within / measured.length * 100 : null, meets_target: false }
+  return {
+    order_count: rows.length, amount: String(total), savings, compliance,
+    projects: rows.length ? [{ project_id: 'p1', project: 'RAD', name: 'Project RAD', order_count: rows.length, amount: String(total), percent: 100 }] : [],
+    months: rows.length ? [{ month: '2026-01', order_count: rows.length, amount: String(total), savings, compliance }] : [],
+    orders: access.orders ? rows.map(row => ({ id: row[0], record: row[1], title: `Title ${row[1]}`, project: 'RAD', supplier: row[3], status: LABELS[row[5]], po_date: `${row[4]}-10`, requisition: null, value: String(row[6]), budget: BUDGETS[row[0]] ? String(BUDGETS[row[0]]) : null, saving: BUDGETS[row[0]] ? String(BUDGETS[row[0]] - row[6]) : null, requisition_approved_on: null, issued_on: null, cycle_days: CYCLES[row[0]] ?? null, within_target: CYCLES[row[0]] == null ? null : CYCLES[row[0]] <= 10, href: `/procurement/orders/${row[0]}` })) : [],
+    suppliers: access.suppliers && rows.length ? [{ supplier: rows[0][3], order_count: rows.length, amount: String(total), icv_percent: '42.50', icv_expiry: '2020-01-01', icv_status: 'Expired' }] : [],
+  }
+}
+
 const report = (query, access) => {
   const rows = match(query), months = match(query, 'month'), suppliers = issued(match(query, 'supplier')), statuses = match(query, 'po_status'), total = sum(suppliers)
   let cumulative = 0
@@ -29,6 +45,7 @@ const report = (query, access) => {
     spend_trend: { conversion_complete: true, months: Array.from({ length: 12 }, (_, index) => { const month = `2026-${String(index + 1).padStart(2, '0')}`, own = issued(months.filter(row => row[4] === month)); cumulative += sum(own); return { month, amount: String(sum(own)), cumulative_amount: String(cumulative), order_count: own.length } }) },
     purchase_order_status: { total: statuses.length, statuses: Object.entries(LABELS).map(([status, label]) => { const count = statuses.filter(row => row[5] === status).length; return { status, label, count, percent: statuses.length ? Math.round(count / statuses.length * 100) : null } }) },
     purchasing_flow: { requisitions: 3, approved_requisitions: 1, purchase_orders: rows.length, issued_purchase_orders: issued(rows).length, supplier_acknowledged_orders: 0, orders_with_accepted_receipts: 1, approval_percent: 33.3, acknowledgement_percent: 0, receipt_coverage_percent: 33.3 },
+    order_analysis: orderAnalysis(issued(rows), access),
     supplier_readiness: { total: 2, complete: 1, complete_percent: 50, master_data_complete: 1, master_data_complete_percent: 50 }, supplier_watch: [{ id: 's2', supplier: 'Beta Trading', issue: 'Missing Phone', issue_count: 1, severity: 'medium', href: '/procurement/vendors?vendor=s2' }],
     recent_decisions: [{ record: 'PO-JAN', type: 'PO approved', title: 'Approved order', supplier: 'Alpha', owner: 'An Approver', decided_at: '2026-01-03T08:00:00Z', href: '/procurement/orders/o1' }], data_quality: { canonical_project_link_percent: 50, limitations: [] },
   }
@@ -38,7 +55,7 @@ const open = async (page, { access = ALL, path = '/procurement', recordsFail } =
   const state = await recommendationHarness(page, { realApp: true, prepare: value => { value.actor.modules.push({ code: 'procurement' }, { code: 'procurement_vendors' }); Object.assign(value.actor.module_actions, { procurement: ['read'], procurement_vendors: ['read'] }) } })
   state.dashboard = []; state.records = []; state.recordsFail = recordsFail
   const reply = (route, body, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-  await page.route('**/api/v1/projects/**', route => reply(route, { results: [] }))
+  await page.route('**/api/v1/projects/**', route => reply(route, { results: [{ id: 'p1', code: 'RAD', name: 'Project RAD' }] }))
   await page.route('**/api/v1/procurement/governance/**', route => {
     const url = new URL(route.request().url()), query = Object.fromEntries(url.searchParams)
     if (url.pathname.endsWith('/dashboard/')) { state.dashboard.push(query); return reply(route, report(query, access)) }
@@ -51,8 +68,9 @@ const open = async (page, { access = ALL, path = '/procurement', recordsFail } =
   await page.goto(path, { waitUntil: 'domcontentloaded' })
   return state
 }
-const card = (page, name) => page.getByRole('button', { name: new RegExp(`^${name}: .*Show records`) })
-const ready = page => expect(card(page, 'Committed spend')).toHaveText('AED 260,000', { timeout: 90000 })
+const spent = page => page.getByRole('region', { name: 'Key figures' }).locator('strong').first()
+const supplierList = page => page.getByRole('button', { name: 'View all suppliers' })
+const ready = page => expect(spent(page)).toHaveText('AED 260,000', { timeout: 90000 })
 const noSideways = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 const axe = async (page, part) => expect((await new AxeBuilder({ page }).include(part).analyze()).violations.filter(item => ['critical', 'serious'].includes(item.impact)).map(item => [item.id, item.nodes.map(node => node.html.slice(0, 160))])).toEqual([])
 
@@ -62,44 +80,47 @@ for (const [size, viewport] of [['desktop', { width: 1672, height: 941 }], ['pho
     const state = await open(page)
     await ready(page)
     await page.screenshot({ path: info.outputPath(`${size}-dashboard.png`), fullPage: true })
+    await expect(page.getByRole('region', { name: 'Supplier Status', exact: true })).toBeVisible()
+    for (const name of ['Key procurement signals', 'Action required', 'Purchasing flow', 'Purchase order status', 'Recent purchasing decisions']) await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
     expect(await noSideways(page)).toBeTruthy()
     await axe(page, '.proc-overview-workspace')
 
     // Supplier, month and status narrow the figures together and live in the address.
     await page.getByRole('button', { name: /Alpha Engineering.*200,000/ }).click()
-    await expect(card(page, 'Committed spend')).toHaveText('AED 200,000')
+    await expect(spent(page)).toHaveText('AED 200,000')
     await expect(page.getByRole('button', { name: /Beta Trading.*60,000/ })).toBeVisible()
     await page.getByLabel('Filter by month').selectOption('2026-02')
-    await expect(card(page, 'Committed spend')).toHaveText('AED 80,000')
+    await expect(spent(page)).toHaveText('AED 80,000')
     expect(new URL(page.url()).search).toBe('?month=2026-02&supplier=s1')
     const filters = page.getByRole('group', { name: 'Dashboard filters' })
     await expect(filters).toContainText('Month: February 2026')
     await page.screenshot({ path: info.outputPath(`${size}-filtered.png`), fullPage: true })
     expect(await noSideways(page)).toBeTruthy()
 
-    // A number opens exactly its own list, with the same filters.
-    await card(page, 'Committed spend').click()
-    const panel = page.getByRole('dialog', { name: 'Purchase orders in committed spend' })
+    // The supplier list opens, with the same filters.
+    await supplierList(page).click()
+    const panel = page.getByRole('dialog', { name: 'Suppliers in this report' })
     await expect(panel.getByRole('listitem')).toHaveCount(1)
     await expect(panel).toContainText('PO-FEB')
-    expect(state.records.at(-1)).toMatchObject({ set: 'issued_orders', month: '2026-02', supplier: 's1' })
+    expect(state.records.at(-1)).toMatchObject({ set: 'suppliers', month: '2026-02', supplier: 's1' })
     await axe(page, '.proc-quick')
     await page.screenshot({ path: info.outputPath(`${size}-quick-look.png`) })
     await page.keyboard.press('Escape')
     await expect(panel).toHaveCount(0)
-    await expect(card(page, 'Committed spend')).toBeFocused()
+    await expect(supplierList(page)).toBeFocused()
 
     // Refresh and Back keep the view; clearing restores it.
     await page.reload()
-    await expect(card(page, 'Committed spend')).toHaveText('AED 80,000', { timeout: 60000 })
+    await expect(spent(page)).toHaveText('AED 80,000', { timeout: 60000 })
     await page.getByRole('button', { name: 'Remove Month filter: February 2026' }).click()
-    await expect(card(page, 'Committed spend')).toHaveText('AED 200,000')
+    await expect(spent(page)).toHaveText('AED 200,000')
     await page.goBack()
-    await expect(card(page, 'Committed spend')).toHaveText('AED 80,000')
+    await expect(spent(page)).toHaveText('AED 80,000')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await ready(page)
-    await page.getByRole('button', { name: /^Draft\s*1/ }).click()
-    await expect(card(page, 'Purchase orders')).toContainText('1')
+    // Saved links with an order status still open, and the filter can be seen and cleared.
+    await page.goto('/procurement?po_status=draft', { waitUntil: 'domcontentloaded' })
+    await expect(filters).toContainText('PO status: Draft', { timeout: 60000 })
     await expect(filters).toContainText('Requisition figures are not affected by PO status.')
     expect(state.pageErrors).toEqual([])
   })
@@ -111,7 +132,7 @@ test('a chart bar filters by its month and a second click clears it', async ({ p
   await ready(page)
   const bar = () => page.locator('.proc-overview-chart .recharts-bar-rectangle path').first()
   await bar().click()
-  await expect(card(page, 'Committed spend')).toHaveText('AED 120,000')
+  await expect(spent(page)).toHaveText('AED 120,000')
   expect(new URL(page.url()).search).toBe('?month=2026-01')
   await expect(page.locator('.proc-overview-chart .recharts-bar-rectangle path')).toHaveCount(2)
   await bar().click()
@@ -125,7 +146,6 @@ test('needs action tabs show the right work', async ({ page }) => {
   const panel = page.getByRole('dialog', { name: 'Needs action' })
   await expect(panel).toBeHidden()
   await trigger.click()
-  await expect(panel.getByRole('button', { name: 'Review suppliers' })).toBeVisible()
   await expect(panel.getByRole('listitem')).toHaveCount(5, { timeout: 120000 })
   await panel.getByRole('button', { name: 'Show all 6' }).click()
   await expect(panel.getByRole('listitem')).toHaveCount(6)
@@ -140,6 +160,36 @@ test('needs action tabs show the right work', async ({ page }) => {
   await expect(trigger).toBeFocused()
 })
 
+test('the management overview follows the department sample', async ({ page }) => {
+  await page.setViewportSize({ width: 1672, height: 941 })
+  const state = await open(page)
+  await ready(page)
+  await expect(page.getByRole('heading', { name: 'Procurement Intelligence' })).toBeVisible()
+  const region = name => page.getByRole('region', { name, exact: true })
+  for (const text of ['AED 260,000', 'AED 50,000', '20%', '2 of 3 POs can be compared with a budget']) await expect(region('Key figures')).toContainText(text)
+  await expect(region('PR to PO compliance')).toContainText('50%')
+  await expect(region('PR to PO compliance')).toContainText('1 of 2 POs within target')
+  for (const name of ['Alerts', 'Recommended reports', 'Actions']) await expect(region(name)).toHaveCount(0)
+
+  const names = region('Purchase order table').getByRole('rowheader')
+  await expect(names).toHaveText(['PO-JAN', 'PO-FEB', 'PO-FEB-B'])
+  await page.getByLabel('Sort purchase orders').selectOption('po_date')
+  await expect(names).toHaveText(['PO-FEB', 'PO-FEB-B', 'PO-JAN'])
+
+  // The table follows the page filters.
+  await page.getByLabel('Filter by month').selectOption('2026-01')
+  await expect(names).toHaveText(['PO-JAN'])
+
+  await region('PO value by project').getByRole('button', { name: 'Filter by project RAD' }).click()
+  await expect(page.getByRole('combobox', { name: 'Project', exact: true })).toHaveValue('p1')
+  await expect.poll(() => state.dashboard.at(-1)).toMatchObject({ scope: 'project', project: 'p1' })
+  await page.getByRole('combobox', { name: 'Period', exact: true }).selectOption('all')
+  await expect.poll(() => state.dashboard.at(-1).period_start).toBeUndefined()
+  await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('')
+  await expect.poll(() => state.dashboard.at(-1).scope).toBe('portfolio')
+  expect(state.pageErrors).toEqual([])
+})
+
 for (const [size, viewport] of [['wide', { width: 1920, height: 947 }], ['laptop', { width: 1366, height: 768 }], ['phone', { width: 390, height: 640 }]]) {
   test(`nothing scrolls sideways and the popup fits the ${size} screen`, async ({ page }, info) => {
     await page.setViewportSize(viewport)
@@ -148,8 +198,6 @@ for (const [size, viewport] of [['wide', { width: 1920, height: 947 }], ['laptop
     const sideways = () => page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.proc-overview-table-scroll, .proc-overview-flow, .proc-action-dialog[open], .proc-action-dialog[open] .proc-needs-list')].filter(node => node.scrollWidth > node.clientWidth).map(node => `${node.className || node.tagName} ${node.scrollWidth}>${node.clientWidth}`))
     expect(await sideways()).toEqual([])
     await page.screenshot({ path: info.outputPath(`${size}-page.png`), fullPage: true })
-    await page.locator('.proc-overview-table-grid').screenshot({ path: info.outputPath(`${size}-tables.png`) })
-    await page.locator('.proc-overview-flow-panel').screenshot({ path: info.outputPath(`${size}-flow.png`) })
 
     await page.getByRole('button', { name: 'Needs action 6' }).click()
     const panel = page.getByRole('dialog', { name: 'Needs action' })
@@ -161,7 +209,6 @@ for (const [size, viewport] of [['wide', { width: 1920, height: 947 }], ['laptop
     await panel.getByRole('listitem').last().getByRole('link').scrollIntoViewIfNeeded()
     await expect(panel.getByRole('listitem').last().getByRole('link')).toBeInViewport()
     await expect(panel.getByRole('button', { name: 'Close needs action' })).toBeInViewport()
-    await expect(panel.getByRole('button', { name: 'Review suppliers' })).toBeInViewport()
     await axe(page, '.proc-action-dialog')
     await page.screenshot({ path: info.outputPath(`${size}-popup.png`) })
   })
@@ -170,13 +217,13 @@ for (const [size, viewport] of [['wide', { width: 1920, height: 947 }], ['laptop
 test('a person without register access sees figures but no way into the records', async ({ page }) => {
   await page.setViewportSize({ width: 1672, height: 941 })
   await open(page, { access: { requisitions: false, orders: false, receipts: false, suppliers: false, invoices: false } })
-  await expect(page.locator('.proc-overview-signal-copy').first()).toContainText('AED 260,000', { timeout: 120000 })
-  await expect(page.getByRole('button', { name: /Show records/ })).toHaveCount(0)
+  await expect(spent(page)).toHaveText('AED 260,000', { timeout: 120000 })
+  await expect(supplierList(page)).toHaveCount(0)
   const main = page.locator('.proc-overview-workspace')
   await expect(main.getByRole('link', { name: 'Open in register' })).toHaveCount(0)
   await expect(main.getByRole('button', { name: /Review/ })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'PO analysis and reporting' })).toContainText('totals but not the individual purchase orders')
   await main.getByRole('button', { name: 'Needs action 6' }).click()
-  await expect(main.getByRole('button', { name: 'Review suppliers' })).toHaveCount(0)
   await expect(main.getByRole('link', { name: /^(Open PO-JAN|Review Beta)/ })).toHaveCount(1) // their own action list only
 })
 
@@ -184,8 +231,7 @@ test('a register opened from the dashboard lists only those records and recovers
   await page.setViewportSize({ width: 1672, height: 941 })
   const state = await open(page)
   await ready(page)
-  await card(page, 'Approved').click()
-  await page.getByRole('link', { name: 'Open in the full register' }).click()
+  await page.goto('/procurement/requisitions?dashboard=approved_requisitions', { waitUntil: 'domcontentloaded' })
   const rows = page.getByRole('region', { name: 'Recommendation register table' }).getByRole('row')
   await expect(page.getByText('From the Dashboard: Approved requisitions')).toBeVisible({ timeout: 120000 })
   await expect(rows).toHaveCount(3)
@@ -198,7 +244,7 @@ test('a register opened from the dashboard lists only those records and recovers
   await page.goBack()
   await ready(page)
   state.recordsFail = true
-  await card(page, 'Committed spend').click()
+  await supplierList(page).click()
   const panel = page.getByRole('dialog')
   await expect(panel.getByRole('alert')).toContainText('Test: list unavailable.')
   await panel.getByRole('button', { name: 'Try again' }).click()
