@@ -143,7 +143,7 @@ const PurchaseRequisitionDocumentPreview = ({ requisition, live = false, documen
 
         <div className="grid grid-cols-1 border-b border-gray-700 sm:grid-cols-3">
           <div className="px-2 py-2"><span className="font-semibold">Issued by:</span> {valueOrDash(requisition.issued_by_name)}</div>
-          <div className="border-y border-gray-700 px-2 py-2 sm:border-x sm:border-y-0"><span className="font-semibold">PR No.</span> {valueOrDash(requisition.pr_number)}</div>
+          <div className="border-y border-gray-700 px-2 py-2 sm:border-x sm:border-y-0"><span className="font-semibold">PR No.</span> {valueOrDash(requisition.pr_number)}{requisition.pass_through && ' (PT)'}</div>
           <div className="px-2 py-2"><span className="font-semibold">Date:</span> {dateForDocument(requisition.issued_date)}</div>
         </div>
 

@@ -17,6 +17,7 @@ import apiClient from '../../services/api.service';
 import { downloadPurchaseRequisitionDocument, fetchPurchaseRequisitionWord, purchaseRequisitionDocumentError } from '../../services/purchaseRequisitionDocuments';
 import PdfDocumentPreview from '../../components/Common/PdfDocumentPreview';
 import PurchaseRequisitionDocumentPreview from './PurchaseRequisitionDocumentPreview';
+import PassThroughBadge from './PassThroughBadge';
 import RequisitionFormattedText from './RequisitionFormattedText';
 import { buildGeneratedRequisitionPdf } from './generatedRequisitionPdf';
 import RecommendationSourceDocument from './RecommendationSourceDocument';
@@ -733,6 +734,7 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h1 className="truncate text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">{requisition.pr_number || `PR-${requisition.id}`}</h1>
+                    {requisition.pass_through && <PassThroughBadge />}
                     <span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getRecordStatusColor()}`}>{requisition.status_display || requisition.status || 'Draft'}</span>
                     {requisition.linked_po_id && <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700" title={requisition.po_number_reference || 'Linked Purchase Order'}><LinkIcon className="h-3.5 w-3.5" /> Linked PO</span>}
                   </div>
@@ -944,6 +946,10 @@ const PurchaseRequisitionApproval = ({ isOpen, onClose, requisition: initialRequ
                           ? <button type="button" onClick={() => setActivePreview('po')} className="inline-flex items-center gap-1.5 font-semibold text-indigo-600 hover:text-indigo-800 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><LinkIcon className="h-4 w-4" />{requisition.po_number_reference} · View in preview</button>
                           : <p className="font-semibold text-gray-900">{requisition.po_number_reference}</p>
                       )}
+                    </div>
+                    <div>
+                      <p className="text-gray-500">Pass Through (PT)</p>
+                      <p className="font-medium text-gray-900">{requisition.pass_through ? 'Yes' : 'No'}</p>
                     </div>
                     <div>
                       <p className="text-gray-500">Purchase Recommendation</p>

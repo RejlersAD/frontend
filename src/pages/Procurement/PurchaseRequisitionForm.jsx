@@ -28,6 +28,7 @@ import PendingApprovalAssignments, { approvalReassignmentCommands, retainCurrent
 import { prepareRecommendationPayload } from './recommendationFormPayload';
 import { normalizeProjectNumbers, recommendationProjectNumbers, reconcileRecommendationProjectDetails } from './recommendationProjectNumbers';
 import { selectedRecommendationVendor } from './recommendationIcv';
+import PassThroughBadge from './PassThroughBadge';
 import { hydrateRecommendationReferences, preserveRecordedApprovalWorkflow, recommendationLineError } from './recommendationFormState';
 import { confirmedRecommendationVat, hasCompleteRecommendationPricing, recommendationVat, recommendationLineDiscount } from './recommendationVat';
 import { calculateProcurementVat, procurementLineNet, sumProcurementMoney } from '../../utils/procurementVat';
@@ -237,6 +238,7 @@ const buildInitialFormData = (editData) => {
   requisition_type: editData?.requisition_type || 'project',
   priority: editData?.priority || 'normal',
   po_applicable: Boolean(editData?.po_applicable),
+  pass_through: Boolean(editData?.pass_through),
   management_approval: editData?.management_approval ?? null,
   management_approval_remarks: editData?.management_approval_remarks || '',
   management_approval_evidence: Array.isArray(editData?.management_approval_evidence) ? editData.management_approval_evidence : [],
@@ -1604,7 +1606,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
       }
 
       const requisitionLabel = response.data.pr_number
-        ? `PR ${response.data.pr_number}`
+        ? `PR ${response.data.pr_number}${response.data.pass_through ? ' (PT)' : ''}`
         : 'Purchase requisition';
       toast.success(shouldSubmitForApproval
           ? `${requisitionLabel} sent for approval.`
@@ -1785,6 +1787,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
     total_price: 1, selected_vendors: 1, vendor: 1, vendor_selection_reason: 1,
     single_source_justification: 1, items: 1, price_description: 2,
     description_reason: 2, purchase_recommendation: 2, po_number_reference: 2,
+    pass_through: 2,
     management_approval: 4, management_approval_remarks: 4, management_approval_evidence: 4,
     approval_workflow_config: 4, approval_reassignments: 4, attachments: 3, approved_pdf: 3,
   };
@@ -2252,6 +2255,24 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
               {errors.po_number_reference && <p className="mt-1 text-sm text-red-600">{errors.po_number_reference}</p>}
               </div>}
             </div>
+            <fieldset className="mt-5">
+              <legend className="block text-sm font-semibold text-gray-800 mb-2">Pass Through (PT)?</legend>
+              <div className="flex items-center gap-6">
+                {[true, false].map(value => (
+                  <label key={String(value)} className="inline-flex items-center gap-2 text-sm text-gray-700">
+                    <input
+                      type="radio"
+                      name="pass_through_choice"
+                      checked={formData.pass_through === value}
+                      onChange={() => setFormData(prev => ({ ...prev, pass_through: value }))}
+                    />
+                    {value ? 'Yes' : 'No'}
+                  </label>
+                ))}
+                {formData.pass_through && <PassThroughBadge />}
+              </div>
+              {errors.pass_through && <p className="mt-1 text-sm text-red-600">{errors.pass_through}</p>}
+            </fieldset>
           </div>
 
           </div>}
