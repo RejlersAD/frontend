@@ -12,6 +12,7 @@ import {
   FolderPlus,
   Globe,
   History,
+  Loader2,
   Maximize2,
   Menu,
   Minimize2,
@@ -62,6 +63,8 @@ import RadaiProjectsBoard from "./RadaiProjectsBoard";
 import ProjectFilesConsole from "./ProjectFiles/ProjectFiles";
 import RadaiProjectActions, { splitActions } from "./RadaiProjectActions";
 import RadaiPreviewPanel from "./RadaiPreviewPanel";
+import { AnswerFiles, DropOverlay, useFileDrop } from "./RadaiChatFiles";
+import { CHAT_FILE_ACCEPT, CHAT_FILE_MAX, chatFileProblem, isImageFile } from "../config/radaiChatFiles.config";
 
 import { downloadEntry as downloadProjectFile } from "../services/fileReplica.service";
 import { CHAT_STALL_LIMIT_MS, PROJECT_FILES_ENABLED, PROJECT_FILES_PLACEMENT } from "../config/projectFiles.config";
@@ -127,7 +130,6 @@ const GENERATION_FORMATS = [
   { id: "txt", label: "Text (.txt)", icon: FileText },
 ];
 
-const FILE_SIZE_LIMIT = 12 * 1024 * 1024;
 // The server's own reason, whichever field it is on (provider, attachment_ids, model ...). Without one, say what
 // happened to the request instead of guessing at a cause.
 const chatErrorText = (exc) => {
@@ -269,6 +271,14 @@ export default function RadaiAIProjectPage() {
   const [addToProjectOpen, setAddToProjectOpen] = useState(false);
   const [menuFocus, setMenuFocus] = useState(0);
   const [attachments, setAttachments] = useState([]);
+  const [uploading, setUploading] = useState([]);  // names of files on their way to the server
+  const [fileProblems, setFileProblems] = useState([]);
+  const uploadQueue = useRef(Promise.resolve());
+  const openConversation = useRef(null);  // the chat on screen, so a slow upload can't land in another one
+  useEffect(() => {
+    if (openConversation.current !== conversationId) setFileProblems([]);
+    openConversation.current = conversationId;
+  }, [conversationId]);
   const [fileCreationOpen, setFileCreationOpen] = useState(false);
   const [fileCreationFormat, setFileCreationFormat] = useState("docx");
   const [fileCreationContent, setFileCreationContent] = useState("");
@@ -653,7 +663,7 @@ export default function RadaiAIProjectPage() {
     let timedOut = false;
     let stallTimer = null;
     const question = draft.trim();
-    if (!selectedModel || !question || busy) return;
+    if (!selectedModel || !question || busy || uploading.length) return;
     setBusy(true);
     setError("");
     try {
@@ -702,47 +712,53 @@ export default function RadaiAIProjectPage() {
       setBusy(false);
     }
   };
-  const handleFileSelect = async (event) => {
-    const files = Array.from(event.target.files || []);
+  // Files picked, dropped or pasted. Batches wait for each other, so the first one creates the chat for the rest.
+  const uploadFiles = (files) => {
     if (!files.length) return;
-    setError("");
-    const valid = [];
-    for (const file of files) {
-      if (file.size > FILE_SIZE_LIMIT) {
-        setError(`${file.name} exceeds the 12 MB limit.`);
-        continue;
-      }
-      valid.push(file);
+    const problems = files.map(chatFileProblem).filter(Boolean);
+    let valid = files.filter((file) => !chatFileProblem(file));
+    const room = CHAT_FILE_MAX - attachments.length - uploading.length;
+    if (valid.length > room) {
+      problems.push(`RADAI reads up to ${CHAT_FILE_MAX} files with one question. ${valid.slice(Math.max(room, 0)).map((file) => file.name).join(", ")} not attached.`);
+      valid = valid.slice(0, Math.max(room, 0));
     }
-    if (!valid.length) {
-      event.target.value = "";
-      return;
-    }
-    let targetConversationId = conversationId;
-    const newAttachments = [];
-    for (const file of valid) {
-      try {
-        if (!targetConversationId) {
-          targetConversationId = (await createAIConversation(project?.id)).id;
-          setConversationId(targetConversationId);
+    setFileProblems(problems);
+    if (!valid.length) return;
+    const names = valid.map((file) => file.name);
+    setUploading((current) => [...current, ...names]);
+    const startedIn = openConversation.current;
+    uploadQueue.current = uploadQueue.current.then(async () => {
+      let target = startedIn || openConversation.current;
+      for (const file of valid) {
+        try {
+          if (!target) {
+            target = (await createAIConversation(project?.id)).id;
+            openConversation.current = target;
+            setConversationId(target);
+          }
+          const uploaded = await uploadAIAttachment(project?.id, target, file);
+          if (openConversation.current === target) {
+            setAttachments((previous) => [...previous, {
+              id: uploaded.id, name: uploaded.name, size: uploaded.size, content_type: uploaded.content_type,
+              sha256: uploaded.sha256, status: "ready", truncated: uploaded.extraction_truncated,
+            }]);
+          }
+        } catch (exc) {
+          const text = exc?.response ? chatErrorText(exc) : "the upload was interrupted. Check your connection and try again.";
+          setFileProblems((previous) => [...previous, `${file.name}: ${text}`]);
+        } finally {
+          setUploading((current) => { const next = [...current]; next.splice(next.indexOf(file.name), 1); return next; });
         }
-        const uploaded = await uploadAIAttachment(project?.id, targetConversationId, file);
-        newAttachments.push({
-          id: uploaded.id,
-          name: uploaded.name,
-          size: uploaded.size,
-          content_type: uploaded.content_type,
-          sha256: uploaded.sha256,
-          status: "ready",
-        });
-      } catch (exc) {
-        setError(exc?.response?.data?.file?.[0] || exc?.response?.data?.detail || `Failed to upload ${file.name}.`);
       }
-    }
-    setAttachments((previous) => [...previous, ...newAttachments]);
-    event.target.value = "";
-    requestAnimationFrame(() => composer.current?.focus());
+      requestAnimationFrame(() => composer.current?.focus());
+    });
   };
+  const handleFileSelect = (event) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    uploadFiles(files);
+  };
+  const draggingFiles = useFileDrop(view === "chat" && !teamsOpen, (files) => { if (!pending) uploadFiles(files); });
   // Connectors: attach a record from another RADAI module (creates the conversation if needed).
   const attachFromConnector = async (connector, item) => {
     let targetConversationId = conversationId;
@@ -893,7 +909,9 @@ export default function RadaiAIProjectPage() {
 
   const openFileCreation = () => {
     setMenuOpen(false);
-    setFileCreationContent(draft || "");
+    // Start from what is typed, or from the latest answer.
+    const latest = [...messages].reverse().find((message) => message.role === "assistant" && !message.generated_document);
+    setFileCreationContent(draft || (latest ? splitActions(latest.content).text : ""));
     setFileCreationFilename("");
     setFileCreationOpen(true);
     requestAnimationFrame(() => composer.current?.focus());
@@ -906,11 +924,13 @@ export default function RadaiAIProjectPage() {
   };
   const generateDocument = async (event) => {
     event.preventDefault();
-    if (!conversationId || fileCreationBusy) return;
+    if (fileCreationBusy) return;
     setFileCreationBusy(true);
     setError("");
     try {
-      const result = await generateAIDocument(conversationId, {
+      const target = conversationId || (await createAIConversation(project?.id)).id;
+      setConversationId(target);
+      const result = await generateAIDocument(project?.id, target, {
         content: fileCreationContent,
         format: fileCreationFormat,
         filename: fileCreationFilename || `radai-${fileCreationFormat}`,
@@ -932,7 +952,7 @@ export default function RadaiAIProjectPage() {
       setMessages(messagesUpdate);
       closeFileCreation();
     } catch (exc) {
-      setError(exc?.response?.data?.detail || "Document could not be generated.");
+      setError(exc?.response ? chatErrorText(exc) : "Document could not be generated.");
     } finally {
       setFileCreationBusy(false);
     }
@@ -973,7 +993,7 @@ export default function RadaiAIProjectPage() {
   const previewAttachment = (convId, att) => openPreview({ key: `attachment:${att.id}`, name: att.name, subtitle: "Attached to this chat",
     load: () => downloadAIAttachment(project?.id, convId, att.id).then((response) => response.data) });
   const previewGenerated = (doc) => openPreview({ key: `generated:${doc.id}`, name: doc.name, subtitle: "Generated by RADAI · not engineering-approved",
-    load: () => downloadAIGeneratedDocument(conversationId, doc.id).then((response) => response.data) });
+    load: () => downloadAIGeneratedDocument(project?.id, conversationId, doc.id).then((response) => response.data) });
   const previewProjectFile = (file, subtitle) => openPreview({ key: `entry:${file.id}`, name: file.name, subtitle,
     load: () => downloadProjectFile(file.id) });
   const downloadSource = async (source) => {
@@ -1014,7 +1034,7 @@ export default function RadaiAIProjectPage() {
   const downloadGeneratedDocument = async (docId, fileName) => {
     if (!conversationId) return;
     try {
-      const response = await downloadAIGeneratedDocument(conversationId, docId);
+      const response = await downloadAIGeneratedDocument(project?.id, conversationId, docId);
       const blob = response.data;
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -1252,6 +1272,7 @@ export default function RadaiAIProjectPage() {
         </div>
         <div className="radai-ai-content-layout flex min-h-0 flex-1">
         <main className="radai-ai-main min-h-0 min-w-0 flex-1 overflow-y-auto">
+          {draggingFiles && !pending && <DropOverlay />}
           <div className="radai-ai-toolbar">
             <div className="truncate"><button type="button" onClick={() => setView("projects")}>Projects</button><span className="mx-3 text-slate-400">/</span>{project && view !== "project" ? <button type="button" onClick={() => openProjectPage("Overview")} className="font-semibold hover:underline" title="Open project overview and settings">{project.name}</button> : <strong>{project?.name || "General chat"}</strong>}</div>
             <div className="radai-ai-toolbar-actions flex items-center gap-2">
@@ -1417,6 +1438,15 @@ export default function RadaiAIProjectPage() {
                               onPreview={(file, subtitle) => previewProjectFile(file, subtitle)}
                               onOpenFiles={(scopeId) => { setFilesTarget((previous) => ({ project: null, scope: scopeId, key: previous.key + 1 })); setView(PROJECT_FILES_PLACEMENT.view); }}
                             />
+                            <AnswerFiles
+                              message={message}
+                              file={splitActions(message.content).file}
+                              title={recentChats.find((row) => row.id === conversationId)?.title}
+                              projectId={project?.id}
+                              conversationId={conversationId}
+                              design={design}
+                              onPreview={openPreview}
+                            />
                             {message.generated_document && (
                               <div className="mt-3 flex items-center gap-2 rounded-lg border border-[var(--rd-border-soft)] bg-[var(--rd-surface-subtle)] p-2.5">
                                 <FileText size={14} className="shrink-0" />
@@ -1494,7 +1524,7 @@ export default function RadaiAIProjectPage() {
                         </div>
                       </div>
                       <div className="flex w-full flex-col">
-                        <RadaiStreamingReply text={String(pending.text || "").replace(/```radai_action[\s\S]*?(```|$)/g, "")} />
+                        <RadaiStreamingReply text={String(pending.text || "").replace(/```radai_(?:action|file)[\s\S]*?(```|$)/g, "")} />
                       </div>
                     </div>
                   )}
@@ -1508,11 +1538,17 @@ export default function RadaiAIProjectPage() {
                   type="file"
                   ref={fileInput}
                   hidden
-                  accept=".pdf,.docx,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.gif,.webp,.bmp"
+                  accept={CHAT_FILE_ACCEPT}
                   multiple
                   onChange={handleFileSelect}
                 />
-                {Boolean(attachments.length) && (
+                {fileProblems.length > 0 && (
+                  <div role="alert" className="radai-ai-file-problems">
+                    <ul>{fileProblems.map((text, index) => <li key={`${index}-${text}`}>{text}</li>)}</ul>
+                    <button type="button" onClick={() => setFileProblems([])} aria-label="Dismiss file messages"><X size={14} /></button>
+                  </div>
+                )}
+                {Boolean(attachments.length || uploading.length) && (
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {attachments.map((att) => (
                       <div
@@ -1523,6 +1559,8 @@ export default function RadaiAIProjectPage() {
                         <span className="text-xs truncate max-w-[140px]">
                           {att.name}
                         </span>
+                        {isImageFile(att.name) && <span className="text-[11px] text-[var(--rd-text-muted)]" title="RADAI can't read pictures in chat yet. Attach the PDF, Word or Excel original instead.">picture, not read</span>}
+                        {att.truncated && <span className="text-[11px] text-[var(--rd-text-muted)]" title="This file is very long: RADAI reads the first part only.">partly read</span>}
                         <button
                           type="button"
                           onClick={() => removeAttachment(att.id)}
@@ -1533,13 +1571,18 @@ export default function RadaiAIProjectPage() {
                         </button>
                       </div>
                     ))}
-                    <button
+                    {uploading.map((name, index) => (
+                      <div key={`${index}-${name}`} role="status" className="flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--rd-border)] px-2 py-1 text-xs text-[var(--rd-text-muted)]">
+                        <Loader2 size={13} className="shrink-0 animate-spin" aria-hidden="true" /><span className="max-w-[140px] truncate">{name}</span> reading…
+                      </div>
+                    ))}
+                    {attachments.length > 0 && <button
                       type="button"
                       onClick={clearAttachments}
                       className="text-xs underline text-[var(--rd-text-muted)] hover:text-[var(--rd-danger)]"
                     >
                       Clear all
-                    </button>
+                    </button>}
                   </div>
                 )}
                 <textarea
@@ -1548,6 +1591,13 @@ export default function RadaiAIProjectPage() {
                   rows={2}
                   value={draft}
                   onChange={(event) => setDraft(event.target.value)}
+                  onPaste={(event) => {
+                    // Files copied in Explorer or Outlook. Text copied from Word or Excel also carries a picture: keep the text.
+                    const files = Array.from(event.clipboardData?.files || []);
+                    if (!files.length || event.clipboardData.getData("text/plain")) return;
+                    event.preventDefault();
+                    if (!busy) uploadFiles(files);
+                  }}
                   onKeyDown={(event) => {
                     if (
                       event.key === "Enter" &&
@@ -1558,7 +1608,7 @@ export default function RadaiAIProjectPage() {
                       event.currentTarget.form?.requestSubmit();
                     }
                   }}
-                  placeholder={project ? `Ask about ${project.name}...` : "Message RADAI Intelligence"}
+                  placeholder={project ? `Ask about ${project.name}...` : "Message RADAI Intelligence, or drop files here"}
                   className="w-full resize-none min-h-[56px] bg-transparent px-3 py-2.5 text-sm leading-6 outline-none placeholder:text-[var(--rd-text-faint)]"
                 />
                 {menuOpen && menuAnchor && createPortal(
@@ -1695,7 +1745,8 @@ export default function RadaiAIProjectPage() {
                   />
                   <button
                     type="submit"
-                    disabled={!selectedModel || !draft.trim() || busy}
+                    disabled={!selectedModel || !draft.trim() || busy || uploading.length > 0}
+                    title={uploading.length ? "Waiting for the files to finish uploading" : undefined}
                     aria-label="Send message"
                     className="flex h-10 min-w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--rd-primary)] px-3 text-white disabled:opacity-40"
                   >

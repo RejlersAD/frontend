@@ -57,7 +57,7 @@ const STATUS = {
   failed: ['Failed', 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-200'],
 }
 const TILE_TONES = ['from-violet-500 to-indigo-700', 'from-sky-500 to-blue-700', 'from-emerald-500 to-teal-700', 'from-amber-500 to-orange-600', 'from-rose-500 to-pink-700', 'from-cyan-500 to-sky-700']
-const ACCEPT = '.pdf,.docx,.xlsx,.csv,.txt'
+const ACCEPT = '.pdf,.docx,.xlsx,.xlsm,.pptx,.csv,.txt'
 
 const initials = name => (name || '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || 'P'
 const ago = iso => {
@@ -354,7 +354,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
             className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors ${dragging ? 'border-[var(--rd-primary)] bg-[var(--rd-primary-soft)]' : 'border-[var(--rd-border)] bg-[var(--rd-surface)]'}`}>
             <UploadCloud size={28} className="text-[var(--rd-primary)]" />
             <p className="mt-2 text-sm font-medium">Drop files here, or <button type="button" className="text-[var(--rd-primary)] underline" onClick={() => fileInput.current?.click()} disabled={busy}>browse</button></p>
-            <p className={`mt-1 text-xs ${muted}`}>PDF, DOCX, XLSX, CSV, TXT · 12 MB each · Scanned PDFs without text need review</p>
+            <p className={`mt-1 text-xs ${muted}`}>PDF, DOCX, XLSX, PPTX, CSV, TXT · 12 MB each · Scanned PDFs without text need review</p>
             <label htmlFor="ai-project-file" className="sr-only">Upload knowledge</label>
             <input ref={fileInput} id="ai-project-file" type="file" multiple accept={ACCEPT} className="sr-only" onChange={event => uploadFiles(event.target.files)} disabled={busy} />
             {busy && <p className="mt-2 text-xs" role="status">Uploading and reading files…</p>}

@@ -150,9 +150,15 @@ export const downloadAIAttachment = (projectId, conversationId, attachmentId) =>
   { responseType: 'blob' },
 )
 
-export const generateAIDocument = (conversationId, payload) => unwrap(apiClient.post(`${aiConversations(null)}${conversationId}/documents/`, payload, { timeout: 120000 }))
+export const generateAIDocument = (projectId, conversationId, payload) => unwrap(apiClient.post(`${aiConversations(projectId)}${conversationId}/documents/`, payload, { timeout: 120000 }))
 
-export const downloadAIGeneratedDocument = (conversationId, docId) => apiClient.get(
-  `${aiConversations(null)}${conversationId}/documents/${docId}/download/`,
+export const downloadAIGeneratedDocument = (projectId, conversationId, docId) => apiClient.get(
+  `${aiConversations(projectId)}${conversationId}/documents/${docId}/download/`,
   { responseType: 'blob' },
+)
+
+// One answer as an Excel, Word, PDF or CSV file, built by the server from the saved text.
+export const downloadAIAnswerFile = (projectId, conversationId, messageId, type, design) => apiClient.get(
+  `${aiConversations(projectId)}${conversationId}/messages/${messageId}/file/`,
+  { params: { type, design }, responseType: 'blob', timeout: 120000, suppressErrorToast: true },
 )

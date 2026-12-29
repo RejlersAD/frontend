@@ -469,3 +469,29 @@
 .radai-preview-body.sop-content { padding: 0; }
 .radai-preview-body .sop-state { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 @media (max-width: 1050px) { .radai-preview, .radai-preview.is-expanded { position: absolute; z-index: 16; inset: 0 0 0 auto; width: min(100%, 720px); min-width: 0; box-shadow: -6px 0 24px var(--ai-shadow-panel); } }
+
+/* Files in chat: drop area, upload messages and answer downloads */
+.radai-ai-main { position: relative; }
+.radai-ai-drop { position: absolute; z-index: 30; inset: 10px; display: grid; place-items: center; border: 2px dashed var(--ai-purple); border-radius: 14px; background: color-mix(in srgb, var(--ai-surface) 90%, transparent); pointer-events: none; }
+.radai-ai-drop > div { display: grid; justify-items: center; gap: 6px; padding: 24px 32px; border-radius: 14px; background: var(--ai-surface); text-align: center; color: var(--ai-ink); }
+.radai-ai-drop svg { color: var(--ai-purple); }
+.radai-ai-drop span { color: var(--ai-muted); font-size: 13px; }
+.radai-ai-file-problems { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--ai-line-strong); border-left: 3px solid var(--rd-danger); border-radius: 8px; font-size: 13px; line-height: 1.45; }
+.radai-ai-file-problems ul { flex: 1; min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.radai-ai-answer-files { display: grid; gap: 8px; margin-top: 12px; }
+.radai-ai-answer-file { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--ai-line-strong); border-radius: 10px; background: var(--ai-surface-subtle); }
+.radai-ai-answer-file > div { flex-basis: 170px; }
+.radai-ai-answer-file strong { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.radai-ai-answer-file small { color: var(--ai-muted); font-size: 12px; }
+.radai-ai-answer-file-icon { display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 9px; color: #fff; background: #2b579a; }
+.radai-ai-answer-file-icon.is-xlsx, .radai-ai-answer-file-icon.is-csv { background: #1d6f42; }
+.radai-ai-answer-file-icon.is-pdf { background: #b3261e; }
+.radai-ai-answer-file button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--ai-line-strong); border-radius: 8px; background: var(--ai-surface); font-size: 13px; font-weight: 600; }
+.radai-ai-answer-file button.is-primary { border-color: var(--rd-primary); background: var(--rd-primary); color: #fff; }
+.radai-ai-answer-save { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; color: var(--ai-muted); font-size: 12px; }
+.radai-ai-answer-save span { margin-right: 4px; }
+.radai-ai-answer-save button { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 9px; border: 1px solid var(--ai-line); border-radius: 7px; color: var(--ai-ink); }
+.radai-ai-answer-save button:hover { border-color: var(--ai-purple); color: var(--ai-purple); }
+.radai-ai-answer-files button:disabled { opacity: .55; }
+.radai-ai-answer-files button:focus-visible, .radai-ai-file-problems button:focus-visible { outline: 2px solid var(--rd-accent); outline-offset: 1px; }
+.radai-ai-answer-cut { display: flex; align-items: center; gap: 6px; color: var(--rd-danger); font-size: 13px; }

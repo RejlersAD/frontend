@@ -5,20 +5,22 @@ import * as Files from '../services/fileReplica.service'
 import { CLOUD_CHOICES, PROJECT_ACTIONS } from '../config/projectFiles.config'
 
 // The assistant PROPOSES actions as fenced ```radai_action {json}``` blocks; the person runs them here.
-const ACTION_BLOCK = /```radai_action\s*([\s\S]*?)```/g
+const ACTION_BLOCK = /```radai_(action|file)\s*([\s\S]*?)(?:```|$)/g
 
-/** Split an answer into its readable text and the actions it proposes (unknown ops are ignored). */
+/** Split an answer into its readable text, the actions it proposes (unknown ops are ignored) and the file it prepared. */
 export function splitActions(content) {
   const actions = []
-  const text = String(content || '').replace(ACTION_BLOCK, (_, body) => {
+  let file = null
+  const text = String(content || '').replace(ACTION_BLOCK, (_, kind, body) => {
     try {
       const action = JSON.parse(body.trim())
-      if (action?.op === 'deliverable' && String(action.doc_id).toUpperCase() === 'PRO-010') actions.push({ ...action, op: 'line_list', pids: action.sources })
+      if (kind === 'file') file = file || action
+      else if (action?.op === 'deliverable' && String(action.doc_id).toUpperCase() === 'PRO-010') actions.push({ ...action, op: 'line_list', pids: action.sources })
       else if (action && PROJECT_ACTIONS[action.op]) actions.push(action)
     } catch { /* not valid JSON: drop the block */ }
     return ''
   }).trim()
-  return { text, actions }
+  return { text, actions, file }
 }
 
 const textList = (value, limit) => (Array.isArray(value) ? value.filter(item => typeof item === 'string' && item.trim()).slice(0, limit) : [])
