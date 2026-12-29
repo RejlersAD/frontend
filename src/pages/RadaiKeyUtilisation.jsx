@@ -9,6 +9,8 @@ const STATE = {
   ready: ['Available', 'ok'], project_key: ['Project key', 'ok'], busy: ['Busy (high demand)', 'warn'],
   limit: ['Rate limited', 'warn'], credit: ['Out of credit', 'bad'], credentials: ['Key rejected', 'bad'],
   not_configured: ['Not set up', 'off'], unavailable: ['Not responding', 'warn'],
+  timeout: ['Too slow to answer', 'warn'], rejected: ['Request rejected', 'warn'],
+  model_missing: ['Model not available', 'warn'],
 }
 const TONE = {
   ok: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',

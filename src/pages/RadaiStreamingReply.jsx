@@ -82,6 +82,12 @@ const FALLBACK_REASONS = {
   credentials: "key was rejected",
   not_configured: "not configured",
   unavailable: "busy or not responding",
+  timeout: "took too long to answer",
+  rejected: "did not accept the request",
+  model_missing: "model not available on this key",
+  answer_limit: "reached its answer limit before writing",
+  refused: "declined to answer",
+  empty: "returned an empty answer",
 };
 
 AnswerMeta.propTypes = {

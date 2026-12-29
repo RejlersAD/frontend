@@ -260,6 +260,7 @@ export const RADAI_INTELLIGENCE_ARTICLES = [
   article('troubleshooting', 'Troubleshooting', 'Common messages and what to do.', [
     { heading: 'Messages', table: { columns: ['You see', 'Why', 'What to do'], rows: [
       ['No AI model could answer (Claude: out of credit ...)', 'Every model failed; the message lists each one and why', 'Try again later, or ask an administrator to add credit or fix the key'],
+      ['... reached its answer limit before it could write the answer', 'The question needs more work than one answer allows', 'Ask for less at once, for example one discipline at a time, or pick another model'],
       ['Switched from Claude', 'Your chosen model could not answer this time', 'Nothing; or pick another model'],
       ['No model available', 'No AI key is set up or none is on the approved list', 'Ask an administrator (AI Keys & Budgets, Teams & Governance)'],
       ['Link this AI project to an enterprise project', 'The project has no project folder yet', 'Project › Connections'],

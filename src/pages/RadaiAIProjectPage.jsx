@@ -670,11 +670,19 @@ export default function RadaiAIProjectPage() {
       const controller = new AbortController();
       streamAbort.current = controller;
       // Never wait forever: the server tries each model with its own time limit, so give up well after that.
+      // The wait restarts with every piece of text, so a long answer that is still being written is not cut off.
       timedOut = false;
-      stallTimer = setTimeout(() => { timedOut = true; controller.abort(); }, CHAT_STALL_LIMIT_MS);
+      const waitForText = () => {
+        clearTimeout(stallTimer);
+        stallTimer = setTimeout(() => { timedOut = true; controller.abort(); }, CHAT_STALL_LIMIT_MS);
+      };
+      waitForText();
       const result = await streamAIMessage(project?.id, id, question, requestId, selectedProvider, selectedModel, attachmentIds, webSearch && webStatus.allowed, activeSkill?.id, {
         signal: controller.signal,
-        onDelta: (text) => setPending((current) => current && { ...current, text: current.text + text }),
+        onDelta: (text) => {
+          waitForText();
+          setPending((current) => current && { ...current, text: current.text + text });
+        },
       });
       setMessages(result.conversation.messages || []);
       setDraft("");
