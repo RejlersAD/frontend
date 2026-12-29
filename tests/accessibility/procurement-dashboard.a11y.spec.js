@@ -32,7 +32,7 @@ test.describe('authenticated procurement command centre', () => {
     await page.keyboard.press('Escape')
     await expect(page.getByRole('region', { name: 'PO analysis and reporting' })).toBeVisible()
 
-    await page.getByRole('button', { name: 'View procurement controls' }).focus()
+    await page.getByRole('button', { name: 'View details of procurement controls' }).focus()
     await page.keyboard.press('Enter')
     await expect(page.getByText(/controlled definitions/i)).toBeVisible()
 

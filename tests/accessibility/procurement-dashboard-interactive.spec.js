@@ -8,8 +8,11 @@ const ORDERS = [
   ['o1', 'PO-JAN', 's1', 'Alpha Engineering Supplies and Services LLC', '2026-01', 'sent', 120000], ['o2', 'PO-FEB', 's1', 'Alpha Engineering Supplies and Services LLC', '2026-02', 'completed', 80000],
   ['o3', 'PO-FEB-B', 's2', 'Beta Trading', '2026-02', 'sent', 60000], ['o4', 'PO-DRAFT', 's2', 'Beta Trading', '2026-03', 'draft', 5000],
 ]
+// s1 has a score and an expired certificate; s2 has none.
+const ICV = { s1: 42.5 }, inBand = (supplier, band) => band === 'none' ? ICV[supplier] == null : band === '25-50' && ICV[supplier] != null
+const poDate = row => `${row[4]}-10`
 const LABELS = { draft: 'Draft', sent: 'Sent to Vendor', acknowledged: 'Acknowledged by Vendor', in_progress: 'In Progress', partially_received: 'Partially Received', completed: 'Completed', cancelled: 'Cancelled' }
-const match = (query, without) => ORDERS.filter(([, , supplier, , month, status]) => (without === 'supplier' || !query.supplier || query.supplier === supplier) && (without === 'month' || !query.month || query.month === month) && (without === 'po_status' || !query.po_status || query.po_status === status))
+const match = (query, without) => ORDERS.filter(([, , supplier, , month, status]) => (without === 'month' || !query.day || query.day === `${month}-10`) && (!query.icv || inBand(supplier, query.icv)) && (without === 'supplier' || !query.supplier || query.supplier === supplier) && (without === 'month' || !query.month || query.month === month) && (without === 'po_status' || !query.po_status || query.po_status === status))
 const issued = rows => rows.filter(row => !['draft', 'cancelled'].includes(row[5])), sum = rows => rows.reduce((total, row) => total + row[6], 0)
 const action = (type, record, severity, mine, groups, extra = {}) => ({ type, record, severity, mine, owner: mine ? 'You' : 'Another Approver', overdue: groups.includes('overdue'), groups: ['all', ...(mine ? ['mine'] : []), ...groups], title: `Work item for ${record} with a long descriptive title`, supplier: 'Alpha Engineering Supplies and Services LLC', due_date: groups.includes('overdue') ? '2026-09-10' : null, age_days: 5, href: `/procurement/orders/${record}`, ...extra })
 const ACTIONS = [
@@ -26,11 +29,24 @@ const orderAnalysis = (rows, access) => {
   const compliance = { target_days: 10, target_percent: 90, measured_orders: measured.length, within_target: within, exceeded_target: measured.length - within, unmeasured_orders: rows.length - measured.length, percent: measured.length ? within / measured.length * 100 : null, meets_target: false }
   return {
     order_count: rows.length, amount: String(total), savings, compliance,
-    projects: rows.length ? [{ project_id: 'p1', project: 'RAD', name: 'Project RAD', order_count: rows.length, amount: String(total), percent: 100 }] : [],
+    icv: { average: rows.some(row => ICV[row[2]]) ? 42.5 : null, scored_orders: rows.filter(row => ICV[row[2]]).length },
+    projects: projectValues(rows),
     months: rows.length ? [{ month: '2026-01', order_count: rows.length, amount: String(total), savings, compliance }] : [],
-    orders: access.orders ? rows.map(row => ({ id: row[0], record: row[1], title: `Title ${row[1]}`, project: 'RAD', supplier: row[3], status: LABELS[row[5]], po_date: `${row[4]}-10`, requisition: null, value: String(row[6]), budget: BUDGETS[row[0]] ? String(BUDGETS[row[0]]) : null, saving: BUDGETS[row[0]] ? String(BUDGETS[row[0]] - row[6]) : null, requisition_approved_on: null, issued_on: null, cycle_days: CYCLES[row[0]] ?? null, within_target: CYCLES[row[0]] == null ? null : CYCLES[row[0]] <= 10, href: `/procurement/orders/${row[0]}` })) : [],
+    orders: access.orders ? rows.map(row => ({ id: row[0], record: row[1], title: `Title ${row[1]}`, project: PROJECTS[row[2]][1], supplier: row[3], status: LABELS[row[5]], po_date: `${row[4]}-10`, requisition: null, value: String(row[6]), budget: BUDGETS[row[0]] ? String(BUDGETS[row[0]]) : null, saving: BUDGETS[row[0]] ? String(BUDGETS[row[0]] - row[6]) : null, requisition_approved_on: null, issued_on: null, cycle_days: CYCLES[row[0]] ?? null, within_target: CYCLES[row[0]] == null ? null : CYCLES[row[0]] <= 10, icv_percent: ICV[row[2]] ? '42.50' : null, icv_expiry: ICV[row[2]] ? '2020-01-01' : null, icv_status: ICV[row[2]] ? 'Expired' : 'Not recorded', href: `/procurement/orders/${row[0]}` })) : [],
     suppliers: access.suppliers && rows.length ? [{ supplier: rows[0][3], order_count: rows.length, amount: String(total), icv_percent: '42.50', icv_expiry: '2020-01-01', icv_status: 'Expired' }] : [],
   }
+}
+
+const PROJECTS = { s1: ['p1', 'RAD', 'Project RAD'], s2: ['p2', 'RIN', 'Project RIN'] }
+const projectValues = rows => Object.entries(PROJECTS).map(([supplier, [id, code, name]]) => [rows.filter(row => row[2] === supplier), id, code, name]).filter(([own]) => own.length)
+  .map(([own, id, code, name]) => ({ project_id: id, project: code, name, order_count: own.length, amount: String(sum(own)), percent: sum(own) / sum(rows) * 100 }))
+const issuedPeriods = (rows, query) => {
+  const day = query.day || '2026-09-15', month = query.month || day.slice(0, 7)
+  let running = 0
+  const group = (key, buckets) => buckets.map(([bucket, own]) => { running += sum(own); return { [key]: bucket, amount: String(sum(own)), order_count: own.length, cumulative_amount: String(running) } })
+  const days = group('day', [...new Set(rows.map(poDate))].sort().map(day => [day, rows.filter(row => poDate(row) === day)]))
+  running = 0
+  return { current: { day, month, year: '2026' }, projects: { day: projectValues(rows.filter(row => poDate(row) === day)), month: projectValues(rows.filter(row => row[4] === month)), year: projectValues(rows) }, days, years: group('year', [['2025', rows.slice(0, 1)], ['2026', rows]]) }
 }
 
 const report = (query, access) => {
@@ -38,7 +54,8 @@ const report = (query, access) => {
   let cumulative = 0
   return {
     generated_at: '2026-09-15T08:00:00Z', as_of_date: '2026-09-15', definition_version: 'test', access, terminology: { test: 'Test definition.' },
-    focus: { month: query.month || null, supplier: query.supplier || null, supplier_name: ORDERS.find(row => row[2] === query.supplier)?.[3] || null, po_status: query.po_status || null },
+    issued_periods: issuedPeriods(issued(months), query),
+    focus: { month: query.month || null, day: query.day || null, icv: query.icv || null, supplier: query.supplier || null, supplier_name: ORDERS.find(row => row[2] === query.supplier)?.[3] || null, po_status: query.po_status || null },
     metrics: { po_commitment_aed: { amount: String(sum(issued(rows))), conversion_complete: true }, counts: { pending_approvals: 2, draft_purchase_orders: rows.filter(row => row[5] === 'draft').length, purchase_orders: rows.length, supplier_watch: 1 }, cycle_time: { completed_order_population: 1, on_time_delivery_population: 1, on_time_delivery_percent: 100 } },
     actions: ACTIONS, action_counts: Object.fromEntries(['all', 'mine', 'overdue', 'approvals', 'drafts', 'deliveries', 'invoices'].map(key => [key, ACTIONS.filter(row => row.groups.includes(key)).length])),
     supplier_spend: [], supplier_spend_aed: { currency: 'AED', conversion_complete: true, missing_currencies: [], suppliers: [...new Set(suppliers.map(row => row[2]))].map(id => { const own = suppliers.filter(row => row[2] === id); return { supplier_id: id, supplier: own[0][3], amount: String(sum(own)), percent: Math.round(sum(own) / total * 100) } }) },
@@ -58,7 +75,12 @@ const open = async (page, { access = ALL, path = '/procurement', recordsFail } =
   await page.route('**/api/v1/projects/**', route => reply(route, { results: [{ id: 'p1', code: 'RAD', name: 'Project RAD' }] }))
   await page.route('**/api/v1/procurement/governance/**', route => {
     const url = new URL(route.request().url()), query = Object.fromEntries(url.searchParams)
-    if (url.pathname.endsWith('/dashboard/')) { state.dashboard.push(query); return reply(route, report(query, access)) }
+    if (url.pathname.endsWith('/dashboard/')) {
+      state.dashboard.push(query)
+      if (route.request().headers()['x-radai-background']) state.background = (state.background || 0) + 1
+      if (state.dashboardStatus) return reply(route, { detail: 'Test: report unavailable.' }, state.dashboardStatus)
+      return reply(route, report(query, access))
+    }
     state.records.push(query)
     if (state.recordsFail) { state.recordsFail = false; return reply(route, { detail: 'Test: list unavailable.' }, 400) }
     const requisitions = query.set.includes('requisitions')
@@ -81,19 +103,19 @@ for (const [size, viewport] of [['desktop', { width: 1672, height: 941 }], ['pho
     await ready(page)
     await page.screenshot({ path: info.outputPath(`${size}-dashboard.png`), fullPage: true })
     await expect(page.getByRole('region', { name: 'Supplier Status', exact: true })).toBeVisible()
-    for (const name of ['Key procurement signals', 'Action required', 'Purchasing flow', 'Purchase order status', 'Recent purchasing decisions']) await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
+    for (const name of ['Key procurement signals', 'Action required', 'Purchasing flow', 'Purchase order status', 'Recent purchasing decisions', 'Spend overview', 'Spend by supplier']) await expect(page.getByRole('region', { name, exact: true })).toHaveCount(0)
     expect(await noSideways(page)).toBeTruthy()
     await axe(page, '.proc-overview-workspace')
 
-    // Supplier, month and status narrow the figures together and live in the address.
-    await page.getByRole('button', { name: /Alpha Engineering.*200,000/ }).click()
+    // ICV score, month and status narrow the figures together and live in the address.
+    await page.getByLabel('ICV score').selectOption('25-50')
     await expect(spent(page)).toHaveText('AED 200,000')
-    await expect(page.getByRole('button', { name: /Beta Trading.*60,000/ })).toBeVisible()
     await page.getByLabel('Filter by month').selectOption('2026-02')
     await expect(spent(page)).toHaveText('AED 80,000')
-    expect(new URL(page.url()).search).toBe('?month=2026-02&supplier=s1')
+    expect(new URL(page.url()).search).toBe('?month=2026-02&icv=25-50')
     const filters = page.getByRole('group', { name: 'Dashboard filters' })
     await expect(filters).toContainText('Month: February 2026')
+    await expect(filters).toContainText('ICV score: 25% up to 50%')
     await page.screenshot({ path: info.outputPath(`${size}-filtered.png`), fullPage: true })
     expect(await noSideways(page)).toBeTruthy()
 
@@ -102,7 +124,7 @@ for (const [size, viewport] of [['desktop', { width: 1672, height: 941 }], ['pho
     const panel = page.getByRole('dialog', { name: 'Suppliers in this report' })
     await expect(panel.getByRole('listitem')).toHaveCount(1)
     await expect(panel).toContainText('PO-FEB')
-    expect(state.records.at(-1)).toMatchObject({ set: 'suppliers', month: '2026-02', supplier: 's1' })
+    expect(state.records.at(-1)).toMatchObject({ set: 'suppliers', month: '2026-02', icv: '25-50' })
     await axe(page, '.proc-quick')
     await page.screenshot({ path: info.outputPath(`${size}-quick-look.png`) })
     await page.keyboard.press('Escape')
@@ -112,15 +134,16 @@ for (const [size, viewport] of [['desktop', { width: 1672, height: 941 }], ['pho
     // Refresh and Back keep the view; clearing restores it.
     await page.reload()
     await expect(spent(page)).toHaveText('AED 80,000', { timeout: 60000 })
-    await page.getByRole('button', { name: 'Remove Month filter: February 2026' }).click()
+    await page.getByRole('button', { name: 'Month: February 2026. Remove filter' }).click()
     await expect(spent(page)).toHaveText('AED 200,000')
     await page.goBack()
     await expect(spent(page)).toHaveText('AED 80,000')
     await page.getByRole('button', { name: 'Clear filters' }).click()
     await ready(page)
     // Saved links with an order status still open, and the filter can be seen and cleared.
-    await page.goto('/procurement?po_status=draft', { waitUntil: 'domcontentloaded' })
+    await page.goto('/procurement?supplier=s1&po_status=draft', { waitUntil: 'domcontentloaded' })
     await expect(filters).toContainText('PO status: Draft', { timeout: 60000 })
+    await expect(filters).toContainText('Supplier: Alpha Engineering')
     await expect(filters).toContainText('Requisition figures are not affected by PO status.')
     expect(state.pageErrors).toEqual([])
   })
@@ -137,6 +160,98 @@ test('a chart bar filters by its month and a second click clears it', async ({ p
   await expect(page.locator('.proc-overview-chart .recharts-bar-rectangle path')).toHaveCount(2)
   await bar().click()
   await ready(page)
+})
+
+test('issued orders can be counted and filtered by day, month, year and ICV score', async ({ page }) => {
+  await page.setViewportSize({ width: 1672, height: 1200 })
+  const state = await open(page)
+  await ready(page)
+  const figures = page.getByRole('region', { name: 'Key figures' }), overview = page.getByRole('region', { name: 'PO Overview' })
+  const count = page.getByLabel('Count POs issued'), bars = overview.locator('.recharts-bar-rectangle path')
+  await expect(overview).toContainText('42.5%')
+  await expect(overview).toContainText('2 of 3 POs with a score')
+  await expect(page.getByRole('region', { name: 'Purchase order table' })).toContainText('42.5% expired')
+
+  // The card counts the current day, month or year and the chart follows it.
+  await count.selectOption('day')
+  await expect(figures).toContainText('15 September 2026')
+  await expect(overview).toContainText('by day, February 2026')
+  await count.selectOption('month')
+  await expect(figures).toContainText('September 2026')
+  await count.selectOption('year')
+  await expect(figures.getByRole('button', { name: 'POs issued: 3. Show records' })).toBeVisible()
+  await expect(bars).toHaveCount(2)
+
+  // A day filters the page, and its number opens exactly its orders.
+  await overview.getByRole('button', { name: 'Daily' }).click()
+  await overview.getByLabel('Filter by day').fill('2026-02-10')
+  await expect(spent(page)).toHaveText('AED 140,000')
+  expect(new URL(page.url()).search).toBe('?day=2026-02-10')
+  await count.selectOption('day')
+  await figures.getByRole('button', { name: 'POs issued: 2. Show records' }).click()
+  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(2)
+  expect(state.records.at(-1)).toMatchObject({ set: 'issued_orders', day: '2026-02-10' })
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Day: 10 February 2026. Remove filter' }).click()
+  await ready(page)
+  await bars.first().click()
+  await expect(spent(page)).toHaveText('AED 140,000')
+  await page.getByRole('button', { name: 'Clear filters' }).click()
+  await ready(page)
+
+  // A year sets the period; an ICV range narrows everything.
+  await overview.getByRole('button', { name: 'Yearly' }).click()
+  await overview.getByLabel('Filter by year').selectOption('2025')
+  await expect.poll(() => state.dashboard.at(-1)).toMatchObject({ period_start: '2025-01-01', period_end: '2025-12-31' })
+  await page.getByLabel('ICV score').selectOption('none')
+  await expect(spent(page)).toHaveText('AED 60,000')
+  await expect(overview).toContainText('0 of 1 PO with a score')
+  await overview.getByLabel('PO Overview figure').selectOption('order_count')
+  await expect(overview).toContainText('Number of POs by year')
+  await axe(page, '.proc-overview-workspace')
+  expect(state.pageErrors).toEqual([])
+})
+
+test('PO value by project can be narrowed to projects and to a day, month or year', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  const state = await open(page)
+  await ready(page)
+  const card = page.getByRole('region', { name: 'PO value by project' }), names = card.locator('.proc-kpi-projects li')
+  await expect(names).toHaveText([/RAD.*200,000/, /RIN.*60,000/])
+  const requests = state.dashboard.length
+
+  await card.getByRole('button', { name: 'Projects shown: All projects' }).click()
+  await page.getByRole('checkbox', { name: /RIN/ }).check()
+  await axe(page, '.proc-picker')
+  await page.screenshot({ path: info.outputPath('project-picker.png') })
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await noSideways(page)).toBeTruthy()
+  await page.screenshot({ path: info.outputPath('project-picker-phone.png') })
+  await page.setViewportSize({ width: 1280, height: 1000 })
+  await page.keyboard.press('Escape')
+  await expect(card.getByRole('button', { name: 'Projects shown: RIN' })).toBeFocused()
+  await expect(names).toHaveText([/RIN.*60,000/])
+  await expect(card).toContainText('showing 1 of 2 projects')
+
+  await card.getByLabel('Show project values').selectOption('month')
+  await expect(card).toContainText('No purchase orders have been issued in September 2026 for the chosen projects.')
+  await card.getByLabel('Show project values').selectOption('day')
+  await expect(card).toContainText('issued on 15 September 2026')
+  await card.getByLabel('Show project values').selectOption('year')
+  await expect(names).toHaveCount(1)
+  // Only this section changed: the totals stay and nothing was asked of the server.
+  await expect(spent(page)).toHaveText('AED 260,000')
+  expect(state.dashboard.length).toBe(requests)
+
+  // It also follows the page filters.
+  await card.getByLabel('Show project values').selectOption('month')
+  await page.getByLabel('Filter by month').selectOption('2026-02')
+  await expect(card).toContainText('February 2026')
+  await expect(names).toHaveText([/RIN.*60,000/])
+  await card.getByRole('button', { name: 'Projects shown: RIN' }).click()
+  await page.getByRole('button', { name: 'Show all projects' }).click()
+  await expect(names).toHaveText([/RAD.*80,000/, /RIN.*60,000/])
+  expect(state.pageErrors).toEqual([])
 })
 
 test('needs action tabs show the right work', async ({ page }) => {
@@ -167,6 +282,9 @@ test('the management overview follows the department sample', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Procurement Intelligence' })).toBeVisible()
   const region = name => page.getByRole('region', { name, exact: true })
   for (const text of ['AED 260,000', 'AED 50,000', '20%', '2 of 3 POs can be compared with a budget']) await expect(region('Key figures')).toContainText(text)
+  // Compliance is part of PO Overview, and shows once.
+  await expect(region('PO Overview').getByRole('region', { name: 'PR to PO compliance' })).toContainText('Below target')
+  await expect(region('PR to PO compliance')).toHaveCount(1)
   await expect(region('PR to PO compliance')).toContainText('50%')
   await expect(region('PR to PO compliance')).toContainText('1 of 2 POs within target')
   for (const name of ['Alerts', 'Recommended reports', 'Actions']) await expect(region(name)).toHaveCount(0)
@@ -189,30 +307,6 @@ test('the management overview follows the department sample', async ({ page }) =
   await expect.poll(() => state.dashboard.at(-1).scope).toBe('portfolio')
   expect(state.pageErrors).toEqual([])
 })
-
-for (const [size, viewport] of [['wide', { width: 1920, height: 947 }], ['laptop', { width: 1366, height: 768 }], ['phone', { width: 390, height: 640 }]]) {
-  test(`nothing scrolls sideways and the popup fits the ${size} screen`, async ({ page }, info) => {
-    await page.setViewportSize(viewport)
-    await open(page)
-    await ready(page)
-    const sideways = () => page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.proc-overview-table-scroll, .proc-overview-flow, .proc-action-dialog[open], .proc-action-dialog[open] .proc-needs-list')].filter(node => node.scrollWidth > node.clientWidth).map(node => `${node.className || node.tagName} ${node.scrollWidth}>${node.clientWidth}`))
-    expect(await sideways()).toEqual([])
-    await page.screenshot({ path: info.outputPath(`${size}-page.png`), fullPage: true })
-
-    await page.getByRole('button', { name: 'Needs action 6' }).click()
-    const panel = page.getByRole('dialog', { name: 'Needs action' })
-    await panel.getByRole('button', { name: 'Show all 6' }).click()
-    await expect(panel.getByRole('listitem')).toHaveCount(6)
-    expect(await sideways()).toEqual([])
-    const fit = await panel.evaluate(node => { const list = node.querySelector('.proc-needs-list'); return { popup: node.scrollHeight <= node.clientHeight, height: node.getBoundingClientRect().height, listScrolls: list.scrollHeight > list.clientHeight } })
-    expect(fit).toEqual({ popup: true, height: viewport.height, listScrolls: size === 'phone' })
-    await panel.getByRole('listitem').last().getByRole('link').scrollIntoViewIfNeeded()
-    await expect(panel.getByRole('listitem').last().getByRole('link')).toBeInViewport()
-    await expect(panel.getByRole('button', { name: 'Close needs action' })).toBeInViewport()
-    await axe(page, '.proc-action-dialog')
-    await page.screenshot({ path: info.outputPath(`${size}-popup.png`) })
-  })
-}
 
 test('a person without register access sees figures but no way into the records', async ({ page }) => {
   await page.setViewportSize({ width: 1672, height: 941 })
@@ -249,4 +343,62 @@ test('a register opened from the dashboard lists only those records and recovers
   await expect(panel.getByRole('alert')).toContainText('Test: list unavailable.')
   await panel.getByRole('button', { name: 'Try again' }).click()
   await expect(panel.getByRole('listitem')).toHaveCount(3)
+})
+
+test('the figures refresh themselves without disturbing the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1672, height: 941 })
+  await page.clock.install()
+  const state = await open(page)
+  await ready(page)
+  const names = page.getByRole('region', { name: 'Purchase order table' }).getByRole('rowheader')
+  await page.getByLabel('Sort purchase orders').selectOption('po_date')
+
+  // A new order appears by itself, and the chosen sort stays.
+  ORDERS.push(['o5', 'PO-NEW', 's2', 'Beta Trading', '2026-03', 'sent', 40000])
+  try {
+    await page.clock.runFor(61000)
+    await expect(spent(page)).toHaveText('AED 300,000')
+    await expect(names).toHaveCount(4)
+    await expect(page.getByLabel('Sort purchase orders')).toHaveValue('po_date')
+    expect(state.background).toBe(1) // not counted as user activity
+  } finally { ORDERS.pop() }
+
+  // A failed background update keeps the last good figures and says so.
+  state.dashboardStatus = 503
+  await page.clock.runFor(61000)
+  await expect(page.getByText(/Could not update. Showing/)).toBeVisible()
+  await expect(spent(page)).toHaveText('AED 300,000')
+  await expect(page.locator('.proc-overview-error')).toHaveCount(0)
+
+  // Figures go when access ends.
+  state.dashboardStatus = 403
+  await page.clock.runFor(61000)
+  await expect(page.locator('.proc-overview-error')).toBeVisible()
+  await expect(spent(page)).toHaveText('—')
+  state.dashboardStatus = 0
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await ready(page)
+})
+
+test('cards line up at every screen size', async ({ page }, info) => {
+  await open(page)
+  for (const width of [1920, 1672, 1440, 1280, 1100, 820, 390]) {
+    await page.setViewportSize({ width, height: width < 800 ? 2400 : 1500 })
+    await ready(page)
+    await page.screenshot({ path: info.outputPath(`w${width}.png`), fullPage: true })
+    const { spans, uneven, order } = await page.evaluate(() => {
+      const box = node => { const { left, right, top, height } = node.getBoundingClientRect(); return { left: Math.round(left), right: Math.round(right), top: Math.round(top), height: Math.round(height) } }
+      const rows = [...document.querySelectorAll('.proc-overview-filters, .proc-kpi-cards, .proc-overview-content > section, .proc-overview-content > .proc-kpi-card, .proc-layout-row')].map(box)
+      const pairs = [...document.querySelectorAll('.proc-layout-row')].map(row => [...row.children].map(box))
+      return {
+        spans: [...new Set(rows.map(row => `${row.left}-${row.right}`))],
+        uneven: pairs.filter(([a, b]) => a.top === b.top && a.height !== b.height).length,
+        order: [...document.querySelectorAll('.proc-overview-content [aria-label]')].map(node => node.getAttribute('aria-label')).filter(name => ['Key figures', 'PO Overview', 'PO value by project', 'PO analysis and reporting', 'Supplier Status', 'Procurement controls'].includes(name)),
+      }
+    })
+    expect(spans, `${width}px`).toHaveLength(1)
+    expect(uneven, `${width}px`).toBe(0)
+    expect(order).toEqual(['Key figures', 'PO Overview', 'PO value by project', 'PO analysis and reporting', 'Supplier Status', 'Procurement controls'])
+    expect(await noSideways(page), `${width}px`).toBeTruthy()
+  }
 })

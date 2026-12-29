@@ -1,10 +1,10 @@
 // The Dashboard view lives in the page address, so refresh, Back and shared links
 // all reopen the same figures. Only differences from the default view are written.
-export const FOCUS_KEYS = ['month', 'supplier', 'po_status']
+export const FOCUS_KEYS = ['month', 'day', 'icv', 'supplier', 'po_status']
 const VIEW_KEYS = ['scope', 'project', 'department', 'period_start', 'period_end', ...FOCUS_KEYS]
 
 export const defaultView = (year = new Date().getFullYear()) => ({
-  scope: 'portfolio', project: '', department: '', period_start: `${year}-01-01`, period_end: `${year}-12-31`, month: '', supplier: '', po_status: '',
+  scope: 'portfolio', project: '', department: '', period_start: `${year}-01-01`, period_end: `${year}-12-31`, month: '', day: '', icv: '', supplier: '', po_status: '',
 })
 
 export function readView(search, year) {
@@ -35,7 +35,7 @@ export function writeView(view, year) {
 /** Query sent to the server: every chosen value, nothing empty. */
 export const viewParams = view => Object.fromEntries(VIEW_KEYS.filter(key => view[key]).map(key => [key, view[key]]))
 export const hasFocus = view => FOCUS_KEYS.some(key => view[key])
-export const clearFocus = view => ({ ...view, month: '', supplier: '', po_status: '' })
+export const clearFocus = view => ({ ...view, ...Object.fromEntries(FOCUS_KEYS.map(key => [key, ''])) })
 export const toggleFocus = (view, key, value) => ({ ...view, [key]: String(view[key]) === String(value) ? '' : String(value) })
 
 const REGISTERS = { requisitions: '/procurement/requisitions', orders: '/procurement/orders', suppliers: '/procurement/vendors' }
@@ -61,6 +61,12 @@ export function readSelection(search, kind) {
 
 export const monthLabel = (month, style = 'long') => /^\d{4}-\d{2}$/.test(month || '')
   ? new Date(`${month}-01T12:00:00`).toLocaleDateString('en-GB', { month: style, year: 'numeric' }) : month || ''
+export const dayLabel = day => /^\d{4}-\d{2}-\d{2}$/.test(day || '')
+  ? new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : day || ''
+
+// The same ranges as ICV_BANDS on the server.
+export const ICV_BANDS = [['75-100', '75% or more'], ['50-75', '50% up to 75%'], ['25-50', '25% up to 50%'], ['0-25', 'Below 25%'], ['none', 'No score']]
+export const icvLabel = band => ICV_BANDS.find(([key]) => key === band)?.[1] || band || ''
 
 export const ACTION_TABS = [['all', 'All'], ['mine', 'Mine'], ['overdue', 'Overdue'], ['approvals', 'Approvals'], ['drafts', 'Draft POs'], ['deliveries', 'Deliveries'], ['invoices', 'Invoices']]
 const ACTIONS = {
