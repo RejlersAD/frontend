@@ -4,6 +4,8 @@ import CandidateFormView from "./CandidateFormView";
 import PropTypes from "prop-types";
 import CandidateCVFields from "./CandidateCVFields";
 import CandidateCVUploads from "./CandidateCVUploads";
+import CandidateDocuments from "./CandidateDocuments";
+import { documentRows } from "./joiningDocuments";
 import { completion, cvSections, mergeExtracted } from "./candidateCvUtils";
 import { candidateFormRequest as fileRequest } from "../../services/candidateFormsPublic.service";
 import "./CandidateOnlineForm.css";
@@ -162,7 +164,7 @@ export default function CandidateOnlineForm() {
 
   const load = useCallback(async (currentSession, signal) => {
     const loaded = await request("session", null, currentSession, signal);
-    if (loaded.kind === "cv" && ["submitted", "verified"].includes(loaded.state)) {
+    if (loaded.kind === "cv" && !loaded.documents_only && ["submitted", "verified"].includes(loaded.state)) {
       rememberCompletedCV(); setForm(loaded); setSession(""); setData({}); setAttachments([]); setDirty(false);
       return;
     }
@@ -381,7 +383,8 @@ export default function CandidateOnlineForm() {
       const result = await request("session", { action, revision: form.revision, data: savedData }, session);
       if (action === "submit" && form.kind === "cv") {
         rememberCompletedCV(); setSession(""); setData({}); setAttachments([]); setDirty(false);
-        setForm({kind: "cv", ...result});
+        const promised = documentRows(form.schema, snapshot, attachments).some(row => !row.skipped && row.status === "later");
+        setForm({kind: "cv", promised, ...result});
         return;
       }
       setForm(previous => ({...previous, ...result})); setDirty(latestData.current !== snapshot); setSaveStatus("All changes saved");
@@ -393,7 +396,7 @@ export default function CandidateOnlineForm() {
       }
       setError(failure.message); setSaveStatus("Changes not saved"); setSaveBlocked(true); failedSave.current = {data: snapshot, status: failure.status};
     } finally { savingRef.current = false; setSaving(false); if (!automatic) setBusy(false); }
-  }, [form, session]);
+  }, [form, session, attachments]);
   useEffect(() => {
     if (!dirty || preview || busy || saving || (saveBlocked && (failedSave.current?.status === 409 || failedSave.current?.data === data)) || !form || ["submitted", "verified"].includes(form.state)) return;
     const timer = setTimeout(() => save("save", true), 1000);
@@ -422,6 +425,23 @@ export default function CandidateOnlineForm() {
       const attachment = await fileRequest("uploads", body, session);
       setAttachments(previous => [...previous.filter(item => item.kind !== kind), attachment]);
       if (kind === "cv") await extract(attachment.id); else setNotice("Professional photo saved.");
+    } finally { setBusy(false); }
+  };
+
+  const uploadDocument = async (file, kind, label) => {
+    setBusy(true); setNotice("");
+    try {
+      const body = new FormData(); body.append("kind", kind); body.append("file", file);
+      const attachment = await fileRequest("uploads", body, session);
+      setAttachments(previous => [...previous, attachment]);
+      setNotice(`${label} saved.`);
+    } finally { setBusy(false); }
+  };
+  const removeDocument = async id => {
+    setBusy(true); setNotice("");
+    try {
+      await fileRequest(`uploads/${id}`, null, session, false, "DELETE");
+      setAttachments(previous => previous.filter(item => item.id !== id));
     } finally { setBusy(false); }
   };
 
@@ -460,7 +480,10 @@ export default function CandidateOnlineForm() {
         </div>
       )}
 
-      {sec.repeatable ? (
+      {sec.key === "documents" ? (
+        <CandidateDocuments schema={form.schema} data={data} attachments={attachments} session={session} disabled={busy || saving} preview={preview}
+          onAnswer={(field, value) => handleChange("documents", field, value)} onUpload={uploadDocument} onRemove={removeDocument} />
+      ) : sec.repeatable ? (
         <>
           {(data[sec.key] || []).map((row, index) => (
             <div className={`cf-repeat${["projects", "employment"].includes(sec.key) ? " cf-timeline-entry" : ""}`} key={row._uid || index}>
@@ -526,11 +549,30 @@ export default function CandidateOnlineForm() {
     </section>
   );
 
+  if (form?.documents_only) return (
+    <div className="candidate-online-form">
+      <header className="cf-brand"><a href="/" aria-label="Rejlers home">◿REJLERS</a><span>Candidate portal</span></header>
+      <main>
+        <div className="cf-title">
+          <div className="cf-eyebrow">REJLERS · HUMAN RESOURCES</div>
+          <h1>{form.title}</h1>
+          <p className="cf-expiry">Expires: <strong>{new Date(form.expires_at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</strong></p>
+          <p className="cf-private">Your information is shared with authorized HR administrators.</p>
+        </div>
+        <section className="cf-card" aria-label="Your documents">
+          <CandidateDocuments late schema={form.schema} data={data} attachments={attachments} session={session} disabled={busy} onUpload={uploadDocument} />
+          {notice && <p className="cf-notice" role="status">{notice}</p>}
+        </section>
+      </main>
+    </div>
+  );
+
   if (isCV && readonly && !busy) return (
     <main className="candidate-online-form cf-acknowledgement">
       <section className="cf-card" aria-labelledby="cv-submission-received">
         <h1 id="cv-submission-received">Submission received</h1>
         <p>{form.previouslySubmitted ? "This CV link has already received a submission." : "Thank you. Your CV has been submitted to HR successfully."}</p>
+        {form.promised && <p>HR will email you a private link for the documents you still have to send.</p>}
         <p>This link is now closed and cannot accept another submission.</p>
         <button type="button" onClick={closeCandidatePage}>Close page</button>
       </section>
@@ -648,6 +690,13 @@ export default function CandidateOnlineForm() {
               </div>
             )}
 
+            {readonly && !isCV && form.schema?.documents && (
+              <section className="cf-card cf-late-documents" aria-labelledby="late-documents">
+                <h2 id="late-documents">Your documents</h2>
+                <CandidateDocuments late schema={form.schema} data={data} attachments={attachments} session={session} disabled={busy} onUpload={uploadDocument} />
+              </section>
+            )}
+
             <div className="cf-layout">
               {!readonly && !fullPage && (
                 <nav className="cf-steps" aria-label="Form sections">
@@ -687,7 +736,7 @@ export default function CandidateOnlineForm() {
                         Check every section before submitting. Select Back to make corrections.
                       </p>
                     )}
-                    <CandidateFormView schema={form.schema} data={data} />
+                    <CandidateFormView schema={form.schema} data={data} attachments={attachments} />
                   </>
                 ) : fullPage ? (
                   sections.map((item, index) => renderSection(item, index))

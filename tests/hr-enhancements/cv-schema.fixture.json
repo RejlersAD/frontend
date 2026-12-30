@@ -1,6 +1,6 @@
 {
   "kind": "cv",
-  "version": "rad-2026-10-v3",
+  "version": "rad-2026-12-v4",
   "sections": [
     {
       "key": "candidate",
@@ -223,6 +223,150 @@
       "repeatable": false
     },
     {
+      "key": "documents",
+      "title": "Documents",
+      "fields": [
+        {
+          "key": "uae_employer",
+          "label": "My current or previous employer is based in the UAE",
+          "type": "checkbox",
+          "required": false
+        },
+        {
+          "key": "eid_status",
+          "label": "Emirates ID",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later",
+            "not_applicable"
+          ]
+        },
+        {
+          "key": "eid_note",
+          "label": "Emirates ID - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "passport_status",
+          "label": "Passport",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later"
+          ]
+        },
+        {
+          "key": "passport_note",
+          "label": "Passport - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "degree_status",
+          "label": "UAE attested degree certificate",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later"
+          ]
+        },
+        {
+          "key": "degree_note",
+          "label": "UAE attested degree certificate - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "rejlers_cv_status",
+          "label": "CV in Rejlers AD format",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later"
+          ]
+        },
+        {
+          "key": "rejlers_cv_note",
+          "label": "CV in Rejlers AD format - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "labour_status",
+          "label": "Labour card and visa cancellation copies",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later"
+          ]
+        },
+        {
+          "key": "labour_note",
+          "label": "Labour card and visa cancellation copies - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "coc_status",
+          "label": "COC letter from previous insurer",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later",
+            "not_applicable"
+          ]
+        },
+        {
+          "key": "coc_note",
+          "label": "COC letter from previous insurer - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "resign_status",
+          "label": "Resignation acceptance",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later",
+            "not_applicable"
+          ]
+        },
+        {
+          "key": "resign_note",
+          "label": "Resignation acceptance - note",
+          "type": "text",
+          "required": false
+        },
+        {
+          "key": "marksheet_status",
+          "label": "Semester mark sheets",
+          "type": "choice",
+          "required": false,
+          "options": [
+            "",
+            "later"
+          ]
+        },
+        {
+          "key": "marksheet_note",
+          "label": "Semester mark sheets - note",
+          "type": "text",
+          "required": false
+        }
+      ],
+      "repeatable": false
+    },
+    {
       "key": "acknowledgement",
       "title": "Accuracy acknowledgement",
       "fields": [
@@ -243,5 +387,73 @@
     }
   ],
   "declaration": "",
-  "signature_note": "Typed names record acknowledgement; they are not verified digital signatures."
+  "signature_note": "Typed names record acknowledgement; they are not verified digital signatures.",
+  "documents": [
+    {
+      "kind": "eid",
+      "label": "Emirates ID",
+      "hint": "Front and back",
+      "optional": true,
+      "uae_only": false,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    },
+    {
+      "kind": "passport",
+      "label": "Passport",
+      "hint": "Photo page and address page, if your passport has one",
+      "optional": false,
+      "uae_only": false,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    },
+    {
+      "kind": "degree",
+      "label": "UAE attested degree certificate",
+      "hint": "Include the attestation stamps",
+      "optional": false,
+      "uae_only": false,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    },
+    {
+      "kind": "rejlers_cv",
+      "label": "CV in Rejlers AD format",
+      "hint": "Completed in the Rejlers Abu Dhabi template",
+      "optional": false,
+      "uae_only": false,
+      "accept": ".pdf,.docx"
+    },
+    {
+      "kind": "labour",
+      "label": "Labour card and visa cancellation copies",
+      "hint": "From your previous UAE employer",
+      "optional": false,
+      "uae_only": true,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    },
+    {
+      "kind": "coc",
+      "label": "COC letter from previous insurer",
+      "hint": "Certificate of Continuity for your health insurance",
+      "optional": true,
+      "uae_only": false,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    },
+    {
+      "kind": "resign",
+      "label": "Resignation acceptance",
+      "hint": "Copy accepted by your current or previous employer",
+      "optional": true,
+      "uae_only": false,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    },
+    {
+      "kind": "marksheet",
+      "label": "Semester mark sheets",
+      "hint": "Clear copies of every semester",
+      "optional": false,
+      "uae_only": false,
+      "accept": ".pdf,.jpg,.jpeg,.png,.webp"
+    }
+  ],
+  "max_files": 5,
+  "documents_required": false
 }

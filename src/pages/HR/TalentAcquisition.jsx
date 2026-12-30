@@ -773,7 +773,7 @@ export default function TalentAcquisition() {
               <div className="ta-detail-right">
                 <Section title="Documents" icon={DocumentTextIcon}>
                   {selected.documents?.length ? <div className="ta-documents">{selected.documents.map(file => <div className="ta-document" key={file.id}>
-                    <DocumentTextIcon /><div><strong>{file.name}</strong><small>{file.kind === "photo" ? "Professional photo" : "Submitted CV"} · {Math.ceil(file.size / 1024)} KB</small></div>
+                    <DocumentTextIcon /><div><strong>{file.name}</strong><small>{file.kind === "photo" ? "Professional photo" : file.kind === "cv" ? "Submitted CV" : file.label || "Document"} · {Math.ceil(file.size / 1024)} KB</small></div>
                     {(file.content_type === "application/pdf" || file.content_type?.startsWith("image/")) && <button className="ta-icon-button" aria-label={`Preview ${file.name}`} disabled={documentBusy === file.id} onClick={() => openDocument(file, true)}><EyeIcon /></button>}
                     <button className="ta-icon-button" aria-label={`Download ${file.name}`} disabled={documentBusy === file.id} onClick={() => openDocument(file)}><ArrowDownTrayIcon /></button>
                   </div>)}</div> : <div className="ta-document-empty"><DocumentTextIcon /><span>No submitted documents</span></div>}

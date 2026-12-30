@@ -117,6 +117,12 @@ export function journeyState({ hire, form }) {
   return { label, tone: `lw-form-${tone}`, next: form.state === 'verified' ? hire?.next_step || (form.can_convert ? next : '') : next }
 }
 
+/** Documents promised or missing on the submitted form, as one short line. */
+export function pendingDocuments({ form }) {
+  const pending = form?.documents_pending || []
+  return pending.length ? `${pending.length} ${pending.length === 1 ? 'document' : 'documents'} still to come` : ''
+}
+
 /** Same-email candidates that are not already joined to this row (for example someone who only applied). */
 export const otherRegistrations = ({ form, linked = [] }) => (form?.also_registered || [])
   .filter(reference => !linked.some(record => record.reference === reference))

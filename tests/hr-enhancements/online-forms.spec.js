@@ -177,7 +177,7 @@ test('public CV opens the full form directly without registration or position se
   expect(new URL(page.url()).hash).toBe('')
 })
 
-test('public pre-onboarding opens the complete form without registration and confirms email at submission', async ({ page }) => {
+test('public pre-onboarding opens the complete form without registration and submits', async ({ page }) => {
   await setup(page, { publicLink: true, pre: true })
   await expect(page.getByRole('heading', {name:'Identity as per passport',exact:true})).toBeVisible()
   await expect(page.getByRole('heading', {name:'Beneficiary declaration',exact:true})).toBeVisible()
@@ -206,10 +206,6 @@ test('public pre-onboarding opens the complete form without registration and con
   await page.reload()
   await expect(page.getByLabel('First name (as per passport)',{exact:false})).toHaveValue('New')
   await page.getByRole('button',{name:'Review form',exact:true}).click()
-  await expect(page.getByRole('button',{name:'Submit to HR',exact:true})).toBeDisabled()
-  await page.getByRole('button',{name:'Email verification code',exact:true}).click()
-  await page.getByLabel('Verification code',{exact:true}).fill('123456')
-  await page.getByRole('button',{name:'Confirm email',exact:true}).click()
   await expect(page.getByRole('button',{name:'Submit to HR',exact:true})).toBeEnabled()
   await page.getByRole('button',{name:'Submit to HR',exact:true}).click()
   await expect(page.getByText('Submission received',{exact:true})).toBeVisible()

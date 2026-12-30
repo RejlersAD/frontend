@@ -98,3 +98,28 @@ test('phone layout keeps the page within the screen', async ({ page }, testInfo)
   await expect(section(page).locator('tbody').getByRole('button', { name: 'Review form: Amira Example' })).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: testInfo.outputPath('phone.png') })
 })
+
+test('HR sees which documents arrived, downloads one and emails a link for the rest', async ({ page }, testInfo) => {
+  await setup(page, { outcome: 'suitable', forms: [{ ...person, documents_pending: ['Semester mark sheets'] }] })
+  const file = { id: 5, kind: 'passport', name: 'specimen.pdf' }
+  const calls = []
+  await page.route('**/hr/recruitment-forms/10/attachments/5/', route => { calls.push('download'); return route.fulfill({ contentType: 'application/pdf', body: '%PDF-made-up' }) })
+  await page.route('**/hr/recruitment-forms/10/review/', route => {
+    if (route.request().method() === 'POST') { calls.push(route.request().postDataJSON()); return route.fulfill({ json: { recipient: person.email, correction_email: 'sent', correction_link: 'http://localhost:5173/candidate-forms#invite=made-up' } }) }
+    return route.fulfill({ json: { id: 10, kind: 'pre_onboarding', state: 'submitted', recipient: person.email, interview_outcome: 'suitable', schema: { sections: [] },
+      submissions: [{ id: 1, version: 1, created_at: person.submitted_at, data: {}, attachments: [file], documents: [
+        { kind: 'passport', label: 'Passport', status: 'received', note: '', files: [file] },
+        { kind: 'marksheet', label: 'Semester mark sheets', status: 'later', note: 'Currently in India', files: [] }] }] } })
+  })
+  await expect(section(page).locator('tbody').getByText('1 document still to come')).toBeVisible()
+  await section(page).locator('tbody').getByRole('button', { name: 'Review form: Amira Example' }).click()
+  const documents = page.getByRole('region', { name: 'Documents' })
+  await expect(documents.getByText('Candidate\'s note: Currently in India')).toBeVisible()
+  await documents.screenshot({ path: testInfo.outputPath('hr-documents.png') })
+  const saved = page.waitForEvent('download')
+  await documents.getByRole('button', { name: 'Download specimen.pdf' }).click()
+  expect((await saved).suggestedFilename()).toBe('specimen.pdf')
+  await documents.getByRole('button', { name: 'Email a link for the missing documents' }).click()
+  await expect(page.getByText(`emailed to ${person.email}`)).toBeVisible()
+  expect(calls).toEqual(['download', { action: 'documents', version: 1 }])
+})

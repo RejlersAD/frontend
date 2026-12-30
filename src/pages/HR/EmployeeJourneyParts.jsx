@@ -4,7 +4,7 @@ import CandidateSubmissionReview from './CandidateSubmissionReview'
 import TalentDialog from './TalentDialog'
 import { formatOnboardingDate } from './onboardingDashboardData'
 import { progressText } from './hiringProgressData'
-import { journeyActions, journeyState, otherRegistrations } from './employeeJourneyData'
+import { journeyActions, journeyState, otherRegistrations, pendingDocuments } from './employeeJourneyData'
 
 const record = PropTypes.object
 
@@ -31,7 +31,7 @@ JourneyIdentity.propTypes = { record: record.isRequired, onAction: PropTypes.fun
 export function JourneyProgress({ record: person }) {
   const { label, tone, next } = journeyState(person)
   const tasks = person.hire && progressText(person.hire)
-  return <span className="lw-journey-progress"><span className={`lw-form-state ${tone}`}>{label}</span>{next && next !== label && <small className={person.hire?.attention && !person.form ? 'lw-hire-due' : ''}>{next}</small>}{tasks && <small>{tasks}</small>}</span>
+  return <span className="lw-journey-progress"><span className={`lw-form-state ${tone}`}>{label}</span>{next && next !== label && <small className={person.hire?.attention && !person.form ? 'lw-hire-due' : ''}>{next}</small>}{pendingDocuments(person) && <small>{pendingDocuments(person)}</small>}{tasks && <small>{tasks}</small>}</span>
 }
 JourneyProgress.propTypes = { record: record.isRequired }
 
@@ -42,6 +42,7 @@ export function JourneyDetails({ record: person, onAction }) {
     [Hash, 'Talent Acquisition reference', person.reference],
     [AtSign, 'Email', person.email],
     [FileText, 'Form submitted', person.form && formatOnboardingDate(person.form.submitted_at)],
+    [FileText, 'Documents still to come', person.form?.documents_pending?.join(', ')],
     [CalendarDays, 'Joining date', formatOnboardingDate(person.joining_date)],
   ].filter(([, , value]) => value)
   return <>

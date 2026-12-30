@@ -12,7 +12,7 @@ export function formatPhone(value) {
 }
 export function cvSections(schema) {
   const output = []
-  let contact = [], acknowledgement
+  let contact = [], documents, acknowledgement
   for (const section of schema.sections) {
     if (section.key === 'candidate') {
       contact = section.fields.filter(field => ['email', 'phone'].includes(field.key))
@@ -22,9 +22,11 @@ export function cvSections(schema) {
         output.push({ ...section, title, viewKey: key, fields: section.fields.filter(field => field.key === key) })
       }
     } else if (section.key === 'acknowledgement') acknowledgement = section
+    else if (section.key === 'documents') documents = section
     else output.push(section)
   }
   if (contact.length) output.push({ key: 'candidate', viewKey: 'application_contact', title: 'Application contact details', repeatable: false, fields: contact })
+  if (documents) output.push(documents)
   if (acknowledgement) output.push(acknowledgement)
   return output
 }
