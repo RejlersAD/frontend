@@ -2546,6 +2546,9 @@ function OffboardingListTab({ initialFilter, focusedRecordId } = {}) {
 // Smart form-based modal for creating new offboarding records
 // ═══════════════════════════════════════════════════════════════════════════
 
+// Approver choices belong to HR; an employee submitting their own exit does not see them.
+const OWN_EXIT_HIDDEN_FIELDS = ['project_assignments', 'hr_coordinator', 'hr_approver']
+
 export function InitiateExitModal({ onClose, onSuccess, initialEmployeeId = null, lockEmployee = false }) {
   // Form state
   const [formData, setFormData] = useState({})
@@ -2602,6 +2605,26 @@ export function InitiateExitModal({ onClose, onSuccess, initialEmployeeId = null
   // ✅ ENHANCED: Smart API calls with role filtering and minimal mode for approval workflow
   useEffect(() => {
     setLoading(true)
+    if (lockEmployee) {
+      // Own exit (Career Profile): only the signed-in employee's details, never the staff lists.
+      let current = true
+      apiClient.get(`${API_BASE}/offboarding/my-exit/`)
+        .then(({ data }) => {
+          if (!current) return
+          const own = data.employee
+          setSelectedEmployee(own)
+          setActiveOffboardings(data.active ? [data.active] : [])
+          setFormData(previous => ({
+            ...previous,
+            employee_id: own.employee_id, employee_name: own.employee_name, employee_email: own.employee_email,
+            user: own.user_id, position: own.position, department: own.department,
+            reporting_manager: own.reporting_manager, branch: own.branch,
+          }))
+        })
+        .catch(err => { if (current) setErrors({ submit: err.response?.data?.detail || 'Your employee details could not be loaded. Close this form and try again.' }) })
+        .finally(() => { if (current) setLoading(false) })
+      return () => { current = false }
+    }
     Promise.all([
       // All active employees (minimal response for performance)
       apiClient.get('/users/employees/active_employees/', {
@@ -2683,7 +2706,7 @@ export function InitiateExitModal({ onClose, onSuccess, initialEmployeeId = null
         await radaiAlert('Failed to load employee data. Please refresh the page.')
       })
       .finally(() => setLoading(false))
-  }, [initialEmployeeId])
+  }, [initialEmployeeId, lockEmployee])
   
   // Calculate target completion date (30 days after last working day)
   useEffect(() => {
@@ -3314,7 +3337,8 @@ export function InitiateExitModal({ onClose, onSuccess, initialEmployeeId = null
               
               {/* Form Sections */}
               {INITIATE_EXIT_FORM_SECTIONS.map(section => {
-                const fields = INITIATE_EXIT_FORM_FIELDS.filter(f => f.section === section.id)
+                const fields = INITIATE_EXIT_FORM_FIELDS.filter(f => f.section === section.id
+                  && !(lockEmployee && OWN_EXIT_HIDDEN_FIELDS.includes(f.id)))
                 if (fields.length === 0) return null
                 
                 const SectionIcon = section.icon
@@ -3326,8 +3350,8 @@ export function InitiateExitModal({ onClose, onSuccess, initialEmployeeId = null
                         <SectionIcon className="w-4 h-4 text-white" />
                       </div>
                       <div>
-                        <h3 className="text-sm font-bold text-slate-800">{section.label}</h3>
-                        <p className="text-xs text-slate-500">{section.description}</p>
+                        <h3 className="text-sm font-bold text-slate-800">{lockEmployee && section.id === 'tracking' ? 'Notes for HR' : section.label}</h3>
+                        <p className="text-xs text-slate-500">{lockEmployee && section.id === 'tracking' ? 'HR arranges the approvals after you submit' : section.description}</p>
                       </div>
                     </div>
                     
@@ -3347,7 +3371,7 @@ export function InitiateExitModal({ onClose, onSuccess, initialEmployeeId = null
                             )}
                           </label>
                           {renderField(field)}
-                          {field.field === 'reporting_manager' && selectedEmployee && (
+                          {field.field === 'reporting_manager' && selectedEmployee && !lockEmployee && (
                             <p className="mt-1 text-[11px] font-medium text-slate-500">
                               {selectedEmployee.reporting_manager_source === 'project_manager'
                                 ? `Project PoM${selectedEmployee.reporting_project_name ? ` · ${selectedEmployee.reporting_project_name}` : ''}`
