@@ -9,18 +9,20 @@ export const workforce = Array.from({ length: 267 }, (_, index) => ({
   employee_name: names[index] || `Synthetic Employee ${index + 1}`,
   first_name: (names[index] || `Synthetic Employee ${index + 1}`).split(' ')[0],
   last_name: (names[index] || `Synthetic Employee ${index + 1}`).split(' ').slice(1).join(' '),
-  email: `synthetic${index + 1}@example.test`, status: 'active', is_active: true,
+  email: `synthetic${index + 1}@example.test`, status: 'active', is_active: true, on_payroll: true,
   department: departments[index % departments.length], is_mfa_enabled: true,
   join_date: index < 5 ? `2026-09-${String(23 - index * 2).padStart(2, '0')}` : '2025-01-01',
   created_at: '2025-01-01T08:00:00Z',
 }))
+// Working logins that payroll does not pay: never active employees.
+export const loginOnly = Array.from({ length: 12 }, (_, index) => ({ ...workforce[0], id: `synthetic-login-${index}`, user_id: 9900 + index, employee_number: `LOGIN-${index}`, employee_code: `LOGIN-${index}`, employee_name: `Login Only ${index}`, first_name: 'Login', last_name: `Only ${index}`, email: `login${index}@example.test`, on_payroll: false }))
 export const attendanceRows = workforce.slice(0, 202).map((employee, index) => ({
   ...employee, is_in: index < 175, punch_type: index < 175 ? 'IN' : 'OUT',
   first_in: index < 29 ? '09:15' : '08:30', first_in_time: index < 29 ? '09:15' : '08:30',
   punch_time: index < 29 ? '2026-09-24T09:15:00+04:00' : '2026-09-24T08:30:00+04:00',
   is_late: index < 29, is_full_day: true, hours_worked: 7.5, date: '2026-09-24',
 }))
-export const live = { configured: true, rows: attendanceRows, summary: { currently_in: 175, currently_out: 27, total_seen_today: 202, late_today: 29 }, date: '2026-09-24' }
+export const live = { configured: true, rows: [...attendanceRows, ...loginOnly.slice(0, 4).map(employee => ({ ...employee, is_in: true, punch_type: 'IN', punch_time: '2026-09-24T08:30:00+04:00', is_late: false }))], summary: { currently_in: 179, currently_out: 27, total_seen_today: 206, late_today: 29 }, date: '2026-09-24' }
 export const daily = { configured: true, rows: attendanceRows, date: '2026-09-24' }
 export const monthly = {
   configured: true,
@@ -43,7 +45,7 @@ const reply = (route, result) => route.fulfill({ status: result.status, contentT
 export async function hrDashboardHarness(page, options = {}) {
   const state = {
     requests: [], unknown: [], externalRequests: [], pageErrors: [], counts: {},
-    workforce: response({ count: workforce.length, results: workforce }),
+    workforce: response({ count: workforce.length + loginOnly.length, results: [...workforce, ...loginOnly] }),
     live: response(live), daily: response(daily), monthly: response(monthly),
     lifecycle: response([
       { request_id: 'synthetic-onboarding-1', request_type: 'Onboarding', employee_name: 'Synthetic New Joiner', user_id: 9700, effective_date: '2026-09-15', status: 'initiated' },

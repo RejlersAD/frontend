@@ -1,12 +1,10 @@
 /* eslint-disable react/prop-types */
 import * as HeroIcons from "@heroicons/react/24/outline";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { attendanceAvailability, buildDailyObservation, buildAttendancePattern } from "./hrWorkforcePresentation";
+import { useEffect, useMemo, useState } from "react";
+import { attendanceAvailability, buildDailyObservation, buildAttendancePattern, isActiveEmployee } from "./hrWorkforcePresentation";
 import payrollEngineService from "../../services/payrollEngine.service";
 import useHRHelpDeskAccess from "../../hooks/useHRHelpDeskAccess";
 import { HiringProgressPanel, useHiringProgress } from "./HiringProgress";
-import HRNeedsAttention from "./HRNeedsAttention";
-import { buildSignals } from "./hrSignals";
 import "./HRCommandCenterView.css";
 const Icon = ({
   name,
@@ -32,16 +30,6 @@ const formatDate = value => value ? new Date(value).toLocaleDateString("en-GB", 
   month: "short",
   year: "numeric"
 }) : "Date pending";
-const formatTime = value => {
-  if (!value) return "—";
-  const parts = String(value).match(/^(\d{1,2}):(\d{2})/);
-  if (parts) return `${String(Number(parts[1]) % 12 || 12).padStart(2, "0")}:${parts[2]} ${Number(parts[1]) >= 12 ? "PM" : "AM"}`;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit"
-  });
-};
 const weekNumber = value => {
   const d = new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()));
   d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
@@ -115,15 +103,6 @@ const Panel = ({
     </header>
     {children}
   </section>;
-const EmptyRow = ({
-  colSpan,
-  children
-}) => <tr><td colSpan={colSpan} className="hr-wi-empty">{children}</td></tr>;
-const ReviewButton = ({
-  onClick,
-  children = "Review",
-  label
-}) => <button className="hr-wi-review" type="button" onClick={onClick} aria-label={label}>{children}</button>;
 const MetricCard = ({
   icon,
   tone,
@@ -309,7 +288,6 @@ export default function HRCommandCenterView({
   lifecycleRequests = [],
   pending,
   monthRollup,
-  sourcesUnavailable,
   autoRefresh,
   setAutoRefresh,
   now,
@@ -330,35 +308,21 @@ export default function HRCommandCenterView({
   const payroll = usePayrollAnalytics(payrollMonths, payrollRefreshKey);
   const payrollTrend = payroll.data?.trend || [];
   const payrollLatest = payroll.data?.latest || null;
-  const payrollDepartments = payroll.data?.departments || [];
   const payrollCurrency = payroll.data?.currency || "AED";
   const hiring = useHiringProgress(payrollRefreshKey);
-  const signalsRef = useRef(null);
   const today = new Date(now || new Date());
   today.setHours(0, 0, 0, 0);
   const todayKey = dateKey(today);
   const dailyState = useMemo(() => buildDailyObservation(daily), [daily]);
   const liveState = attendanceAvailability(live);
   const workforceAvailable = !workforceError && (!loading || workforce.length > 0);
-  const active = workforceAvailable ? workforce.filter(employee => employee.status === "active").length : null;
+  const active = workforceAvailable ? workforce.filter(isActiveEmployee).length : null;
   const present = liveState.available ? count(live?.summary?.currently_in) : null;
   const seen = liveState.available ? count(live?.summary?.total_seen_today) : null;
   const attendanceRate = ratio(seen, active);
   const presentRate = ratio(present, active);
-  const notCheckedIn = active != null && seen != null ? Math.max(0, active - seen) : null;
-  const late = dailyState.available ? dailyState.late : null;
   const dailyRows = dailyState.rows || [];
-  const attentionRows = dailyRows.filter(row => row.is_late || row.is_full_day === false).sort((a, b) => Number(Boolean(b.is_late)) - Number(Boolean(a.is_late))).slice(0, 4);
   const chartPoints = useMemo(() => buildAttendancePattern(monthly, new Date(`${todayKey}T12:00:00`), period), [monthly, todayKey, period]);
-  const recentChanges = useMemo(() => workforce.flatMap(employee => [employee.join_date && {
-    ...employee,
-    changeType: "Joined",
-    effectiveDate: employee.join_date
-  }, employee.exit_date && {
-    ...employee,
-    changeType: "Exited",
-    effectiveDate: employee.exit_date
-  }]).filter(Boolean).filter(row => dateKey(row.effectiveDate) <= todayKey).sort((a, b) => dateKey(b.effectiveDate).localeCompare(dateKey(a.effectiveDate))).slice(0, 5), [workforce, todayKey]);
   const calendarItems = [...lifecycleRequests.map(row => ({
     ...row,
     kind: row.request_type || "Onboarding",
@@ -383,51 +347,13 @@ export default function HRCommandCenterView({
     d.setDate(d.getDate() + week * 7 + day);
     return d;
   }));
-  const signals = buildSignals({
-    hiring: hiring.data,
-    lifecycleRequests,
-    pending,
-    attendance: {
-      dailyRows,
-      late,
-      notCheckedIn,
-      pattern: buildAttendancePattern(monthly, new Date(`${todayKey}T12:00:00`), 15)
-    },
-    now: new Date(now || new Date())
-  });
-  const urgent = signals.filter(signal => signal.level === "now").length;
-  const signalsLoading = loading || !hiring.data && !hiring.error;
-  const signalsUnavailable = [...(hiring.error && !hiring.data ? ["Hiring"] : []), ...(sourcesUnavailable || []), ...(dailyState.available && liveState.available ? [] : ["Attendance"])];
-  const statusItems = [{
-    icon: "CheckCircleIcon",
-    tone: "green",
-    label: "On time",
-    value: dailyState.onTime
-  }, {
-    icon: "ClockIcon",
-    tone: "amber",
-    label: "Late",
-    value: late
-  }, {
-    icon: "CalendarDaysIcon",
-    tone: "blue",
-    label: "Leave",
-    value: null,
-    note: "Approved leave coverage is not supplied by this feed."
-  }, {
-    icon: "UserPlusIcon",
-    tone: "slate",
-    label: "Not checked in",
-    value: notCheckedIn
-  }];
-  const statusTotal = statusItems.reduce((sum, item) => sum + (item.value || 0), 0);
   const helpDeskVisible = useHRHelpDeskAccess(true);
   const refreshedSeconds = lastUpdated ? Math.max(0, Math.floor((new Date(now) - new Date(lastUpdated)) / 1000)) : null;
   const incompleteSources = timesheetError || workforceError || !dailyState.available || !liveState.available;
   const refreshedText = loading ? "Refreshing data…" : incompleteSources ? "Some data unavailable" : refreshedSeconds == null ? "Awaiting first refresh" : refreshedSeconds < 60 ? "Data refreshed just now" : `Data refreshed ${Math.floor(refreshedSeconds / 60)} min ago`;
   return <div className="hr-workforce-intelligence" data-table-typography="preserve" aria-busy={loading}>
     <header className="hr-wi-header">
-      <div className="hr-wi-title"><h1>Workforce Intelligence</h1><p>Availability, capacity, attendance signals and people movements.</p></div>
+      <div className="hr-wi-title"><h1>Workforce Intelligence</h1><p>Employees, attendance, hiring and payroll at a glance.</p></div>
       <div className="hr-wi-toolbar"><div className="hr-wi-toolbar-actions">
         <span className="hr-wi-button hr-wi-today"><Icon name="CalendarDaysIcon" />Today · {formatDate(today)}</span>
         <button type="button" className="hr-wi-button" aria-pressed={autoRefresh} onClick={() => setAutoRefresh(value => !value)}><i className={`hr-wi-dot${autoRefresh ? "" : " is-off"}`} />Auto-refresh {autoRefresh ? "on" : "off"}</button>
@@ -444,28 +370,13 @@ export default function HRCommandCenterView({
     </header>
     {(workforceError || timesheetError) && <div className="hr-wi-error" role="alert"><Icon name="ExclamationTriangleIcon" /><span>{workforceError ? "The workforce directory could not be loaded. Check your HR access or retry." : "Attendance data is temporarily unavailable. Previously loaded records may be stale."}</span><Button onClick={workforceError ? onRetryWorkforce : onRefresh}>Retry</Button></div>}
     <section className="hr-wi-metrics" aria-label="Workforce summary">
-      <MetricCard icon="UserGroupIcon" tone="blue" label="Active workforce" value={display(active)} detail="Current workforce" onClick={() => onOpenReport("active")} />
+      <MetricCard icon="UserGroupIcon" tone="blue" label="Active Employees" value={display(active)} detail="Switched on in Payroll" onClick={() => onOpenReport("active")} />
       <MetricCard icon="UserIcon" tone="violet" label="Available now" value={display(present)} detail={presentRate == null ? "Current check-in evidence unavailable" : `${presentRate}% of active employees · checked in`} onClick={() => onOpenReport("currently_in")} />
       <MetricCard icon="ChartBarIcon" tone="green" label="Attendance coverage" value={attendanceRate == null ? "Unavailable" : `${attendanceRate}%`} detail={seen == null || active == null ? "Attendance evidence unavailable" : `${seen} of ${active} active employees`} onClick={() => onOpenReport("attendance_rate")} />
-      <MetricCard icon="ClipboardDocumentListIcon" tone="rose" label="Needs attention" value={signalsLoading && !signals.length ? "Checking…" : display(signals.length)} detail={signals.length ? urgent ? `${urgent} to do now` : "Nothing urgent" : signalsLoading ? "Reading today’s records" : signalsUnavailable.length ? "Some records could not be checked" : "All clear"} onClick={() => {
-        signalsRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center"
-        });
-        signalsRef.current?.focus({
-          preventScroll: true
-        });
-      }} />
     </section>
-    <HRNeedsAttention panelRef={signalsRef} signals={signals} loading={signalsLoading} unavailable={signalsUnavailable} navigate={navigate} />
     <div className="hr-wi-grid hr-wi-top-grid">
-      <Panel title="Workforce outlook" subtitle="Evidence: attendance records · Local time" icon="UserGroupIcon" action={<span className="hr-wi-period-label">Today</span>}>
-        <div className="hr-wi-outlook-stats">{statusItems.map(item => <div className="hr-wi-outlook-stat" key={item.label} title={item.note}><span className={`hr-wi-icon is-${item.tone}`}><Icon name={item.icon} /></span><div><span>{item.label}</span><strong className={item.value == null ? "is-unavailable" : ""}>{display(item.value)}</strong></div>{item.value != null && active > 0 && <small>{ratio(item.value, active)}%</small>}</div>)}</div>
-        <div className="hr-wi-status-bar" aria-label="Distribution of available attendance signals">{statusItems.map(item => <span key={item.label} className={`is-${item.tone}`} style={{
-            width: `${statusTotal ? (item.value || 0) / statusTotal * 100 : 0}%`
-          }} />)}</div>
-        <div className="hr-wi-attention-title">Employees requiring attention ({attentionRows.length})</div>
-        <div className="hr-wi-table-wrap"><table><thead><tr><th>Name</th><th>Department</th><th>Status</th><th>Time</th><th className="hr-wi-right">Action</th></tr></thead><tbody>{attentionRows.length ? attentionRows.map((row, index) => <tr key={row.id || row.employee_code || index}><td>{employeeName(row)}</td><td>{row.department || "—"}</td><td><span className={`hr-wi-badge ${row.is_late ? "is-amber" : "is-blue"}`}>{row.is_late ? "Late" : "Partial day"}</span></td><td className="hr-wi-nowrap">{formatTime(row.first_in || row.punch_time || row.login_time)}</td><td className="hr-wi-right"><ReviewButton onClick={() => navigate("/hr/employees?tab=timesheet")} label={`Review attendance for ${employeeName(row)}`} /></td></tr>) : <EmptyRow colSpan={5}>{loading ? "Loading attendance…" : dailyState.available ? "No exceptions in the loaded attendance records." : "Attendance records unavailable."}</EmptyRow>}</tbody></table></div>
+      <Panel title="Attendance pattern" subtitle="Observed records · Missing days remain unavailable" icon="ChartBarIcon" action={<div className="hr-wi-tabs" role="group" aria-label="Attendance history period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([days, label]) => <button type="button" key={days} aria-pressed={period === days} onClick={() => setPeriod(days)}>{label}</button>)}</div>}>
+        <AttendanceChart points={chartPoints} loading={loading} />
       </Panel>
       <Panel title="HR calendar" subtitle="Onboarding, offboarding and leave" icon="CalendarDaysIcon" action={<button type="button" className="hr-wi-calendar-add" aria-label="Add HR event" title="Open employee onboarding" onClick={() => navigate("/hr/onboarding?tab=create")}><Icon name="PlusIcon" /></button>}>
         <div className="hr-wi-calendar"><div className="hr-wi-calendar-nav"><button type="button" aria-label="Previous month" onClick={() => setMonthOffset(value => value - 1)}><Icon name="ChevronLeftIcon" /></button><h3>{monthStart.toLocaleDateString("en-GB", {
@@ -482,16 +393,7 @@ export default function HRCommandCenterView({
       </Panel>
     </div>
     <HiringProgressPanel navigate={navigate} progress={hiring} />
-    <div className="hr-wi-grid hr-wi-middle-grid">
-      <Panel title="Attendance pattern" subtitle="Observed records · Missing days remain unavailable" icon="ChartBarIcon" action={<div className="hr-wi-tabs" role="group" aria-label="Attendance history period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([days, label]) => <button type="button" key={days} aria-pressed={period === days} onClick={() => setPeriod(days)}>{label}</button>)}</div>}>
-        <AttendanceChart points={chartPoints} loading={loading} />
-      </Panel>
-      <Panel title="People movements" subtitle={`Employment dates from the employee directory · ${recentChanges.length} items`} icon="UserGroupIcon" action={<button type="button" className="hr-wi-link" onClick={() => navigate("/hr/employees")}>Open employee directory</button>}>
-        <div className="hr-wi-table-wrap"><table><thead><tr><th>Name</th><th>Department</th><th>Type</th><th>Effective date</th></tr></thead><tbody>{recentChanges.length ? recentChanges.map((row, index) => <tr key={`${row.id}-${index}`}><td>{employeeName(row)}</td><td>{row.department || "—"}</td><td><span className={`hr-wi-badge ${row.changeType === "Joined" ? "is-green" : "is-rose"}`}>{row.changeType}</span></td><td className="hr-wi-nowrap">{formatDate(row.effectiveDate)}</td></tr>) : <EmptyRow colSpan={4}>{loading ? "Loading employee records…" : workforceError ? "Employee records unavailable." : "No recorded people movements."}</EmptyRow>}</tbody></table></div>
-      </Panel>
-    </div>
-    {!payroll.denied && <div className="hr-wi-grid hr-wi-middle-grid hr-wi-payroll-grid">
-      <Panel title="Payroll management" subtitle={payrollLatest ? `Monthly payroll runs · ${payrollCurrency} · Latest ${cycleLabel(payrollLatest, { month: "long", year: "numeric" })}` : `Monthly payroll runs · ${payrollCurrency}`} icon="BanknotesIcon" action={<div className="hr-wi-tabs" role="group" aria-label="Payroll history period">{PAYROLL_PERIODS.map(([months, label]) => <button type="button" key={months} aria-pressed={payrollMonths === months} onClick={() => setPayrollMonths(months)}>{label}</button>)}</div>}>
+    {!payroll.denied && <Panel className="hr-wi-payroll" title="Payroll management" subtitle={payrollLatest ? `Monthly payroll runs · ${payrollCurrency} · Latest ${cycleLabel(payrollLatest, { month: "long", year: "numeric" })}` : `Monthly payroll runs · ${payrollCurrency}`} icon="BanknotesIcon" action={<><button type="button" className="hr-wi-link" onClick={() => navigate("/hr/payroll")}>Open Payroll & Salary</button><div className="hr-wi-tabs" role="group" aria-label="Payroll history period">{PAYROLL_PERIODS.map(([months, label]) => <button type="button" key={months} aria-pressed={payrollMonths === months} onClick={() => setPayrollMonths(months)}>{label}</button>)}</div></>}>
         <PayrollChart trend={payrollTrend} loading={payroll.loading} currency={payrollCurrency} />
         {payroll.error ? <p className="hr-wi-payroll-note" role="alert">Payroll analysis could not be loaded. Use Refresh to try again.</p> : payrollLatest && <dl className="hr-wi-payroll-stats">
           <div><dt>Status</dt><dd><span className={`hr-wi-badge ${PAYROLL_STATUS_TONES[payrollLatest.status] || "is-slate"}`}>{payrollLatest.status_label}</span></dd></div>
@@ -501,16 +403,6 @@ export default function HRCommandCenterView({
           <div><dt>Employees paid</dt><dd>{display(payrollLatest.employee_count)}{payrollLatest.headcount_change ? <small>{payrollLatest.headcount_change > 0 ? "+" : ""}{payrollLatest.headcount_change}</small> : null}</dd></div>
           <div><dt>Average net</dt><dd>{money(payrollLatest.average_net)}</dd></div>
         </dl>}
-      </Panel>
-      <Panel title="Payroll by department" subtitle={payrollLatest ? `Latest run ${payrollLatest.cycle_code} · Gross pay share · ${payrollCurrency}` : "Latest payroll run"} icon="BuildingOffice2Icon" action={<button type="button" className="hr-wi-link" onClick={() => navigate("/hr/payroll")}>Open Payroll & Salary</button>}>
-        <div className="hr-wi-table-wrap"><table><thead><tr><th>Department</th><th className="hr-wi-right">Employees</th><th className="hr-wi-right">Gross pay</th><th>Share</th></tr></thead><tbody>{payrollDepartments.length ? payrollDepartments.map(row => <tr key={row.department}><td>{row.department}</td><td className="hr-wi-right">{display(row.employees)}</td><td className="hr-wi-right hr-wi-nowrap">{money(row.gross)}</td><td><span className="hr-wi-share" title={row.share_pct == null ? undefined : `${row.share_pct}% of gross pay`}><span><i style={{
-                    width: `${Math.min(100, row.share_pct || 0)}%`
-                  }} /></span>{row.share_pct == null ? "—" : `${row.share_pct.toFixed(1)}%`}</span></td></tr>) : <EmptyRow colSpan={4}>{payroll.loading ? "Loading payroll records…" : payroll.error ? "Payroll records unavailable." : "No payroll run to break down yet."}</EmptyRow>}</tbody></table></div>
-        {payroll.data && <div className="hr-wi-payroll-queue">
-          <button type="button" onClick={() => navigate("/hr/payroll")}><span>Payslips awaiting approval</span><strong>{display(payroll.data.pending_payslips)}</strong></button>
-          <button type="button" onClick={() => navigate("/hr/payroll")}><span>Pending adjustments</span><strong>{display(payroll.data.pending_adjustments)}</strong></button>
-        </div>}
-      </Panel>
-    </div>}
+      </Panel>}
   </div>;
 }

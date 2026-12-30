@@ -89,3 +89,32 @@ export const buildAttendancePattern = (monthly, today = new Date(), days = 7) =>
     };
   });
 };
+
+// "Active Employees" is the Payroll page's rule: payroll is switched on. A working login is not
+// enough, because leavers, shared accounts and duplicate records can still have one.
+export const isActiveEmployee = (employee) => employee?.on_payroll === true;
+
+// Codes are compared without spaces, case or leading zeros, which the sources write differently.
+const codeKey = (value) => String(value ?? '').trim().toUpperCase().replace(/^0+(?=.)/, '');
+const emailKey = (value) => String(value ?? '').trim().toLowerCase();
+
+/** An attendance response with only active employees' rows, so every figure on the page is about the same people. */
+export const activeEmployeesOnly = (response, workforce) => {
+  if (!attendanceAvailability(response).available) return response;
+  const codes = new Set(), emails = new Set(), users = new Set();
+  workforce.filter(isActiveEmployee).forEach((employee) => {
+    if (codeKey(employee.employee_number)) codes.add(codeKey(employee.employee_number));
+    if (emailKey(employee.email)) emails.add(emailKey(employee.email));
+    if (employee.user_id) users.add(String(employee.user_id));
+  });
+  const rows = distinctRows(response.rows.filter((row) => codes.has(codeKey(row.employee_code)) ||
+    ['radai_email', 'email', 'office_email'].some((key) => emails.has(emailKey(row[key]))) ||
+    (row.radai_user_id != null && users.has(String(row.radai_user_id)))));
+  return { ...response, rows, ...(response.summary && { summary: {
+    ...response.summary,
+    currently_in: rows.filter((row) => row.is_in === true).length,
+    currently_out: rows.filter((row) => row.is_in === false).length,
+    late_today: rows.filter((row) => row.is_late).length,
+    total_seen_today: rows.filter((row) => row.punch_time).length,
+  } }) };
+};

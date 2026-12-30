@@ -114,7 +114,7 @@ test('HR can attach the document a leave type requires, and sees why a request i
 
 test('Detail, Encashment and Team calendar are not offered, and an employee record still opens', async ({ page }) => {
   await openHr(page)
-  await expect(page.getByRole('tablist', { name: 'Leave management sections' }).getByRole('tab')).toHaveText(['Overview', 'Employees', 'Requests'])
+  await expect(page.getByRole('tablist', { name: 'Leave management sections' }).getByRole('tab')).toHaveText(['Overview', 'Employees', 'Requests', 'Overtime'])
   await expect(page.locator('.leave-quick-access-card strong')).toHaveText(['Leave balances', 'Leave requests'])
   await page.getByRole('row').filter({ hasText: 'Alpha Person' }).getByRole('button', { name: 'View', exact: true }).click()
   await expect(page.locator('.leave-detail-view')).toContainText('Annual Entitlement')
@@ -127,10 +127,13 @@ test('overtime links still open the overtime requests while encashment is hidden
   const state = await mockLeave(page)
   await page.goto('/tests/leave/dashboard.html?view=encashment', { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'All OT requests' })).toBeVisible({ timeout: 60000 })
+  await expect(page.getByRole('tab', { name: 'Overtime', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByText('Run encashment')).toHaveCount(0)
   expect(state.queries.some(query => query.includes('leave-encashment'))).toBe(false)
   await page.getByRole('tab', { name: 'Overview', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Employee leave balances' })).toBeVisible()
+  await page.getByRole('tab', { name: 'Overtime', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'All OT requests' })).toBeVisible()
 })
 
 test('encashment reloads the balance and stops projecting after the run', async ({ page }) => {

@@ -69,6 +69,7 @@ const LEAVE_VIEWS = [
   { id: 'overview', label: 'Overview', icon: 'ChartBarSquareIcon' },
   { id: 'list', label: 'Employees', icon: 'TableCellsIcon' },
   { id: 'requests', label: 'Requests', icon: 'ClipboardDocumentListIcon' },
+  { id: 'overtime', label: 'Overtime', icon: 'ClockIcon' },
   { id: 'encashment', label: 'Encashment', icon: 'BanknotesIcon' },
 ]
 
@@ -96,8 +97,9 @@ const BalanceBadge = ({ value }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 export default function LeaveDashboard({ headerActions = null, onViewChange = null, showEncashment = LEAVE_ENCASHMENT_VISIBLE }) {
   const [params] = useSearchParams()
-  const tabs = LEAVE_VIEWS.filter((tab) => showEncashment || tab.id !== 'encashment')
-  // Overtime links point at ?view=encashment. Overtime must stay reviewable while encashment is hidden.
+  // Overtime requests sit inside Encashment, so they get their own tab only while Encashment is hidden.
+  const tabs = LEAVE_VIEWS.filter((tab) => tab.id !== (showEncashment ? 'overtime' : 'encashment'))
+  // Overtime links point at ?view=encashment.
   const linkedView = params.get('view') !== 'encashment' ? null : showEncashment ? 'encashment' : 'overtime'
   const [view,        setView]        = useState(linkedView || 'overview')
   useEffect(() => { if (linkedView) setView(linkedView) }, [params, linkedView])
@@ -1384,7 +1386,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     </div>
   )
 
-  // An employee record belongs to Employees. Overtime has no tab, so none is selected.
+  // An employee record belongs to Employees.
   const activeTab = view === 'overviews' ? 'overview' : view === 'detail' ? 'list' : view
   const focusableTab = tabs.some((tab) => tab.id === activeTab) ? activeTab : tabs[0].id
 
@@ -1403,7 +1405,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
           }} className={active ? 'is-active' : ''}><Icon aria-hidden="true" /><span>{tab.label}</span></button>
         })}
       </nav>
-      <div id="leave-view-panel" className="leave-tab-panel" role="tabpanel" {...(view === 'overtime' ? { 'aria-label': 'Overtime requests' } : { 'aria-labelledby': `leave-tab-${activeTab}` })}>
+      <div id="leave-view-panel" className="leave-tab-panel" role="tabpanel" aria-labelledby={`leave-tab-${activeTab}`}>
         {(view === 'overview' || view === 'overviews') && renderOverview()}
         {view === 'list' && renderList()}
         {view === 'detail' && renderDetail()}

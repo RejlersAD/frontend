@@ -102,7 +102,7 @@ test('completed cases stay findable', async ({ page }, testInfo) => {
 test('the HR Dashboard tracks every stage and links to the next step', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1428, height: 900 })
   const errors = await setup(page, 'command-center')
-  const hiring = page.getByRole('region', { name: 'Hiring to joining' }), signals = page.getByRole('region', { name: 'Needs attention' })
+  const hiring = page.getByRole('region', { name: 'Hiring to joining' })
   const stageButton = name => hiring.locator('.hr-wi-path').getByRole('button', { name })
   await expect(stageButton(/^In review 7/)).toBeVisible()
   await expect(stageButton(/^Ready to create 1.*1 needs HR now/)).toBeVisible()
@@ -121,8 +121,7 @@ test('the HR Dashboard tracks every stage and links to the next step', async ({ 
   await stageButton(/^In review/).click()
   await expect(hiring).toContainText('listed in Talent Acquisition')
   await hiring.getByRole('button', { name: 'Check-ins due 2' }).click()
-  await signals.getByRole('button', { name: 'Review: Review 1 pre-onboarding form' }).click()
-  expect(await page.evaluate(() => window.visited)).toEqual(['/hr/onboarding?tab=create&candidate=1', '/hr/onboarding?tab=onboarding&user_id=22', '/hr/talent-acquisition?candidate=3', '/hr/onboarding?form=4', '/hr/talent-acquisition?view=joining', '/hr/onboarding?form=4'])
+  expect(await page.evaluate(() => window.visited)).toEqual(['/hr/onboarding?tab=create&candidate=1', '/hr/onboarding?tab=onboarding&user_id=22', '/hr/talent-acquisition?candidate=3', '/hr/onboarding?form=4', '/hr/talent-acquisition?view=joining'])
   expect(errors).toEqual([])
 })
 

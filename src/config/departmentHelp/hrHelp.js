@@ -88,14 +88,15 @@ const EMPLOYEE_PAGES = [
 
 const HR_PAGES = [
   guide({
-    id: 'hr-dashboard', title: 'HR dashboard', summary: 'Today’s workforce, attendance, people movements and payroll at a glance.',
-    purpose: 'The starting page for HR. It brings together the employee directory, attendance, leave, onboarding and payroll, so that you can see what needs action today.',
+    id: 'hr-dashboard', title: 'HR dashboard', summary: 'Today’s employees, attendance, hiring and payroll at a glance.',
+    purpose: 'The starting page for HR. It brings together the employee directory, attendance, leave, onboarding and payroll, so that you can see where things stand today.',
     who: HR_ACCESS,
     steps: [
       'Read the workforce summary at the top.',
-      'Check Employees requiring attention and press Review beside a name.',
-      'Work through Needs attention. It lists what is waiting for HR, most urgent first, and opens the right page.',
-      'Use the calendar and People movements to prepare for joiners, leavers and leave.',
+      'Active Employees counts everyone switched on in Payroll, so it matches the Payroll page.',
+      'Use the calendar to prepare for joiners, leavers and leave.',
+      'Check Hiring to joining to see which new hires need HR now.',
+      'To approve requests, open Leave Management. Leave is under Requests and overtime is under Overtime.',
     ],
     extra: [{ heading: 'Employee privacy', body: 'Open and change personal information only when your work needs it. Use the approval steps in RADAI, and do not share employee records outside the system.' }],
     buttons: [
@@ -341,7 +342,7 @@ const HR_PAGES = [
       'Open Requests and select one. Check the dates, balance and document.',
       'Approve, reject or request clarification.',
       'Press New request to file leave for an employee. Choose the person from the list so that the right employee code is used.',
-      'To review overtime, open Overtime Requests from the HR dashboard.',
+      'To review overtime, open Overtime.',
     ],
     extra: [{ heading: 'Overtime', steps: [
       'Employees ask for overtime in self-service, under My Requests.',

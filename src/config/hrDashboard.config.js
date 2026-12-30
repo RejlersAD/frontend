@@ -24,6 +24,7 @@ import {
   getEmail,
   formatDate,
 } from './hrEmployees.config'
+import { isActiveEmployee } from '../pages/HR/hrWorkforcePresentation'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helper to format leave records for consolidated report
@@ -160,7 +161,7 @@ export const HR_DASHBOARD_KPIS = [
     sub: 'Currently working',
     icon: 'CheckBadgeIcon',
     accent: 'from-emerald-500 to-teal-600',
-    compute: ({ workforce }) => workforce.filter((e) => e.status === 'active').length,
+    compute: ({ workforce }) => workforce.filter(isActiveEmployee).length,
   },
   {
     id: 'currently_in',
@@ -194,7 +195,7 @@ export const HR_DASHBOARD_KPIS = [
     accent: 'from-cyan-500 to-blue-600',
     compute: ({ live, workforce }) => {
       const seen   = live?.summary?.total_seen_today ?? 0
-      const active = workforce.filter((e) => e.status === 'active').length
+      const active = workforce.filter(isActiveEmployee).length
       if (active === 0) return seen > 0 ? '100%' : '0%'
       // Biometric can record contractors/visitors not in RBAC — cap at 100
       // so the tile always shows a meaningful 0–100 % range.
@@ -829,11 +830,11 @@ export const HR_DASHBOARD_KPI_REPORTS = {
 
   active: {
     title: 'Active Employees',
-    description: 'Employees with "active" status — currently engaged in the organisation.',
+    description: 'Everyone switched on in Payroll, the same count as Active Employees on the Payroll page.',
     icon: 'CheckBadgeIcon',
     accentGradient: 'from-emerald-500 to-teal-600',
     emptyMsg: 'No active employees found.',
-    getRows: ({ workforce }) => workforce.filter((e) => e.status === 'active'),
+    getRows: ({ workforce }) => workforce.filter(isActiveEmployee),
     searchFn: (r) =>
       `${fullName(r)} ${getEmail(r)} ${r.department || ''}`.toLowerCase(),
     columns: [
