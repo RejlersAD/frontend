@@ -602,7 +602,7 @@ const UserDetail = () => {
                             <ClockIcon className="w-5 h-5 text-gray-400" />
                             <div>
                               <p className="font-medium text-gray-900">
-                                {activity.action || activity.description || 'User activity'}
+                                {(activity.action || activity.description || 'User activity').replaceAll('_', ' ')}
                               </p>
                               {activity.details && (
                                 <p className="text-sm text-gray-600">{activity.details}</p>

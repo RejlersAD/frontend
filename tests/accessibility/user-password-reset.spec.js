@@ -14,6 +14,7 @@ async function openPerson(page, reset) {
     if (path.endsWith('/reset-password/')) { calls.push(route.request().method()); return route.fulfill(reset) }
     if (path.endsWith('/rbac/users/me/')) return route.fulfill({ json: actor })
     if (path.endsWith(`/rbac/users/${PERSON}/`)) return route.fulfill({ json: person })
+    if (path.endsWith('/rbac/audit-logs/')) return route.fulfill({ json: { count: 1, results: [{ id: 'log-1', action: 'reset_password', resource_name: 'person@example.test', timestamp: '2026-12-24T08:29:14Z', success: true }] } })
     if (path.endsWith('/users/check-first-login/')) return route.fulfill({ json: { must_reset_password: false } })
     if (path.includes('check-password-expiry')) return route.fulfill({ json: { is_expired: false, must_change_password: false, show_warning: false, days_until_expiry: 90 } })
     if (path.endsWith('/profile-completeness/')) return route.fulfill({ json: { is_complete: true, percentage: 100, missing_fields: [] } })
@@ -47,4 +48,19 @@ test('a refused reset is reported as a failure', async ({ page }) => {
   await openPerson(page, { status: 403, json: { detail: 'No' } })
   await page.getByRole('dialog').getByRole('button', { name: 'Reset password' }).click()
   await expect(page.getByRole('dialog')).toContainText('The password could not be reset')
+})
+
+test('a past reset is listed in the activity log', async ({ page }) => {
+  await openPerson(page, { json: {} })
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('tab', { name: 'Activity Log' }).click()
+  await expect(page.locator('.ud-activity')).toContainText('reset password')
+})
+
+test('the account audit names the person, not an internal id', async ({ page }) => {
+  await openPerson(page, { json: {} })
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: 'Back to Users' }).click()
+  await page.getByRole('tab', { name: 'Audit' }).click()
+  await expect(page.getByRole('row', { name: /reset password/ })).toContainText('person@example.test')
 })
