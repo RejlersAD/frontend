@@ -82,7 +82,12 @@
 .recommendation-form-workspace .prf-required { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: 1; min-width: 0; min-height: 44px; font-size: 13px; color: #8a5100; background: none; border: 0; padding: 4px; }
 .recommendation-form-workspace .prf-required > svg { width: 18px; height: 18px; }
 .recommendation-form-workspace .prf-required.is-ready { color: #00815f; }
-.recommendation-form-workspace .prf-bottom-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.recommendation-form-workspace .prf-bottom-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; }
+.recommendation-form-workspace .prf-button.prf-create-po { border-color: #008767; color: #00745a; text-decoration: none; }
+.recommendation-form-workspace .prf-button.prf-create-po:hover { border-color: #006c53; background: #eaf7f2; }
+.recommendation-form-workspace .prf-button.prf-create-po:disabled { border-color: #cbd6e2; background: #f3f6f9; color: #5b6b7f; cursor: not-allowed; }
+.recommendation-form-workspace .prf-create-po-note { flex: 1 0 100%; order: 1; contain: inline-size; margin: 0; color: #526887; font-size: 13px; line-height: 18px; text-align: right; }
+.recommendation-form-workspace .prf-create-po-note.is-error { color: #ba2547; }
 .recommendation-form-workspace .prf-pane-divider { background: #dce5ee; cursor: col-resize; touch-action: none; }
 .recommendation-form-workspace .prf-pane-divider:hover, .recommendation-form-workspace .prf-pane-divider:focus-visible { background: #7eacf1; }
 .recommendation-form-workspace .prf-error-banner { display: flex; align-items: center; gap: 8px; padding: 9px 12px; margin-bottom: 10px; border: 1px solid #f1b8c6; border-radius: 4px; background: #fff0f3; color: #ba2547; }
@@ -130,6 +135,7 @@
   .recommendation-form-workspace .prf-required { justify-content: flex-end; }
   .recommendation-form-workspace .prf-bottom-actions { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .recommendation-form-workspace .prf-bottom-actions > .prf-back { grid-column: 1 / -1; }
+  .recommendation-form-workspace .prf-create-po-note { grid-column: 1 / -1; text-align: left; }
   .recommendation-form-workspace .prf-back { margin-right: auto; }
   .recommendation-form-workspace .prf-button { min-height: 44px; padding-inline: 12px; }
   .recommendation-form-workspace.prf-modal { inset: 0; overflow-y: auto; }

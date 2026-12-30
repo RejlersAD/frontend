@@ -29,6 +29,7 @@ import { prepareRecommendationPayload } from './recommendationFormPayload';
 import { normalizeProjectNumbers, recommendationProjectNumbers, reconcileRecommendationProjectDetails } from './recommendationProjectNumbers';
 import { selectedRecommendationVendor } from './recommendationIcv';
 import PassThroughBadge from './PassThroughBadge';
+import RequisitionCreatePurchaseOrder from './RequisitionCreatePurchaseOrder';
 import { hydrateRecommendationReferences, preserveRecordedApprovalWorkflow, recommendationLineError } from './recommendationFormState';
 import { confirmedRecommendationVat, hasCompleteRecommendationPricing, recommendationVat, recommendationLineDiscount } from './recommendationVat';
 import { calculateProcurementVat, procurementLineNet, sumProcurementMoney } from '../../utils/procurementVat';
@@ -1632,6 +1633,7 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
         if (onSuccess) onSuccess(response.data);
         else if (onClose) onClose();
       }
+      return response.data;
     } catch (error) {
       if (error.response?.status === 409 && error.response?.data?.code === 'stale_requisition') {
         staleRecordRef.current = true;
@@ -2501,6 +2503,12 @@ const PurchaseRequisitionForm = ({ isOpen, onClose, onSuccess, editData: initial
               <button type="button" className="prf-button prf-cancel" onClick={onClose}>Cancel</button>
               <button type="button" className={`prf-required ${issues.length ? '' : 'is-ready'}`} onClick={() => issues[0] && revealIssue(issues[0])}><ExclamationCircleIcon />{requiredMessage}</button>
               <div className="prf-bottom-actions">{activeStep > 0 && activeStep !== 1 && <button type="button" className="prf-button prf-back" onClick={() => goToStep(activeStep - 1)}><ArrowLeftIcon />Back</button>}<button type="submit" className="prf-button prf-save-action" disabled={staleRecord || submitLoading || autoSaving || approvalRecordEditing}>{approvedPdfFile ? 'Record signed PDF' : 'Save'}</button>
+              {activeStep === 4 && !approvedPdfFile && <RequisitionCreatePurchaseOrder
+                requisition={approvalRecord ? { ...approvalRecord, po_applicable: formData.po_applicable, po_number_reference: formData.po_number_reference } : null}
+                unsavedChanges={unsavedChanges}
+                saveChanges={() => handleSubmit({ preventDefault() {} }, false, true)}
+                disabled={staleRecord || submitLoading || autoSaving || approvalRecordEditing}
+              />}
               {activeStep < 4 ? <button type="button" className="prf-button prf-primary" onClick={continueStep}>Continue to {['supplier & pricing', 'business justification', 'documents', 'approval'][activeStep]}<ArrowRightIcon /></button> : !approvedPdfFile && canSubmitForApproval && <button type="button" className="prf-button prf-primary prf-send-action" onClick={event => handleSubmit(event, true)} disabled={staleRecord || submitLoading || autoSaving || approvalRecordEditing}>{submitLoading ? 'Sending...' : 'Send for Approval'}<ArrowRightIcon /></button>}</div>
             </footer>
           </form>
