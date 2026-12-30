@@ -1,0 +1,896 @@
+{
+ "empty": {
+  "currency": "AED",
+  "current": {
+   "basic": "10000.00",
+   "housing": "4000.00",
+   "transport": "1000.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "current_total": "15000.00",
+  "can_edit": true,
+  "closed_reason": "",
+  "max_increase_pct": "30",
+  "open_month": "2026-12",
+  "grades": [
+   "Assistant",
+   "Director",
+   "Engineer",
+   "GM",
+   "Junior Engineer",
+   "Manager",
+   "Other",
+   "Senior Assistant",
+   "Senior Engineer",
+   "Senior Manager",
+   "VP"
+  ],
+  "bonus_types": [
+   {
+    "code": "performance",
+    "label": "Performance bonus"
+   },
+   {
+    "code": "annual",
+    "label": "Annual bonus"
+   },
+   {
+    "code": "project",
+    "label": "Project bonus"
+   },
+   {
+    "code": "spot",
+    "label": "Spot award"
+   },
+   {
+    "code": "retention",
+    "label": "Retention bonus"
+   },
+   {
+    "code": "joining",
+    "label": "Joining bonus"
+   },
+   {
+    "code": "other",
+    "label": "Other bonus"
+   }
+  ],
+  "records": []
+ },
+ "increment_preview": {
+  "id": null,
+  "kind": "increment",
+  "kind_label": "Salary increment",
+  "status": "scheduled",
+  "effective_date": "2026-10-15",
+  "payroll_from": "2026-12",
+  "previous": {
+   "basic": "10000.00",
+   "housing": "4000.00",
+   "transport": "1000.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "new": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "previous_total": "15000.00",
+  "new_total": "16500.00",
+  "bonus_label": "",
+  "amount": "2202.80",
+  "calculation": [
+   {
+    "month": "2026-10",
+    "text": "12 of 22 working days",
+    "notes": [],
+    "amount": "818.18"
+   },
+   {
+    "month": "2026-11",
+    "text": "Full month, less 2 unpaid leave days",
+    "notes": [],
+    "amount": "1384.62"
+   }
+  ],
+  "paid_outside": false,
+  "payment": null,
+  "reason": "",
+  "created_by": null,
+  "created_at": null,
+  "cancelled_by": null,
+  "cancelled_at": null,
+  "cancel_reason": "",
+  "pay_month": "2026-12",
+  "notes": []
+ },
+ "employee": {
+  "id": "aeff58f0-b3ba-4b65-95fe-c242a0138cfb",
+  "employee": "aeff58f0-b3ba-4b65-95fe-c242a0138cfb",
+  "employee_no": "E1",
+  "user": null,
+  "employee_email": "E1@example.test",
+  "hr_profile_id": null,
+  "profile_photo": null,
+  "full_name": "Sample E1",
+  "emirates_id": "",
+  "mol_no": "",
+  "iban": "",
+  "bank_name": "",
+  "routing_code": "",
+  "department": "",
+  "discipline": "",
+  "designation": "Engineer",
+  "grade": "Engineer",
+  "nationality_group": "",
+  "joining_date": "2019-03-01",
+  "leaving_date": null,
+  "hours": "176.00",
+  "basic": "10000.00",
+  "housing": "4000.00",
+  "transport": "1000.00",
+  "home_leave": "0.00",
+  "default_gross": "15000.00",
+  "default_payment_mode": "bank_transfer",
+  "is_active": true,
+  "effective_from": null,
+  "effective_to": null,
+  "notes": "",
+  "created_at": "2026-12-30T11:10:48.836037+04:00",
+  "updated_at": "2026-12-30T11:10:48.836079+04:00"
+ },
+ "increment_saved": {
+  "id": 1,
+  "kind": "increment",
+  "kind_label": "Salary increment",
+  "status": "applied",
+  "effective_date": "2026-10-15",
+  "payroll_from": "2026-12",
+  "previous": {
+   "basic": "10000.00",
+   "housing": "4000.00",
+   "transport": "1000.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "new": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "previous_total": "15000.00",
+  "new_total": "16500.00",
+  "bonus_label": "",
+  "amount": "2202.80",
+  "calculation": [
+   {
+    "month": "2026-10",
+    "text": "12 of 22 working days",
+    "notes": [],
+    "amount": "818.18"
+   },
+   {
+    "month": "2026-11",
+    "text": "Full month, less 2 unpaid leave days",
+    "notes": [],
+    "amount": "1384.62"
+   }
+  ],
+  "paid_outside": false,
+  "payment": {
+   "state": "pending",
+   "amount": "2202.80",
+   "month": "2026-12"
+  },
+  "reason": "Yearly review",
+  "created_by": "hr",
+  "created_at": "2026-12-30T07:10:50.572099Z",
+  "cancelled_by": null,
+  "cancelled_at": null,
+  "cancel_reason": ""
+ },
+ "after_increment": {
+  "currency": "AED",
+  "current": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "current_total": "16500.00",
+  "can_edit": true,
+  "closed_reason": "",
+  "max_increase_pct": "30",
+  "open_month": "2026-12",
+  "grades": [
+   "Assistant",
+   "Director",
+   "Engineer",
+   "GM",
+   "Junior Engineer",
+   "Manager",
+   "Other",
+   "Senior Assistant",
+   "Senior Engineer",
+   "Senior Manager",
+   "VP"
+  ],
+  "bonus_types": [
+   {
+    "code": "performance",
+    "label": "Performance bonus"
+   },
+   {
+    "code": "annual",
+    "label": "Annual bonus"
+   },
+   {
+    "code": "project",
+    "label": "Project bonus"
+   },
+   {
+    "code": "spot",
+    "label": "Spot award"
+   },
+   {
+    "code": "retention",
+    "label": "Retention bonus"
+   },
+   {
+    "code": "joining",
+    "label": "Joining bonus"
+   },
+   {
+    "code": "other",
+    "label": "Other bonus"
+   }
+  ],
+  "records": [
+   {
+    "id": 1,
+    "kind": "increment",
+    "kind_label": "Salary increment",
+    "status": "applied",
+    "effective_date": "2026-10-15",
+    "payroll_from": "2026-12",
+    "previous": {
+     "basic": "10000.00",
+     "housing": "4000.00",
+     "transport": "1000.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "new": {
+     "basic": "11000.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "previous_total": "15000.00",
+    "new_total": "16500.00",
+    "bonus_label": "",
+    "amount": "2202.80",
+    "calculation": [
+     {
+      "month": "2026-10",
+      "text": "12 of 22 working days",
+      "notes": [],
+      "amount": "818.18"
+     },
+     {
+      "month": "2026-11",
+      "text": "Full month, less 2 unpaid leave days",
+      "notes": [],
+      "amount": "1384.62"
+     }
+    ],
+    "paid_outside": false,
+    "payment": {
+     "state": "pending",
+     "amount": "2202.80",
+     "month": "2026-12"
+    },
+    "reason": "Yearly review",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.572099Z",
+    "cancelled_by": null,
+    "cancelled_at": null,
+    "cancel_reason": ""
+   }
+  ]
+ },
+ "employee_after": {
+  "id": "aeff58f0-b3ba-4b65-95fe-c242a0138cfb",
+  "employee": "aeff58f0-b3ba-4b65-95fe-c242a0138cfb",
+  "employee_no": "E1",
+  "user": null,
+  "employee_email": "E1@example.test",
+  "hr_profile_id": null,
+  "profile_photo": null,
+  "full_name": "Sample E1",
+  "emirates_id": "",
+  "mol_no": "",
+  "iban": "",
+  "bank_name": "",
+  "routing_code": "",
+  "department": "",
+  "discipline": "",
+  "designation": "Engineer",
+  "grade": "Engineer",
+  "nationality_group": "",
+  "joining_date": "2019-03-01",
+  "leaving_date": null,
+  "hours": "176.00",
+  "basic": "11000.00",
+  "housing": "4400.00",
+  "transport": "1100.00",
+  "home_leave": "0.00",
+  "default_gross": "16500.00",
+  "default_payment_mode": "bank_transfer",
+  "is_active": true,
+  "effective_from": null,
+  "effective_to": null,
+  "notes": "",
+  "created_at": "2026-12-30T11:10:48.836037+04:00",
+  "updated_at": "2026-12-30T11:10:50.575358+04:00"
+ },
+ "promotion_preview": {
+  "id": null,
+  "kind": "promotion",
+  "kind_label": "Promotion with increment",
+  "status": "scheduled",
+  "effective_date": "2027-02-01",
+  "payroll_from": "2027-02",
+  "previous": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "new": {
+   "basic": "12500.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Senior Engineer",
+   "grade": "Senior Engineer"
+  },
+  "previous_total": "16500.00",
+  "new_total": "18000.00",
+  "bonus_label": "",
+  "amount": "0.00",
+  "calculation": [],
+  "paid_outside": false,
+  "payment": null,
+  "reason": "",
+  "created_by": null,
+  "created_at": null,
+  "cancelled_by": null,
+  "cancelled_at": null,
+  "cancel_reason": "",
+  "pay_month": "2027-02",
+  "notes": []
+ },
+ "promotion_saved": {
+  "id": 2,
+  "kind": "promotion",
+  "kind_label": "Promotion with increment",
+  "status": "scheduled",
+  "effective_date": "2027-02-01",
+  "payroll_from": "2027-02",
+  "previous": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "new": {
+   "basic": "12500.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Senior Engineer",
+   "grade": "Senior Engineer"
+  },
+  "previous_total": "16500.00",
+  "new_total": "18000.00",
+  "bonus_label": "",
+  "amount": "0.00",
+  "calculation": [],
+  "paid_outside": false,
+  "payment": null,
+  "reason": "Promoted after appraisal",
+  "created_by": "hr",
+  "created_at": "2026-12-30T07:10:50.721806Z",
+  "cancelled_by": null,
+  "cancelled_at": null,
+  "cancel_reason": ""
+ },
+ "bonus_preview": {
+  "id": null,
+  "kind": "bonus",
+  "kind_label": "Bonus",
+  "status": "applied",
+  "effective_date": "2026-12-01",
+  "payroll_from": null,
+  "previous": null,
+  "new": null,
+  "previous_total": null,
+  "new_total": null,
+  "bonus_label": "Performance bonus",
+  "amount": "16500.00",
+  "calculation": [
+   {
+    "text": "1.5 \u00d7 basic salary of AED 11,000.00",
+    "amount": "16500.00"
+   }
+  ],
+  "paid_outside": false,
+  "payment": null,
+  "reason": "",
+  "created_by": null,
+  "created_at": null,
+  "cancelled_by": null,
+  "cancelled_at": null,
+  "cancel_reason": "",
+  "pay_month": "2026-12",
+  "notes": []
+ },
+ "bonus_saved": {
+  "id": 3,
+  "kind": "bonus",
+  "kind_label": "Bonus",
+  "status": "applied",
+  "effective_date": "2026-12-01",
+  "payroll_from": null,
+  "previous": null,
+  "new": null,
+  "previous_total": null,
+  "new_total": null,
+  "bonus_label": "Performance bonus",
+  "amount": "16500.00",
+  "calculation": [
+   {
+    "text": "1.5 \u00d7 basic salary of AED 11,000.00",
+    "amount": "16500.00"
+   }
+  ],
+  "paid_outside": false,
+  "payment": {
+   "state": "pending",
+   "amount": "16500.00",
+   "month": "2026-12"
+  },
+  "reason": "Project delivery",
+  "created_by": "hr",
+  "created_at": "2026-12-30T07:10:50.777953Z",
+  "cancelled_by": null,
+  "cancelled_at": null,
+  "cancel_reason": ""
+ },
+ "full": {
+  "currency": "AED",
+  "current": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "current_total": "16500.00",
+  "can_edit": true,
+  "closed_reason": "",
+  "max_increase_pct": "30",
+  "open_month": "2026-12",
+  "grades": [
+   "Assistant",
+   "Director",
+   "Engineer",
+   "GM",
+   "Junior Engineer",
+   "Manager",
+   "Other",
+   "Senior Assistant",
+   "Senior Engineer",
+   "Senior Manager",
+   "VP"
+  ],
+  "bonus_types": [
+   {
+    "code": "performance",
+    "label": "Performance bonus"
+   },
+   {
+    "code": "annual",
+    "label": "Annual bonus"
+   },
+   {
+    "code": "project",
+    "label": "Project bonus"
+   },
+   {
+    "code": "spot",
+    "label": "Spot award"
+   },
+   {
+    "code": "retention",
+    "label": "Retention bonus"
+   },
+   {
+    "code": "joining",
+    "label": "Joining bonus"
+   },
+   {
+    "code": "other",
+    "label": "Other bonus"
+   }
+  ],
+  "records": [
+   {
+    "id": 2,
+    "kind": "promotion",
+    "kind_label": "Promotion with increment",
+    "status": "scheduled",
+    "effective_date": "2027-02-01",
+    "payroll_from": "2027-02",
+    "previous": {
+     "basic": "11000.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "new": {
+     "basic": "12500.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Senior Engineer",
+     "grade": "Senior Engineer"
+    },
+    "previous_total": "16500.00",
+    "new_total": "18000.00",
+    "bonus_label": "",
+    "amount": "0.00",
+    "calculation": [],
+    "paid_outside": false,
+    "payment": null,
+    "reason": "Promoted after appraisal",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.721806Z",
+    "cancelled_by": null,
+    "cancelled_at": null,
+    "cancel_reason": ""
+   },
+   {
+    "id": 3,
+    "kind": "bonus",
+    "kind_label": "Bonus",
+    "status": "applied",
+    "effective_date": "2026-12-01",
+    "payroll_from": null,
+    "previous": null,
+    "new": null,
+    "previous_total": null,
+    "new_total": null,
+    "bonus_label": "Performance bonus",
+    "amount": "16500.00",
+    "calculation": [
+     {
+      "text": "1.5 \u00d7 basic salary of AED 11,000.00",
+      "amount": "16500.00"
+     }
+    ],
+    "paid_outside": false,
+    "payment": {
+     "state": "pending",
+     "amount": "16500.00",
+     "month": "2026-12"
+    },
+    "reason": "Project delivery",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.777953Z",
+    "cancelled_by": null,
+    "cancelled_at": null,
+    "cancel_reason": ""
+   },
+   {
+    "id": 1,
+    "kind": "increment",
+    "kind_label": "Salary increment",
+    "status": "applied",
+    "effective_date": "2026-10-15",
+    "payroll_from": "2026-12",
+    "previous": {
+     "basic": "10000.00",
+     "housing": "4000.00",
+     "transport": "1000.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "new": {
+     "basic": "11000.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "previous_total": "15000.00",
+    "new_total": "16500.00",
+    "bonus_label": "",
+    "amount": "2202.80",
+    "calculation": [
+     {
+      "month": "2026-10",
+      "text": "12 of 22 working days",
+      "notes": [],
+      "amount": "818.18"
+     },
+     {
+      "month": "2026-11",
+      "text": "Full month, less 2 unpaid leave days",
+      "notes": [],
+      "amount": "1384.62"
+     }
+    ],
+    "paid_outside": false,
+    "payment": {
+     "state": "pending",
+     "amount": "2202.80",
+     "month": "2026-12"
+    },
+    "reason": "Yearly review",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.572099Z",
+    "cancelled_by": null,
+    "cancelled_at": null,
+    "cancel_reason": ""
+   }
+  ]
+ },
+ "cancelled": {
+  "id": 2,
+  "kind": "promotion",
+  "kind_label": "Promotion with increment",
+  "status": "cancelled",
+  "effective_date": "2027-02-01",
+  "payroll_from": "2027-02",
+  "previous": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "new": {
+   "basic": "12500.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Senior Engineer",
+   "grade": "Senior Engineer"
+  },
+  "previous_total": "16500.00",
+  "new_total": "18000.00",
+  "bonus_label": "",
+  "amount": "0.00",
+  "calculation": [],
+  "paid_outside": false,
+  "payment": null,
+  "reason": "Promoted after appraisal",
+  "created_by": "hr",
+  "created_at": "2026-12-30T07:10:50.721806Z",
+  "cancelled_by": "hr",
+  "cancelled_at": "2026-12-30T07:10:50.838809Z",
+  "cancel_reason": "Entered for the wrong person"
+ },
+ "after_cancel": {
+  "currency": "AED",
+  "current": {
+   "basic": "11000.00",
+   "housing": "4400.00",
+   "transport": "1100.00",
+   "home_leave": "0.00",
+   "designation": "Engineer",
+   "grade": "Engineer"
+  },
+  "current_total": "16500.00",
+  "can_edit": true,
+  "closed_reason": "",
+  "max_increase_pct": "30",
+  "open_month": "2026-12",
+  "grades": [
+   "Assistant",
+   "Director",
+   "Engineer",
+   "GM",
+   "Junior Engineer",
+   "Manager",
+   "Other",
+   "Senior Assistant",
+   "Senior Engineer",
+   "Senior Manager",
+   "VP"
+  ],
+  "bonus_types": [
+   {
+    "code": "performance",
+    "label": "Performance bonus"
+   },
+   {
+    "code": "annual",
+    "label": "Annual bonus"
+   },
+   {
+    "code": "project",
+    "label": "Project bonus"
+   },
+   {
+    "code": "spot",
+    "label": "Spot award"
+   },
+   {
+    "code": "retention",
+    "label": "Retention bonus"
+   },
+   {
+    "code": "joining",
+    "label": "Joining bonus"
+   },
+   {
+    "code": "other",
+    "label": "Other bonus"
+   }
+  ],
+  "records": [
+   {
+    "id": 2,
+    "kind": "promotion",
+    "kind_label": "Promotion with increment",
+    "status": "cancelled",
+    "effective_date": "2027-02-01",
+    "payroll_from": "2027-02",
+    "previous": {
+     "basic": "11000.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "new": {
+     "basic": "12500.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Senior Engineer",
+     "grade": "Senior Engineer"
+    },
+    "previous_total": "16500.00",
+    "new_total": "18000.00",
+    "bonus_label": "",
+    "amount": "0.00",
+    "calculation": [],
+    "paid_outside": false,
+    "payment": null,
+    "reason": "Promoted after appraisal",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.721806Z",
+    "cancelled_by": "hr",
+    "cancelled_at": "2026-12-30T07:10:50.838809Z",
+    "cancel_reason": "Entered for the wrong person"
+   },
+   {
+    "id": 3,
+    "kind": "bonus",
+    "kind_label": "Bonus",
+    "status": "applied",
+    "effective_date": "2026-12-01",
+    "payroll_from": null,
+    "previous": null,
+    "new": null,
+    "previous_total": null,
+    "new_total": null,
+    "bonus_label": "Performance bonus",
+    "amount": "16500.00",
+    "calculation": [
+     {
+      "text": "1.5 \u00d7 basic salary of AED 11,000.00",
+      "amount": "16500.00"
+     }
+    ],
+    "paid_outside": false,
+    "payment": {
+     "state": "pending",
+     "amount": "16500.00",
+     "month": "2026-12"
+    },
+    "reason": "Project delivery",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.777953Z",
+    "cancelled_by": null,
+    "cancelled_at": null,
+    "cancel_reason": ""
+   },
+   {
+    "id": 1,
+    "kind": "increment",
+    "kind_label": "Salary increment",
+    "status": "applied",
+    "effective_date": "2026-10-15",
+    "payroll_from": "2026-12",
+    "previous": {
+     "basic": "10000.00",
+     "housing": "4000.00",
+     "transport": "1000.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "new": {
+     "basic": "11000.00",
+     "housing": "4400.00",
+     "transport": "1100.00",
+     "home_leave": "0.00",
+     "designation": "Engineer",
+     "grade": "Engineer"
+    },
+    "previous_total": "15000.00",
+    "new_total": "16500.00",
+    "bonus_label": "",
+    "amount": "2202.80",
+    "calculation": [
+     {
+      "month": "2026-10",
+      "text": "12 of 22 working days",
+      "notes": [],
+      "amount": "818.18"
+     },
+     {
+      "month": "2026-11",
+      "text": "Full month, less 2 unpaid leave days",
+      "notes": [],
+      "amount": "1384.62"
+     }
+    ],
+    "paid_outside": false,
+    "payment": {
+     "state": "pending",
+     "amount": "2202.80",
+     "month": "2026-12"
+    },
+    "reason": "Yearly review",
+    "created_by": "hr",
+    "created_at": "2026-12-30T07:10:50.572099Z",
+    "cancelled_by": null,
+    "cancelled_at": null,
+    "cancel_reason": ""
+   }
+  ]
+ }
+}

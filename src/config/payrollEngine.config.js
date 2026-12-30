@@ -115,7 +115,7 @@ export const ENGINE_TABS = [
   { key: 'employees',   label: 'Employees',     description: 'Master roster of all payroll-eligible staff' },
   { key: 'adjustments', label: 'Adjustments',   description: 'Pending earnings & deductions for upcoming runs' },
   // Shown only when the server has at least one UAE pay option switched on
-  { key: 'uae-pay',     label: 'UAE pay',       description: 'Joiners, leavers, end of service, sick leave and social insurance', optional: true },
+  { key: 'uae-pay',     label: 'UAE pay',       description: 'Joiners, leavers, end of service, sick leave, social insurance and Work From Home', optional: true },
   { key: 'comparison',  label: 'Comparison',    description: 'Reconcile a run against external HR files (ValueFrame, Sympa, etc.)' },
   { key: 'excel',       label: 'Excel Hub',     description: 'Upload / download payroll Excel files' },
 ]
@@ -311,7 +311,7 @@ export const PAYSLIP_COLUMNS_EXPANDED = [
   { key: 'hours',               label: 'Hours ⠲(Live)', width: 90,  align: 'right', format: 'number' },
   { key: 'days',                label: `Days (÷${HOURS_PER_WORKDAY}h)`, width: 90, align: 'right', format: 'number' },
   { key: 'total_worked_days',   label: 'Total Worked Days', width: 120, align: 'right', format: 'number', helpText: '(Hours ÷ 8h or 9h) + PH + AL' },
-  { key: 'employee_category',   label: 'Category', width: 100, align: 'center', helpText: 'Emirates (8h) or Expatriate (9h)' },
+  { key: 'employee_category',   label: 'Category', width: 100, align: 'center', helpText: 'Emirates (8h), Expatriate (9h) or Work From Home (basic salary only)' },
   { key: 'public_holiday_days',  label: 'Public Holidays', width: 100, align: 'right', format: 'number' },
   { key: 'annual_leave_days',    label: 'Annual Leave',    width: 100, align: 'right', format: 'number' },
   { key: 'unpaid_leave_days',    label: 'Unpaid Leave',    width: 100, align: 'right', format: 'number' },

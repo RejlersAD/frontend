@@ -41,6 +41,13 @@ const payrollEngineService = {
     unwrap(apiClient.get(`${BASE}/pay-options/salary-advance/`)),
   createSalaryAdvance: (payload) =>
     unwrap(apiClient.post(`${BASE}/pay-options/salary-advance/`, payload)),
+  // Work From Home: basic salary only between two dates; every call answers with the whole list
+  listWorkFromHome: () =>
+    unwrap(apiClient.get(`${BASE}/pay-options/work-from-home/`)),
+  addWorkFromHome: (payload) =>
+    unwrap(apiClient.post(`${BASE}/pay-options/work-from-home/`, payload)),
+  changeWorkFromHome: (id, payload) =>
+    unwrap(apiClient.post(`${BASE}/pay-options/work-from-home/${id}/`, payload)),
   saveSkillLevels: (levels) =>
     unwrap(apiClient.post(`${BASE}/pay-options/emiratisation/`, { levels })),
   listCompanyCostItems: () =>
@@ -62,6 +69,14 @@ const payrollEngineService = {
       ? { silentTimeout: true, suppressErrorToast: true, headers: { 'X-Radai-Background': '1' } } : { suppressErrorToast: true })),
   decideRosterCheck: (id, payload) =>
     unwrap(apiClient.post(`${BASE}/roster-check/${id}/`, payload, { suppressErrorToast: true })),
+
+  // Increments, promotions, bonuses and pay history of one employee; `preview: true` only calculates
+  getCompensation: (employeeId) =>
+    unwrap(apiClient.get(`${BASE}/compensation/${employeeId}/`, { suppressErrorToast: true })),
+  saveCompensationChange: (employeeId, payload) =>
+    unwrap(apiClient.post(`${BASE}/compensation/${employeeId}/`, payload, { suppressErrorToast: true })),
+  cancelCompensationChange: (id, reason) =>
+    unwrap(apiClient.post(`${BASE}/compensation/records/${id}/cancel/`, { reason }, { suppressErrorToast: true })),
 
   // ── Employees ──────────────────────────────────────────────────────────
   listEmployees: (params = {}) =>

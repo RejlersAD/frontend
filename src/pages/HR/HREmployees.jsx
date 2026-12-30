@@ -37,6 +37,7 @@ import EmployeeRegisterImport from "../../components/HR/EmployeeRegisterImport";
 import ProbationPerformancePanel from "../../components/HR/ProbationPerformancePanel";
 import EmployeeDataQualityPanel from "../../components/HR/EmployeeDataQualityPanel";
 import EmployeeTalentPerformancePanel from "../../components/HR/EmployeeTalentPerformancePanel";
+import CompensationChanges from "../../components/HR/CompensationChanges";
 import EmployeeWorkforceSchedulePanel from "../../components/HR/EmployeeWorkforceSchedulePanel";
 import { microsoftTeamsAudioCallUrl } from "../../utils/microsoftTeams";
 import {
@@ -3366,6 +3367,7 @@ const CompensationPanel = ({
   handleFieldChange,
   canEditSalary,
   onPayrollLoad,
+  onCompensationChange,
 }) => {
   const [payrollProfile, setPayrollProfile] = useState(null);
   const [loadingPayroll, setLoadingPayroll] = useState(false);
@@ -3409,6 +3411,17 @@ const CompensationPanel = ({
       cancelled = true;
     };
   }, [emp?.employee_id, onPayrollLoad]);
+
+  // After an increment, promotion or cancellation: show the salary now in effect.
+  const handleCompensationChange = useCallback(async (record) => {
+    try {
+      const fresh = await payrollEngineService.getEmployee(payrollProfile.id);
+      setPayrollProfile((prev) => (prev?.id === fresh.id ? fresh : prev));
+    } catch (err) {
+      console.error("[HR] Failed to refresh payroll profile:", err);
+    }
+    if (record?.kind === "promotion") onCompensationChange?.();
+  }, [payrollProfile?.id, onCompensationChange]);
 
   // Calculate total package
   const totalPackage = useMemo(() => {
@@ -3633,6 +3646,10 @@ const CompensationPanel = ({
             <Field label="Grade" value={payrollProfile.grade || "—"} />
           </div>
         </div>
+      )}
+
+      {!isEditing && payrollProfile && (
+        <CompensationChanges employeeId={payrollProfile.id} onChanged={handleCompensationChange} />
       )}
 
       {!canEditSalary && !isEditing && (
@@ -4203,6 +4220,16 @@ const DetailDrawer = ({
     },
     [isEditing],
   );
+
+  // A promotion changes the position shown in the drawer header and the list.
+  const refreshAfterPromotion = useCallback(async () => {
+    try {
+      const response = await rbacService.getUserById(emp.id);
+      onUpdate?.(normalizeEmployee(response?.data ?? response));
+    } catch (refreshError) {
+      console.warn("[HR] Promotion saved; full-profile refresh failed:", refreshError);
+    }
+  }, [emp?.id, onUpdate]);
 
   // Handle cancel
   const handleCancel = useCallback(async () => {
@@ -4788,6 +4815,7 @@ const DetailDrawer = ({
               handleFieldChange={handleFieldChange}
               canEditSalary={canEditSalary}
               onPayrollLoad={handlePayrollLoad}
+              onCompensationChange={refreshAfterPromotion}
             />
           )}
 

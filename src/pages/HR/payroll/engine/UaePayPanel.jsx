@@ -6,8 +6,10 @@ import PayOptionsPanel from './PayOptionsPanel'
 import SalaryAdvancesPanel from './SalaryAdvancesPanel'
 import CompanyCostsPanel from './CompanyCostsPanel'
 import EmiratisationPanel from './EmiratisationPanel'
+import WorkFromHomePanel from './WorkFromHomePanel'
 
-const OWN_SCREENS = { 'salary-advance': SalaryAdvancesPanel, 'company-costs': CompanyCostsPanel, emiratisation: EmiratisationPanel }
+const OWN_SCREENS = { 'salary-advance': SalaryAdvancesPanel, 'company-costs': CompanyCostsPanel, emiratisation: EmiratisationPanel, 'work-from-home': WorkFromHomePanel }
+const NO_MONTH = ['salary-advance', 'work-from-home'] // screens with their own dates
 const FIELD = 'rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm'
 const now = new Date()
 
@@ -28,7 +30,7 @@ export default function UaePayPanel({ options, onOpenRun }) {
             </button>
           ))}
         </div>
-        {option !== 'salary-advance' && (
+        {!NO_MONTH.includes(option) && (
           <div className="flex gap-2">
             <select aria-label="Month" className={FIELD} value={period.month}
               onChange={(e) => setPeriod({ ...period, month: Number(e.target.value) })}>
