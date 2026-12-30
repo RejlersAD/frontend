@@ -52,6 +52,17 @@ export async function hrDashboardHarness(page, options = {}) {
     reviews: response([]), leave: response({ count: 0, results: [] }),
     alerts: response({ count: 2, results: [{ id: 'synthetic-alert-1' }, { id: 'synthetic-alert-2' }] }),
     salary: response([]), slips: response({ count: 0, results: [] }),
+    hiring: response({
+      rows: [
+        { id: 1, name: 'Amira Example', position: 'Process Engineer', stage: 'ready', status: 'Offer Accepted', joining_date: '2026-09-28', next_step: 'Create the employee record', next_action: 'create', attention: true, employee: null, onboarding: null },
+        { id: 2, name: 'Omar Example', position: 'Piping Designer', stage: 'ready', status: 'Selected', joining_date: null, next_step: 'Create the employee record', next_action: 'create', attention: true, employee: null, onboarding: null },
+        { id: 3, name: 'Lina Example', position: 'Civil Engineer', stage: 'onboarding', status: 'Hired', joining_date: '2026-10-05', next_step: 'Finish the onboarding tasks', next_action: 'onboarding', attention: true, employee: { user_id: 9700, number: 'SYN-900' }, onboarding: { id: 5, status: 'initiated', tasks: 25, done: 16, overdue: 2 } },
+        { id: 4, name: 'Yusuf Example', position: 'Planner', stage: 'offer', status: 'Offer Sent', joining_date: null, next_step: 'Record the answer to the offer', next_action: 'candidate', attention: false, employee: null, onboarding: null },
+        { id: 5, name: 'Sara Example', position: 'HSE Engineer', stage: 'joined', status: 'Joined', joining_date: '2026-09-01', next_step: 'Joined', next_action: 'onboarding', attention: false, employee: { user_id: 9702, number: 'SYN-901' }, onboarding: null },
+      ],
+      counts: { review: 12, offer: 1, ready: 2, onboarding: 1, joined: 1, dropped: 3 }, alerts: { high: 1, check_in: 1, arrival: 0 },
+    }),
+    payrollAnalytics: denied,
     payrollSummary: response({}), overtime: response({ count: 0, results: [] }),
     ...options,
   }
@@ -97,6 +108,7 @@ export async function hrDashboardHarness(page, options = {}) {
       '/api/v1/onboarding/onboarding/command-center-pending/': 'lifecycle', '/api/v1/hr/performance-reviews/': 'reviews',
       '/api/v1/payroll/leave-requests/': 'leave', '/api/v1/payroll/audit-alerts/': 'alerts',
       '/api/v1/payroll/salary-structures/pending/': 'salary', '/api/v1/finance/salary-slips/': 'slips',
+      '/api/v1/hr/recruitment-candidates/hiring-progress/': 'hiring', '/api/v1/payroll-engine/analytics/': 'payrollAnalytics',
       '/api/v1/payroll/dashboard-summary/': 'payrollSummary', '/api/v1/hr/overtime-requests/': 'overtime',
     }
     const key = keys[path]
@@ -106,6 +118,7 @@ export async function hrDashboardHarness(page, options = {}) {
       return reply(route, result)
     }
     if (path === '/api/v1/hr/help-desk/access/') return reply(route, response({ allowed: true }))
+    if (path === '/api/v1/ai-workspaces/access/') return reply(route, response({ allowed: false }))
     if (path === '/api/v1/health/') return reply(route, response({ status: 'ok' }))
     if (path === '/api/v1/users/check-first-login/') return reply(route, response({ must_reset_password: false }))
     if (path.includes('check-password-expiry')) return reply(route, response({ is_expired: false, must_change_password: false, show_warning: false, days_until_expiry: 90 }))

@@ -233,6 +233,9 @@ export const LEAVE_ENCASHMENT_WORKING_DAYS = Number(
   import.meta.env?.VITE_LEAVE_ENCASHMENT_WORKING_DAYS || 22
 )
 
+// Shows the encashment tab, card and run on /hr/leave. Hidden at HR's request (Dec 2026); records and calculations are unchanged.
+export const LEAVE_ENCASHMENT_VISIBLE = false
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 10. ESS LEAVE TYPE CONFIG — soft-coded entitlements for the Self-Service
 //     portal. Keyed by canonical leave category (matches API `category` field

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { attendanceAvailability, buildDailyObservation, buildAttendancePattern, buildDepartmentReadiness } from '../src/pages/HR/hrWorkforcePresentation.js';
+import { attendanceAvailability, buildDailyObservation, buildAttendancePattern } from '../src/pages/HR/hrWorkforcePresentation.js';
 
 const today = new Date(2026, 8, 24, 12);
 const report = (rows) => ({ configured: true, rows });
@@ -63,26 +63,4 @@ test('monthly flags, missing identities and invalid timestamp evidence are not i
   assert.equal(result.onTime, null);
   assert.equal(buildAttendancePattern(report([]), today, 1)[0].present, null);
   assert.equal(buildAttendancePattern({ configured: false, rows: [] }, today, 1)[0].present, null);
-});
-
-test('department aggregation uses observed daily and live facts independently', () => {
-  const daily = report([
-    { employee_code: 'a', department: 'Engineering', is_late: false },
-    { employee_code: 'b', department: 'Engineering', is_late: true },
-    { employee_code: 'c', department: 'HR', is_late: false },
-  ]);
-  const live = report([
-    { employee_code: 'a', department: 'Engineering', is_in: true },
-    { employee_code: 'b', department: 'Engineering', is_in: false },
-    { employee_code: 'd', department: 'Finance', punch_type: 'OUT' },
-  ]);
-  const rows = buildDepartmentReadiness(daily, live);
-  assert.deepEqual(rows[0], { department: 'Engineering', present: 1, late: 1, observed: 2, coverage: 'Attendance records only' });
-  assert.equal(rows[1].department, 'Finance');
-  assert.equal(rows[1].present, 0);
-  assert.equal(rows[1].observed, null);
-  assert.equal(rows[2].present, null);
-  assert.equal(rows[2].late, 0);
-  const withoutLive = buildDepartmentReadiness(daily, { configured: false, rows: [] });
-  assert.ok(withoutLive.every((row) => row.present === null));
 });

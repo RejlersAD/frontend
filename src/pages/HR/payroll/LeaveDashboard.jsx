@@ -5,7 +5,8 @@ import { radaiConfirm } from '../../../services/radaiDialog'
  * Displays leave data imported from "Summary Leave Calculation-RAD-Updated.xlsx"
  * Source: /api/v1/payroll/leave-records/
  *
- * Views:  Overview  ·  Employee Detail  ·  Reports
+ * Tabs:  Overview  ·  Employees  ·  Requests  (Encashment is hidden, see LEAVE_ENCASHMENT_VISIBLE)
+ * Without a tab:  one employee's record (View / Detail buttons)  ·  Overtime requests (dashboard links)
  * All config (thresholds, colours, columns) → hrLeave.config.js
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -22,7 +23,7 @@ import {
 import payrollService from '../../../services/payroll.service'
 import LeaveYearDialog, { canOpenLeaveYear } from '../../../components/HR/LeaveYearDialog'
 import LeaveWorkbookImportDialog from '../../../components/HR/LeaveWorkbookImportDialog'
-import { BRANCHES, getBranch, LEAVE_YEAR, DEFAULT_ANNUAL_ENTITLEMENT, LEAVE_ENCASHMENT_WORKING_DAYS, ESS_LEAVE_FORM_FIELDS, leaveApiError, leaveDaysInYear, todayISO } from '../../../config/hrLeave.config'
+import { BRANCHES, getBranch, LEAVE_YEAR, DEFAULT_ANNUAL_ENTITLEMENT, LEAVE_ENCASHMENT_WORKING_DAYS, LEAVE_ENCASHMENT_VISIBLE, ESS_LEAVE_FORM_FIELDS, leaveApiError, leaveDaysInYear, todayISO } from '../../../config/hrLeave.config'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONFIG — all soft-coded constants
@@ -67,7 +68,6 @@ const ALL_DEPTS = 'all'
 const LEAVE_VIEWS = [
   { id: 'overview', label: 'Overview', icon: 'ChartBarSquareIcon' },
   { id: 'list', label: 'Employees', icon: 'TableCellsIcon' },
-  { id: 'detail', label: 'Detail', icon: 'UserCircleIcon' },
   { id: 'requests', label: 'Requests', icon: 'ClipboardDocumentListIcon' },
   { id: 'encashment', label: 'Encashment', icon: 'BanknotesIcon' },
 ]
@@ -94,11 +94,14 @@ const BalanceBadge = ({ value }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Component
 // ─────────────────────────────────────────────────────────────────────────────
-export default function LeaveDashboard({ headerActions = null, onViewChange = null }) {
+export default function LeaveDashboard({ headerActions = null, onViewChange = null, showEncashment = LEAVE_ENCASHMENT_VISIBLE }) {
   const [params] = useSearchParams()
-  const [view,        setView]        = useState(() => params.get('view') === 'encashment' ? 'encashment' : 'overview')
-  useEffect(() => { if (params.get('view') === 'encashment') setView('encashment') }, [params])
-  useEffect(() => { onViewChange?.(view === 'requests' ? 'Review and manage employee leave requests' : view === 'encashment' ? 'Review leave encashment and payroll payouts' : view === 'detail' ? 'Employee leave entitlement and history' : 'Employee balances and leave activity') }, [view, onViewChange])
+  const tabs = LEAVE_VIEWS.filter((tab) => showEncashment || tab.id !== 'encashment')
+  // Overtime links point at ?view=encashment. Overtime must stay reviewable while encashment is hidden.
+  const linkedView = params.get('view') !== 'encashment' ? null : showEncashment ? 'encashment' : 'overtime'
+  const [view,        setView]        = useState(linkedView || 'overview')
+  useEffect(() => { if (linkedView) setView(linkedView) }, [params, linkedView])
+  useEffect(() => { onViewChange?.(view === 'requests' ? 'Review and manage employee leave requests' : view === 'encashment' ? 'Review leave encashment and payroll payouts' : view === 'overtime' ? 'Review employee overtime requests' : view === 'detail' ? 'Employee leave entitlement and history' : 'Employee balances and leave activity') }, [view, onViewChange])
   const [records,     setRecords]     = useState([])    // full unfiltered list for counts
   const [loading,     setLoading]     = useState(false)
   const [recordsError, setRecordsError] = useState(null)
@@ -558,8 +561,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
   const quickAccessItems = [
     { label: 'Leave balances', detail: 'View employee leave balances', icon: 'CalendarDaysIcon', target: 'list', tone: 'leave-tile-yellow' },
     { label: 'Leave requests', detail: 'Create and manage requests', icon: 'DocumentTextIcon', target: 'requests', tone: 'leave-tile-peach' },
-    { label: 'Encashment', detail: 'Manage leave encashment', icon: 'BanknotesIcon', target: 'encashment', tone: 'leave-tile-blue' },
-    { label: 'Team calendar', detail: 'View team leave schedule', icon: 'CalendarIcon', target: 'requests', tone: 'leave-tile-green' },
+    ...(showEncashment ? [{ label: 'Encashment', detail: 'Manage leave encashment', icon: 'BanknotesIcon', target: 'encashment', tone: 'leave-tile-blue' }] : []),
   ]
   const renderQuickAccess = () => (
     <section className="leave-panel leave-quick-access">
@@ -767,13 +769,7 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
   // DETAIL VIEW
   // ─────────────────────────────────────────────────────────────────────────
   const renderDetail = () => {
-    if (!selected && !detailLoading) return (
-      <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-400 text-sm">
-        <HeroIcons.UserCircleIcon className="w-10 h-10 mx-auto mb-2 opacity-30" />
-        Select an employee from the Employees tab
-      </div>
-    )
-    if (detailLoading) return (
+    if (detailLoading || !selected) return (
       <div className="flex items-center justify-center h-32 gap-2 text-slate-400 text-sm"><Spinner /> Loading…</div>
     )
 
@@ -1388,27 +1384,32 @@ export default function LeaveDashboard({ headerActions = null, onViewChange = nu
     </div>
   )
 
+  // An employee record belongs to Employees. Overtime has no tab, so none is selected.
+  const activeTab = view === 'overviews' ? 'overview' : view === 'detail' ? 'list' : view
+  const focusableTab = tabs.some((tab) => tab.id === activeTab) ? activeTab : tabs[0].id
+
   return (
     <>
     <div className="leave-dashboard-space">
-      {headerActions ? createPortal(branchSelector, headerActions) : <div className="flex justify-end">{branchSelector}</div>}
+      {view === 'overtime' ? null : headerActions ? createPortal(branchSelector, headerActions) : <div className="flex justify-end">{branchSelector}</div>}
       <nav className="leave-tabs" role="tablist" aria-label="Leave management sections">
-        {LEAVE_VIEWS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = HeroIcons[tab.icon] || HeroIcons.TableCellsIcon
-          const active = view === tab.id || (view === 'overviews' && tab.id === 'overview')
-          return <button key={tab.id} id={`leave-tab-${tab.id}`} type="button" role="tab" aria-selected={active} aria-controls="leave-view-panel" tabIndex={active ? 0 : -1} onClick={() => { setPage(1); setView(tab.id) }} onKeyDown={(event) => {
-            const currentIndex = LEAVE_VIEWS.findIndex((item) => item.id === tab.id)
-            const nextIndex = event.key === 'ArrowRight' ? (currentIndex + 1) % LEAVE_VIEWS.length : event.key === 'ArrowLeft' ? (currentIndex - 1 + LEAVE_VIEWS.length) % LEAVE_VIEWS.length : event.key === 'Home' ? 0 : event.key === 'End' ? LEAVE_VIEWS.length - 1 : -1
-            if (nextIndex >= 0) { event.preventDefault(); const nextTab = LEAVE_VIEWS[nextIndex]; document.getElementById(`leave-tab-${nextTab.id}`)?.focus(); setPage(1); setView(nextTab.id) }
+          const active = activeTab === tab.id
+          return <button key={tab.id} id={`leave-tab-${tab.id}`} type="button" role="tab" aria-selected={active} aria-controls="leave-view-panel" tabIndex={focusableTab === tab.id ? 0 : -1} onClick={() => { setPage(1); setView(tab.id) }} onKeyDown={(event) => {
+            const currentIndex = tabs.findIndex((item) => item.id === tab.id)
+            const nextIndex = event.key === 'ArrowRight' ? (currentIndex + 1) % tabs.length : event.key === 'ArrowLeft' ? (currentIndex - 1 + tabs.length) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1
+            if (nextIndex >= 0) { event.preventDefault(); const nextTab = tabs[nextIndex]; document.getElementById(`leave-tab-${nextTab.id}`)?.focus(); setPage(1); setView(nextTab.id) }
           }} className={active ? 'is-active' : ''}><Icon aria-hidden="true" /><span>{tab.label}</span></button>
         })}
       </nav>
-      <div id="leave-view-panel" className="leave-tab-panel" role="tabpanel" aria-labelledby={`leave-tab-${view === 'overviews' ? 'overview' : view}`}>
+      <div id="leave-view-panel" className="leave-tab-panel" role="tabpanel" {...(view === 'overtime' ? { 'aria-label': 'Overtime requests' } : { 'aria-labelledby': `leave-tab-${activeTab}` })}>
         {(view === 'overview' || view === 'overviews') && renderOverview()}
         {view === 'list' && renderList()}
         {view === 'detail' && renderDetail()}
         {view === 'requests' && renderRequests()}
         {view === 'encashment' && renderEncashmentWorkspace()}
+        {view === 'overtime' && <OvertimeManagement reviewOnly />}
       </div>
     </div>
     {yearOpening && <LeaveYearDialog employee={yearOpening.employee} onClose={() => setYearOpening(null)}

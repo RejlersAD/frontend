@@ -5,9 +5,9 @@ import { mockLeave, people, request } from './dashboard.fixture'
 
 test.use({ timezoneId: 'Asia/Dubai', locale: 'en-GB' })
 
-async function openHr(page, tab, overrides) {
+async function openHr(page, tab, overrides, search = '') {
   const state = await mockLeave(page, overrides)
-  await page.goto('/tests/leave/dashboard.html', { waitUntil: 'domcontentloaded' })
+  await page.goto(`/tests/leave/dashboard.html${search}`, { waitUntil: 'domcontentloaded' })
   await expect(page.getByRole('heading', { name: 'Employee leave balances' })).toBeVisible({ timeout: 60000 })
   if (tab) await page.getByRole('tab', { name: tab, exact: true }).click()
   return state
@@ -112,8 +112,29 @@ test('HR can attach the document a leave type requires, and sees why a request i
   expect(state.posts).toHaveLength(1)
 })
 
+test('Detail, Encashment and Team calendar are not offered, and an employee record still opens', async ({ page }) => {
+  await openHr(page)
+  await expect(page.getByRole('tablist', { name: 'Leave management sections' }).getByRole('tab')).toHaveText(['Overview', 'Employees', 'Requests'])
+  await expect(page.locator('.leave-quick-access-card strong')).toHaveText(['Leave balances', 'Leave requests'])
+  await page.getByRole('row').filter({ hasText: 'Alpha Person' }).getByRole('button', { name: 'View', exact: true }).click()
+  await expect(page.locator('.leave-detail-view')).toContainText('Annual Entitlement')
+  await expect(page.getByRole('tab', { name: 'Employees', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('button', { name: 'Back to list' }).click()
+  await expect(page.locator('.leave-list-table')).toBeVisible()
+})
+
+test('overtime links still open the overtime requests while encashment is hidden', async ({ page }) => {
+  const state = await mockLeave(page)
+  await page.goto('/tests/leave/dashboard.html?view=encashment', { waitUntil: 'domcontentloaded' })
+  await expect(page.getByRole('heading', { name: 'All OT requests' })).toBeVisible({ timeout: 60000 })
+  await expect(page.getByText('Run encashment')).toHaveCount(0)
+  expect(state.queries.some(query => query.includes('leave-encashment'))).toBe(false)
+  await page.getByRole('tab', { name: 'Overview', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Employee leave balances' })).toBeVisible()
+})
+
 test('encashment reloads the balance and stops projecting after the run', async ({ page }) => {
-  await openHr(page, 'Encashment')
+  await openHr(page, 'Encashment', {}, '?encashment=1')
   const panel = page.locator('.leave-encashment-details')
   await expect(panel).toContainText('18.17 days')
   await panel.getByRole('button', { name: /Run encashment/ }).click()
@@ -151,7 +172,7 @@ test('failed and empty loads say so and can be retried', async ({ page }) => {
 test('phone layout does not scroll sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openHr(page)
-  for (const tab of ['Overview', 'Employees', 'Requests', 'Encashment']) {
+  for (const tab of ['Overview', 'Employees', 'Requests']) {
     await page.getByRole('tab', { name: tab, exact: true }).click()
     expect(await page.evaluate(() => document.documentElement.scrollWidth), tab).toBeLessThanOrEqual(390)
   }

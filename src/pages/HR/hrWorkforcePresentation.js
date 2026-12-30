@@ -89,33 +89,3 @@ export const buildAttendancePattern = (monthly, today = new Date(), days = 7) =>
     };
   });
 };
-
-const departmentName = (row) => String(row.radai_department || row.department || '').trim() || 'Department not recorded';
-const liveState = (row) => {
-  if (typeof row.is_in === 'boolean') return row.is_in;
-  if (row.is_in !== undefined) return null;
-  const punch = String(row.punch_type ?? '').toUpperCase();
-  if (['IN', '1'].includes(punch)) return true;
-  if (['OUT', '0', '2'].includes(punch)) return false;
-  return null;
-};
-
-export const buildDepartmentReadiness = (daily, live) => {
-  const observation = buildDailyObservation(daily);
-  const liveAvailability = attendanceAvailability(live);
-  const liveRows = liveAvailability.available ? distinctRows(live.rows) : [];
-  const departments = [...new Set([...observation.rows, ...liveRows].map(departmentName))];
-  return departments.map((department) => {
-    const dailyRows = observation.rows.filter((row) => departmentName(row) === department);
-    const currentRows = liveRows.filter((row) => departmentName(row) === department);
-    const liveStates = currentRows.map(liveState);
-    return {
-      department,
-      observed: observation.available && dailyRows.length > 0 ? dailyRows.length : null,
-      late: observation.available && dailyRows.length > 0 ? explicitCount(dailyRows, 'is_late', true) : null,
-      present: liveAvailability.available && liveStates.length > 0 && liveStates.every((state) => state !== null)
-        ? liveStates.filter(Boolean).length : null,
-      coverage: 'Attendance records only',
-    };
-  }).sort((a, b) => a.department.localeCompare(b.department));
-};

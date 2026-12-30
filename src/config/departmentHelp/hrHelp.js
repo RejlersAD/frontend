@@ -94,7 +94,7 @@ const HR_PAGES = [
     steps: [
       'Read the workforce summary at the top.',
       'Check Employees requiring attention and press Review beside a name.',
-      'Work through the Decision queue. It lists items that need a person to decide.',
+      'Work through Needs attention. It lists what is waiting for HR, most urgent first, and opens the right page.',
       'Use the calendar and People movements to prepare for joiners, leavers and leave.',
     ],
     extra: [{ heading: 'Employee privacy', body: 'Open and change personal information only when your work needs it. Use the approval steps in RADAI, and do not share employee records outside the system.' }],
@@ -266,7 +266,7 @@ const HR_PAGES = [
   }),
   guide({
     id: 'hr-payroll-uae-pay', title: 'UAE pay options', summary: 'Joiners, leavers, end of service, sick leave and other UAE calculations.',
-    purpose: 'Calculates amounts for review. Nothing is paid or deducted from this tab: accepted items go to Adjustments and follow the normal payroll approvals. The tab is hidden while the options are switched off.',
+    purpose: 'Calculates amounts for review. Nothing is paid or deducted from this tab: accepted items go to Adjustments and follow the normal payroll approvals. Work From Home is different: it decides which salary the next draft uses. The tab is hidden while the options are switched off.',
     who: 'Payroll staff can review the figures. Sending items to Adjustments needs a payroll role that allows it.',
     steps: [
       'Choose the option, month and year. The screen states the rule it uses.',
@@ -283,12 +283,14 @@ const HR_PAGES = [
       ['Salary advances', 'An advance and its equal monthly recoveries'],
       ['Company costs', 'The monthly cost of each person, for accounting. Payslips do not change'],
       ['Emiratisation', 'UAE nationals as a share of all staff and of skilled staff'],
+      ['Work From Home', 'People paid basic salary only, from a start date until their last day at home. The saved salary does not change'],
     ] } }],
     buttons: [
       ['Calculate', 'Works out the figures with the rate you typed.'],
       ['Send to Adjustments', 'Adds the selected items to the payroll month. The same item is never added twice.'],
       ['Open Adjustments, Open draft', 'Go to the next step.'],
       ['Download for accounting', 'Saves the company cost figures.'],
+      ['Set last day', 'Ends Work From Home on that day. Allowances are paid again from the next day.'],
       ['Set skill levels', 'Records the skill levels used in the Emiratisation figures.'],
     ],
     problems: [
@@ -331,15 +333,15 @@ const HR_PAGES = [
     ],
   }),
   guide({
-    id: 'hr-leave', title: 'Leave Management', summary: 'Leave balances, requests, overtime and encashment.',
-    purpose: 'Shows employee leave balances and the requests that need a decision. The Encashment section also holds overtime requests.',
+    id: 'hr-leave', title: 'Leave Management', summary: 'Leave balances, requests and overtime.',
+    purpose: 'Shows employee leave balances and the requests that need a decision.',
     who: PAYROLL_ACCESS,
     steps: [
       'Use Overview to see balances, pending requests and who is on leave today.',
       'Open Requests and select one. Check the dates, balance and document.',
       'Approve, reject or request clarification.',
       'Press New request to file leave for an employee. Choose the person from the list so that the right employee code is used.',
-      'Open Encashment for overtime requests and the leave encashment run.',
+      'To review overtime, open Overtime Requests from the HR dashboard.',
     ],
     extra: [{ heading: 'Overtime', steps: [
       'Employees ask for overtime in self-service, under My Requests.',
@@ -352,14 +354,11 @@ const HR_PAGES = [
       ['Approve', 'Completes your review step. Annual leave is deducted at the final approval.'],
       ['Request clarification', 'Sends the request to another authorised reviewer with your note.'],
       ['Cancel request', 'Cancels an open request. This cannot be undone.'],
-      ['Run encashment', 'Encashes unused leave for everyone eligible in the chosen period. This cannot be undone, so check the preview first.'],
       ['Export', 'Downloads the list you are looking at.'],
     ],
     problems: [
       ['More than one employee has this name', 'Enter the employee code.'],
       ['The leave type needs a supporting document', 'Attach the file before you submit.'],
-      ['Employees had no salary and the payout was set to AED 0', 'Add the missing salaries in Payroll before you run encashment for a period.'],
-      ['Already run', 'Encashment for that period is complete and cannot be run again.'],
       ['Approved leave must be changed', 'RADAI has no button to withdraw approved leave. Ask the HR team how to correct it.'],
     ],
   }),
@@ -410,7 +409,7 @@ const HR_PAGES = [
     ],
     buttons: [
       ['Create invitation link', 'Creates a private link to the CV form or the pre-onboarding form. It works for 3 days.'],
-      ['Hiring to joining', 'On the HR Dashboard, counts people at each stage and lists new hires who need a next step.'],
+      ['Hiring to joining', 'On the HR Dashboard, counts people at each stage. Press a stage to list its people and their next step.'],
       ['Open positions', 'Shows how many places are filled, which positions are late or at risk, and the next step for each one.'],
       ['Joining watch', 'Lists people who accepted an offer, how likely they are to drop out and why. Record check-ins, the joining date and a backup candidate here.'],
       ['Withdrew or did not join', 'Records the outcome, reopens the position and stops onboarding. You choose whether to close the account.'],

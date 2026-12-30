@@ -24,9 +24,10 @@ async function ready(page, options) {
 
 test('desktop dashboard presents the requested hierarchy with source-backed values and intact navigation', async ({ page }, testInfo) => {
   const state = await ready(page)
-  for (const heading of ['Workforce outlook', 'HR calendar', 'Attendance pattern', 'People movements', 'Workforce readiness by department', 'Decision queue']) {
+  for (const heading of ['Workforce outlook', 'HR calendar', 'Attendance pattern', 'People movements', 'Needs attention', 'Hiring to joining']) {
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
   }
+  for (const removed of ['Workforce readiness by department', 'Decision queue']) await expect(page.getByRole('heading', { name: removed })).toHaveCount(0)
   await expect(card(page, 'Active workforce')).toContainText('267')
   await expect(card(page, 'Available now')).toContainText('175')
   await expect(card(page, 'Attendance coverage')).toContainText('76%')
@@ -41,7 +42,7 @@ test('desktop dashboard presents the requested hierarchy with source-backed valu
   await expect(page.locator('.hr-wi-table-wrap th').first()).toHaveCSS('color', 'rgb(16, 37, 114)')
   expect(await firstCell.evaluate(element => getComputedStyle(element).fontFamily)).toContain('HR Workforce Roboto')
   await page.screenshot({ path: testInfo.outputPath('hr-dashboard-desktop-1778.png'), fullPage: true })
-  await page.getByRole('heading', { name: 'Decision queue', exact: true }).scrollIntoViewIfNeeded()
+  await page.getByRole('heading', { name: 'People movements', exact: true }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('hr-dashboard-desktop-lower-panels.png'), fullPage: true })
   assertIsolation(state)
 })
@@ -57,7 +58,7 @@ test('narrow dashboard preserves readable content and contained table overflow',
   await page.screenshot({ path: testInfo.outputPath('hr-dashboard-mobile-390.png'), fullPage: true })
   await page.getByRole('heading', { name: 'HR calendar', exact: true }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('hr-dashboard-mobile-calendar.png'), fullPage: true })
-  await page.getByRole('heading', { name: 'Decision queue', exact: true }).scrollIntoViewIfNeeded()
+  await page.getByRole('heading', { name: 'People movements', exact: true }).scrollIntoViewIfNeeded()
   await page.screenshot({ path: testInfo.outputPath('hr-dashboard-mobile-lower-panels.png'), fullPage: true })
   assertIsolation(state)
 })
@@ -98,7 +99,7 @@ test('existing active workforce drill-through preserves search and close behavio
   assertIsolation(state)
 })
 
-test('chart ranges retain missing dates and the reminder has usable paging and dismissal', async ({ page }) => {
+test('chart ranges retain missing dates', async ({ page }) => {
   const state = await ready(page)
   const periods = page.getByRole('group', { name: 'Attendance history period' })
   await expect(periods.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -111,14 +112,6 @@ test('chart ranges retain missing dates and the reminder has usable paging and d
   await periods.getByRole('button', { name: '30 days', exact: true }).click()
   await expect(chart.locator('tbody tr')).toHaveCount(30)
   await expect(chart.locator('tbody tr').first()).toContainText('Unavailable')
-  const notice = page.getByRole('complementary', { name: 'HR actions requiring review' })
-  await expect(notice).toContainText('1 of 3')
-  await page.getByRole('button', { name: 'Next HR action', exact: true }).click()
-  await expect(notice).toContainText('2 of 3')
-  await page.getByRole('button', { name: 'Previous HR action', exact: true }).click()
-  await expect(notice).toContainText('1 of 3')
-  await page.getByRole('button', { name: 'Dismiss HR reminder', exact: true }).click()
-  await expect(notice).toHaveCount(0)
   assertIsolation(state)
 })
 
@@ -189,4 +182,23 @@ test('successful HTTP responses with an unconfigured attendance source stay unav
   await expect(page.getByText('Daily history unavailable in the loaded records.', { exact: true })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Some data unavailable' })).toBeVisible()
   assertIsolation(state)
+})
+
+test('Needs attention ranks what is waiting, keeps overtime reachable and says what it could not check', async ({ page }, testInfo) => {
+  const state = await ready(page, {
+    leave: response({ count: 1, results: [{ id: 41, employee_name: 'Maya Hassan', start_date: '2026-09-25' }] }),
+    overtime: response({ count: 2, results: [{ id: 1, employee_name: 'Noah Chen', work_date: '2026-09-20' }, { id: 2, employee_name: 'Liam Davies', work_date: '2026-09-22' }] }),
+    salary: denied,
+  })
+  const panel = page.getByRole('region', { name: 'Needs attention' })
+  await expect(panel).toContainText('1 leave request waiting')
+  await expect(panel).toContainText("Maya Hassan's leave starts tomorrow.")
+  await expect(panel).toContainText("Synthetic Leaver's last day was 7 days ago.")
+  await expect(panel).toContainText('Includes overtime worked 4 days ago.')
+  await expect(panel).toContainText('Salary approvals')
+  await expect(panel.getByRole('listitem').first()).toContainText('Do now')
+  await page.screenshot({ path: testInfo.outputPath('needs-attention.png'), fullPage: true })
+  await panel.getByRole('button', { name: 'Review: 2 overtime requests waiting' }).click()
+  await expect(page).toHaveURL(/\/hr\/leave\?view=encashment&ot_status=pending/)
+  expect(state.requests.filter(request => request.method !== 'GET')).toEqual([])
 })

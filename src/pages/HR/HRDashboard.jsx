@@ -1264,6 +1264,7 @@ export default function HRDashboard() {
   const [monthly, setMonthly] = useState(null);
   const [performanceReviews, setPerformanceReviews] = useState([]);
   const [lifecycleRequests, setLifecycleRequests] = useState([]);
+  const [lifecycleUnavailable, setLifecycleUnavailable] = useState(false);
 
   // KPI drill-down report — id of the tile that was clicked (null = closed)
   const [reportKpiId, setReportKpiId] = useState(null);
@@ -1374,9 +1375,11 @@ export default function HRDashboard() {
         "/onboarding/onboarding/command-center-pending/",
       );
       setLifecycleRequests(Array.isArray(response.data) ? response.data : []);
+      setLifecycleUnavailable(false);
     } catch (err) {
       console.warn("[HRDashboard] lifecycle requests load failed", err);
       setLifecycleRequests([]);
+      setLifecycleUnavailable(true);
     } finally {
       lifecycleRequestRef.current = false;
     }
@@ -1499,6 +1502,14 @@ export default function HRDashboard() {
             ? (slipsRes.value?.count ?? slipsList.length)
             : 0,
         payrollSummary: summary,
+        // A source that failed or is not permitted must not read as "nothing waiting".
+        unavailable: [
+          ["Leave requests", leaveRes],
+          ["Overtime requests", overtimeRes],
+          ["Payroll checks", alertsRes],
+          ["Salary approvals", salaryRes],
+          ["Salary slips", slipsRes],
+        ].filter(([, result]) => result.status === "rejected").map(([label]) => label),
       });
     } catch (err) {
       console.warn("[HRDashboard] payroll data load failed", err);
@@ -1682,7 +1693,10 @@ export default function HRDashboard() {
           joiners={joiners}
           punctuality={punctuality}
           monthRollup={monthRollup}
-          totalPending={totalPending}
+          sourcesUnavailable={[
+            ...(lifecycleUnavailable ? ["Onboarding and offboarding cases"] : []),
+            ...(pending.unavailable || []),
+          ]}
           autoRefresh={autoRefresh}
           setAutoRefresh={setAutoRefresh}
           now={now}

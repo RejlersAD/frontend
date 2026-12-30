@@ -115,6 +115,25 @@ const isWithinNextDays = (value, days) => {
   return !Number.isNaN(time) && delta >= 0 && delta <= days * 86400000
 }
 
+// One group for everyone leaving: on notice, or resigned with a last working day
+// this month. Someone who is both counts once. Returns 'notice' while the person
+// still works here, 'left' once they are gone, or null. Display only: payroll,
+// leave and offboarding keep reading the employment status itself.
+export const leavingStage = (employee) => {
+  const state = String(lifecycleValue(employee, 'employment_status', 'lifecycle_status', 'status') || '').toLowerCase()
+  const onNotice = ['notice', 'on_notice', 'notice_period'].includes(state)
+    || Boolean(lifecycleValue(employee, 'notice_date', 'notice_period_start'))
+  const resigned = isThisMonth(lifecycleValue(employee, 'resignation_date', 'termination_date', 'last_working_date'))
+  if (!onNotice && !resigned) return null
+  if (state === 'exited') return 'left'
+  return !onNotice && employee?.status === 'inactive' ? 'left' : 'notice'
+}
+
+export const HR_LEAVING_LABELS = { notice: 'On notice', left: 'Left' }
+
+export const lastWorkingDay = (employee) =>
+  lifecycleValue(employee, 'exit_date', 'resignation_date', 'termination_date', 'last_working_date')
+
 export const HR_KPIS = [
   {
     id: 'headcount',
@@ -144,25 +163,14 @@ export const HR_KPIS = [
     sub: 'Joined this month',
   },
   {
-    id: 'notice_period',
-    label: 'Employees on Notice Period',
+    id: 'leaving',
+    label: 'Notice & Resigned',
     accent: 'from-amber-500 to-orange-600',
     calmTone: 'border-amber-200 bg-gradient-to-br from-white to-amber-50/70 text-amber-800 dark:border-amber-900 dark:from-slate-900 dark:to-amber-950/20 dark:text-amber-300',
-    icon: 'ExclamationTriangleIcon',
-    match: e => {
-      const state = String(lifecycleValue(e, 'employment_status', 'lifecycle_status', 'status') || '').toLowerCase()
-      return ['notice', 'on_notice', 'notice_period'].includes(state) || Boolean(lifecycleValue(e, 'notice_date', 'notice_period_start'))
-    },
-    sub: 'Employees serving notice',
-  },
-  {
-    id: 'resigned_month',
-    label: 'Resigned This Month',
-    accent: 'from-rose-500 to-red-600',
-    calmTone: 'border-rose-200 bg-gradient-to-br from-white to-rose-50/70 text-rose-800 dark:border-rose-900 dark:from-slate-900 dark:to-rose-950/20 dark:text-rose-300',
     icon: 'ArrowRightOnRectangleIcon',
-    match: e => isThisMonth(lifecycleValue(e, 'resignation_date', 'termination_date', 'last_working_date')),
-    sub: 'Resigned this month',
+    match: e => Boolean(leavingStage(e)),
+    filterLabel: 'On notice, or resigned with a last day this month',
+    sub: 'On notice, or last day this month',
   },
   {
     id: 'contract_expiring',
@@ -317,7 +325,7 @@ export const HR_UI = {
   // Which KPIs render in the always-visible "essential" strip. The rest
   // are hidden behind a "Show all metrics" toggle so the page is not
   // overwhelming on first load.
-  essentialKpiIds:        ['headcount', 'active', 'new_joiners_month', 'notice_period', 'resigned_month', 'contract_expiring'],
+  essentialKpiIds:        ['headcount', 'active', 'new_joiners_month', 'leaving', 'contract_expiring'],
   // Filter dropdowns start collapsed. The search bar + view-mode toggle
   // remain visible at all times.
   filtersCollapsedByDefault: true,
@@ -863,7 +871,7 @@ export const HR_EDIT_COPY = {
   roleUpdateSuccess: 'Roles updated successfully',
   roleUpdateError: 'Failed to update roles',
   salaryEditButton: 'Edit Compensation',
-  salaryNoPermission: 'You do not have permission to edit salary information',
+  salaryNoPermission: 'Your role cannot change salary fields through Edit Profile',
   salarySuccessMessage: 'Salary updated successfully',
   salaryErrorMessage: 'Failed to update salary. Please try again.',
   salaryIncreaseWarning: 'Large salary increase detected',

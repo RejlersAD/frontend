@@ -1,10 +1,12 @@
 /* eslint-disable react/prop-types */
 import * as HeroIcons from "@heroicons/react/24/outline";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { attendanceAvailability, buildDailyObservation, buildAttendancePattern, buildDepartmentReadiness } from "./hrWorkforcePresentation";
+import { attendanceAvailability, buildDailyObservation, buildAttendancePattern } from "./hrWorkforcePresentation";
 import payrollEngineService from "../../services/payrollEngine.service";
 import useHRHelpDeskAccess from "../../hooks/useHRHelpDeskAccess";
-import { HiringProgressPanels } from "./HiringProgress";
+import { HiringProgressPanel, useHiringProgress } from "./HiringProgress";
+import HRNeedsAttention from "./HRNeedsAttention";
+import { buildSignals } from "./hrSignals";
 import "./HRCommandCenterView.css";
 const Icon = ({
   name,
@@ -307,7 +309,7 @@ export default function HRCommandCenterView({
   lifecycleRequests = [],
   pending,
   monthRollup,
-  totalPending,
+  sourcesUnavailable,
   autoRefresh,
   setAutoRefresh,
   now,
@@ -330,9 +332,8 @@ export default function HRCommandCenterView({
   const payrollLatest = payroll.data?.latest || null;
   const payrollDepartments = payroll.data?.departments || [];
   const payrollCurrency = payroll.data?.currency || "AED";
-  const [noticeIndex, setNoticeIndex] = useState(0);
-  const [noticeDismissed, setNoticeDismissed] = useState(false);
-  const decisionRef = useRef(null);
+  const hiring = useHiringProgress(payrollRefreshKey);
+  const signalsRef = useRef(null);
   const today = new Date(now || new Date());
   today.setHours(0, 0, 0, 0);
   const todayKey = dateKey(today);
@@ -349,7 +350,6 @@ export default function HRCommandCenterView({
   const dailyRows = dailyState.rows || [];
   const attentionRows = dailyRows.filter(row => row.is_late || row.is_full_day === false).sort((a, b) => Number(Boolean(b.is_late)) - Number(Boolean(a.is_late))).slice(0, 4);
   const chartPoints = useMemo(() => buildAttendancePattern(monthly, new Date(`${todayKey}T12:00:00`), period), [monthly, todayKey, period]);
-  const departments = useMemo(() => buildDepartmentReadiness(daily, live), [daily, live]);
   const recentChanges = useMemo(() => workforce.flatMap(employee => [employee.join_date && {
     ...employee,
     changeType: "Joined",
@@ -383,48 +383,21 @@ export default function HRCommandCenterView({
     d.setDate(d.getDate() + week * 7 + day);
     return d;
   }));
-  const actionItems = [{
-    label: "Onboarding cases",
-    count: lifecycleRequests.filter(row => String(row.request_type).toLowerCase() === "onboarding").length,
-    detail: "active onboarding cases need review",
-    route: "/hr/onboarding",
-    source: "Onboarding"
-  }, {
-    label: "Offboarding cases",
-    count: lifecycleRequests.filter(row => String(row.request_type).toLowerCase() === "offboarding").length,
-    detail: "offboarding cases need review",
-    route: "/hr/onboarding?tab=offboarding",
-    source: "Offboarding"
-  }, {
-    label: "Leave requests",
-    count: count(pending?.pendingLeaveCount),
-    detail: "leave requests require review",
-    route: pending?.pendingLeaveCount === 1 && pending?.pendingLeave?.[0]?.id ? `/hr/leave-requests/${encodeURIComponent(pending.pendingLeave[0].id)}` : "/hr/leave-requests",
-    source: "Leave"
-  }, {
-    label: "Overtime requests",
-    count: count(pending?.pendingOvertimeCount),
-    detail: "overtime requests awaiting approval",
-    route: "/hr/leave?view=encashment&ot_status=pending",
-    source: "Overtime"
-  }, {
-    label: "Attendance exceptions",
-    count: late,
-    detail: "attendance exceptions require confirmation",
-    route: "/hr/employees?tab=timesheet",
-    source: "Attendance · Today"
-  }].filter(item => item.count > 0);
-  const dashboardActions = loading && !actionItems.length ? null : Math.max(totalPending || 0, actionItems.reduce((sum, item) => sum + item.count, 0));
-  const decisionItems = [...actionItems, {
-    label: "Missing check-ins",
-    count: notCheckedIn,
-    route: "/hr/employees?tab=timesheet"
-  }, {
-    label: "HR actions due",
-    count: dashboardActions,
-    route: "/hr/payroll"
-  }];
-  const notice = actionItems[noticeIndex % Math.max(1, actionItems.length)];
+  const signals = buildSignals({
+    hiring: hiring.data,
+    lifecycleRequests,
+    pending,
+    attendance: {
+      dailyRows,
+      late,
+      notCheckedIn,
+      pattern: buildAttendancePattern(monthly, new Date(`${todayKey}T12:00:00`), 15)
+    },
+    now: new Date(now || new Date())
+  });
+  const urgent = signals.filter(signal => signal.level === "now").length;
+  const signalsLoading = loading || !hiring.data && !hiring.error;
+  const signalsUnavailable = [...(hiring.error && !hiring.data ? ["Hiring"] : []), ...(sourcesUnavailable || []), ...(dailyState.available && liveState.available ? [] : ["Attendance"])];
   const statusItems = [{
     icon: "CheckCircleIcon",
     tone: "green",
@@ -474,16 +447,17 @@ export default function HRCommandCenterView({
       <MetricCard icon="UserGroupIcon" tone="blue" label="Active workforce" value={display(active)} detail="Current workforce" onClick={() => onOpenReport("active")} />
       <MetricCard icon="UserIcon" tone="violet" label="Available now" value={display(present)} detail={presentRate == null ? "Current check-in evidence unavailable" : `${presentRate}% of active employees · checked in`} onClick={() => onOpenReport("currently_in")} />
       <MetricCard icon="ChartBarIcon" tone="green" label="Attendance coverage" value={attendanceRate == null ? "Unavailable" : `${attendanceRate}%`} detail={seen == null || active == null ? "Attendance evidence unavailable" : `${seen} of ${active} active employees`} onClick={() => onOpenReport("attendance_rate")} />
-      <MetricCard icon="ClipboardDocumentListIcon" tone="rose" label="Signals requiring review" value={display(dashboardActions)} detail="Human review required" onClick={() => {
-        decisionRef.current?.scrollIntoView({
+      <MetricCard icon="ClipboardDocumentListIcon" tone="rose" label="Needs attention" value={signalsLoading && !signals.length ? "Checking…" : display(signals.length)} detail={signals.length ? urgent ? `${urgent} to do now` : "Nothing urgent" : signalsLoading ? "Reading today’s records" : signalsUnavailable.length ? "Some records could not be checked" : "All clear"} onClick={() => {
+        signalsRef.current?.scrollIntoView({
           behavior: "smooth",
           block: "center"
         });
-        decisionRef.current?.focus({
+        signalsRef.current?.focus({
           preventScroll: true
         });
       }} />
     </section>
+    <HRNeedsAttention panelRef={signalsRef} signals={signals} loading={signalsLoading} unavailable={signalsUnavailable} navigate={navigate} />
     <div className="hr-wi-grid hr-wi-top-grid">
       <Panel title="Workforce outlook" subtitle="Evidence: attendance records · Local time" icon="UserGroupIcon" action={<span className="hr-wi-period-label">Today</span>}>
         <div className="hr-wi-outlook-stats">{statusItems.map(item => <div className="hr-wi-outlook-stat" key={item.label} title={item.note}><span className={`hr-wi-icon is-${item.tone}`}><Icon name={item.icon} /></span><div><span>{item.label}</span><strong className={item.value == null ? "is-unavailable" : ""}>{display(item.value)}</strong></div>{item.value != null && active > 0 && <small>{ratio(item.value, active)}%</small>}</div>)}</div>
@@ -507,7 +481,7 @@ export default function HRCommandCenterView({
         </div>
       </Panel>
     </div>
-    <HiringProgressPanels navigate={navigate} refreshKey={payrollRefreshKey} />
+    <HiringProgressPanel navigate={navigate} progress={hiring} />
     <div className="hr-wi-grid hr-wi-middle-grid">
       <Panel title="Attendance pattern" subtitle="Observed records · Missing days remain unavailable" icon="ChartBarIcon" action={<div className="hr-wi-tabs" role="group" aria-label="Attendance history period">{[[1, "Today"], [7, "7 days"], [30, "30 days"]].map(([days, label]) => <button type="button" key={days} aria-pressed={period === days} onClick={() => setPeriod(days)}>{label}</button>)}</div>}>
         <AttendanceChart points={chartPoints} loading={loading} />
@@ -538,15 +512,5 @@ export default function HRCommandCenterView({
         </div>}
       </Panel>
     </div>}
-    <div className="hr-wi-grid hr-wi-bottom-grid">
-      <Panel title="Workforce readiness by department" subtitle="Current attendance status and exceptions · Evidence: attendance records" icon="BuildingOffice2Icon">
-        <div className="hr-wi-table-wrap"><table><thead><tr><th>Department</th><th>Present</th><th>Exceptions</th><th>Data coverage</th><th className="hr-wi-right">Next action</th></tr></thead><tbody>{departments.length ? departments.map(row => <tr key={row.department}><td>{row.department}</td><td>{row.present ?? "—"}</td><td className={row.late > 0 ? "hr-wi-warning" : ""}>{row.late == null ? "Unavailable" : `${row.late} late`}</td><td className="hr-wi-muted">{row.coverage}</td><td className="hr-wi-right"><ReviewButton onClick={() => navigate("/hr/employees?tab=timesheet")} label={`Review ${row.department} attendance`} /></td></tr>) : <EmptyRow colSpan={5}>{loading ? "Loading department records…" : "Department attendance evidence unavailable."}</EmptyRow>}</tbody></table></div>
-      </Panel>
-      <div ref={decisionRef} tabIndex={-1} className="hr-wi-decision-region"><Panel title="Decision queue" subtitle="Key items requiring human review · Based on current data" icon="ClipboardDocumentCheckIcon">
-        <div className="hr-wi-table-wrap"><table><thead><tr><th>Item</th><th>Count</th><th>Owner</th><th className="hr-wi-right">Next action</th></tr></thead><tbody>{decisionItems.map(item => <tr key={item.label}><td>{item.label}</td><td><strong>{display(item.count)}</strong></td><td>HR Team</td><td className="hr-wi-right"><ReviewButton onClick={() => navigate(item.route)} label={`Review ${item.label.toLowerCase()}`} /></td></tr>)}</tbody></table></div>
-      </Panel></div>
-    </div>
-    {notice && !noticeDismissed && <aside className="hr-wi-notice" aria-label="HR actions requiring review"><Icon name="ExclamationTriangleIcon" /><div><strong>{display(dashboardActions)} HR actions due</strong><p>{notice.count} {notice.detail}.</p><small>{notice.source} · HR Team</small><div className="hr-wi-notice-footer"><div><button type="button" aria-label="Previous HR action" disabled={actionItems.length < 2} onClick={() => setNoticeIndex(value => (value + actionItems.length - 1) % actionItems.length)}><Icon name="ChevronLeftIcon" /></button><span>{noticeIndex % actionItems.length + 1} of {actionItems.length}</span><button type="button" aria-label="Next HR action" disabled={actionItems.length < 2} onClick={() => setNoticeIndex(value => (value + 1) % actionItems.length)}><Icon name="ChevronRightIcon" /></button></div><Button primary onClick={() => navigate(notice.route)}>Review</Button></div></div><button type="button" className="hr-wi-notice-close" aria-label="Dismiss HR reminder" onClick={() => setNoticeDismissed(true)}><Icon name="XMarkIcon" /></button></aside>}
   </div>;
 }
-
