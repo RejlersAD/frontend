@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { actionAge, clearFocus, defaultView, hasFocus, readSelection, readView, registerLink, toggleFocus, viewParams, writeView } from '../src/pages/Procurement/procurementDashboardModel.js'
-import { chartMonth, issuedIn, overviewRows, projectRows } from '../src/pages/Procurement/purchaseOrderAnalysisModel.js'
+import { chartMonth, overviewRows, valueRows } from '../src/pages/Procurement/purchaseOrderAnalysisModel.js'
 
 const roundTrip = view => readView(`?${writeView(view, 2026)}`, 2026)
 
@@ -45,15 +45,16 @@ test('issued orders are counted per day, month and year without inventing figure
   assert.equal(days.length, 28)
   assert.deepEqual(days.slice(0, 5).map(item => [item.order_count, item.cumulative_amount]), [[0, '10'], [2, '20'], [0, '20'], [1, null], [0, null]])
   assert.equal(chartMonth(report, { ...view, month: '2026-01' }), '2026-01')
-  assert.deepEqual(['day', 'month', 'year'].map(grain => issuedIn(report, grain, view)).map(item => [item.key, item.count]), [['2026-03-05', 0], ['2026-03', 0], ['2026', 4]])
 })
 
 test('chosen projects narrow the list, and a choice that disappears never hides everything', () => {
   const row = (id, project, amount) => ({ project_id: id, project, name: project, amount })
   const report = { order_analysis: { projects: [row('b', 'P10', '5'), row('a', 'P2', '3'), row(null, 'No project linked', '1')] }, issued_periods: { projects: { month: [row('a', 'P2', '3')], day: [], year: [row('c', 'P3', '9')] } } }
-  assert.deepEqual(projectRows(report, '', []).options.map(option => option.label), ['P2', 'P3', 'P10', 'No project linked'])
-  assert.deepEqual(projectRows(report, '', ['a', 'none']).rows.map(item => item.project), ['P2', 'No project linked'])
-  assert.deepEqual([projectRows(report, 'month', ['b']).rows.length, projectRows(report, 'month', ['b']).total], [0, 1])
-  assert.equal(projectRows(report, '', ['gone']).rows.length, 3)
-  assert.deepEqual(projectRows({}, 'day', []), { rows: [], total: 0, active: [], options: [] })
+  assert.deepEqual(valueRows(report, 'project', '', []).options.map(option => option.label), ['P2', 'P3', 'P10', 'No project linked'])
+  assert.deepEqual(valueRows(report, 'project', '', ['a', 'none']).rows.map(item => item.project), ['P2', 'No project linked'])
+  assert.deepEqual([valueRows(report, 'project', 'month', ['b']).rows.length, valueRows(report, 'project', 'month', ['b']).total], [0, 1])
+  assert.equal(valueRows(report, 'project', '', ['gone']).rows.length, 3)
+  const services = { order_analysis: { services: [{ service_id: null, service: 'None recorded', amount: '2' }, { service_id: 'scan', service: 'Scan', amount: '1' }] } }
+  assert.deepEqual(valueRows(services, 'service', '', ['none']).rows.map(item => item.label), ['None recorded'])
+  assert.deepEqual(valueRows({}, 'project', 'day', []), { rows: [], total: 0, active: [], options: [] })
 })

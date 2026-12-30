@@ -3,7 +3,7 @@ import PropTypes from 'prop-types'
 import { Link } from 'react-router-dom'
 import { dayLabel, monthLabel } from './procurementDashboardModel'
 import ProjectPicker from './ProjectPicker'
-import { GRAINS, ORDER_SORTS, issuedIn, projectKey, projectRows, sortOrders } from './purchaseOrderAnalysisModel'
+import { GRAINS, ORDER_SORTS, VALUE_KINDS, sortOrders, valueRows } from './purchaseOrderAnalysisModel'
 import './PurchaseOrderAnalysis.css'
 
 const PREVIEW = 10
@@ -17,39 +17,42 @@ GrainSelect.propTypes = { label: PropTypes.string.isRequired, value: PropTypes.s
 const periodNote = (grain, key) => !grain || !key ? 'In the selected period' : grain === 'day' ? dayLabel(key) : grain === 'month' ? monthLabel(key) : `Year ${key}`
 
 /** Management overview laid out as the Procurement department asked for it. */
-export default function PurchaseOrderAnalysis({ report, view, ready, loading, issuedBy, onIssuedBy, onOpenOrders, onProject, overview }) {
+export default function PurchaseOrderAnalysis({ report, ready, loading, onProject, onSupplier, overview }) {
   const [sort, setSort] = useState('cycle_days'), [expanded, setExpanded] = useState(false)
-  const [projectsBy, setProjectsBy] = useState(''), [chosen, setChosen] = useState([])
+  const [valueBy, setValueBy] = useState('project'), [valuesIn, setValuesIn] = useState(''), [chosen, setChosen] = useState({ project: [], supplier: [], service: [] })
   const analysis = ready ? report.order_analysis : null
   const { savings = {} } = analysis || {}
   const total = analysis?.order_count || 0
   const rows = sortOrders(analysis?.orders || [], sort), visible = expanded ? rows : rows.slice(0, PREVIEW)
   const waiting = loading ? 'Loading purchase orders…' : analysis ? 'No purchase orders have been issued in this view.' : 'Purchase order analysis is not available.'
   const budgetNote = !analysis || !total ? 'Budget minus PO value' : `${count(savings.comparable_orders)} of ${orders(total)} can be compared with a budget`
-  const issued = analysis && issuedBy ? issuedIn(report, issuedBy, view) : { count: total, view }
-  const issuedNote = periodNote(issuedBy, issued.key)
-  const projects = projectRows(ready ? report : {}, projectsBy, chosen)
-  const projectNote = `${periodNote(projectsBy, report.issued_periods?.current?.[projectsBy])}${projects.active.length && projects.total ? ` · showing ${projects.rows.length} of ${projects.total} projects` : ''}`
+  const access = report.access || {}
+  // Names of suppliers and services are sent only to people who may open those records.
+  const kinds = Object.keys(VALUE_KINDS).filter(kind => kind === 'project' || !ready || (kind === 'supplier' ? access.suppliers : access.requisitions || access.orders))
+  const kind = kinds.includes(valueBy) ? valueBy : 'project', { plural } = VALUE_KINDS[kind]
+  const values = valueRows(ready ? report : {}, kind, valuesIn, chosen[kind])
+  const valuesPeriod = periodNote(valuesIn, report.issued_periods?.current?.[valuesIn]), valuesTitle = `PO value by ${kind}`
+  const open = { project: onProject, supplier: onSupplier }[kind]
   const cards = [
     ['Total PO value', !analysis ? '—' : analysis.amount == null ? 'Unavailable' : aed(analysis.amount), analysis && analysis.amount == null ? 'A Finance exchange rate is missing' : 'Issued POs, drafts excluded'],
     ['Budget savings', aed(savings.amount), budgetNote],
     ['Savings %', savings.percent == null ? '—' : `${savings.percent}%`, 'Share of the approved budget'],
-    ['POs issued', analysis ? count(issued.count) : '—', issuedNote, issued.count ? onOpenOrders && (() => onOpenOrders(issued.view)) : undefined],
   ]
 
   return <>
     <section className="proc-kpi-cards" aria-label="Key figures">
-      {cards.map(([label, value, note, open]) => <article key={label} className="proc-kpi-card">{label === 'POs issued' ? <div className="proc-kpi-card-head"><h2>{label}</h2><GrainSelect label="Count POs issued" value={issuedBy} onChange={onIssuedBy} /></div> : <h2>{label}</h2>}{open ? <button type="button" onClick={open} aria-label={`${label}: ${value}. Show records`}>{value}</button> : <strong>{value}</strong>}<p>{note}</p></article>)}
+      {cards.map(([label, value, note]) => <article key={label} className="proc-kpi-card"><h2>{label}</h2><strong>{value}</strong><p>{note}</p></article>)}
     </section>
 
     <div className="proc-layout-row">
       {overview}
-      <section className="proc-kpi-card" aria-label="PO value by project">
-        <div className="proc-kpi-heading"><div><h2 className="proc-kpi-title">PO value by project</h2><p>{projectNote}</p></div>
-          <div className="proc-kpi-controls"><ProjectPicker options={projects.options} chosen={projects.active} onChange={setChosen} /><GrainSelect label="Show project values" value={projectsBy} onChange={setProjectsBy} /></div></div>
-        {projects.rows.length ? <ul className="proc-kpi-projects">{projects.rows.map(row => <li key={projectKey(row)}>
-          <span>{row.project_id ? <button type="button" title={row.name} onClick={() => onProject(row.project_id)} aria-label={`Filter by project ${row.project}`}>{row.project}</button> : row.project}</span><strong>{aed(row.amount)}</strong><Bar percent={row.percent} />
-        </li>)}</ul> : <p className="proc-overview-empty">{analysis && !loading && (projects.active.length || projectsBy) ? `No purchase orders have been issued ${projectsBy ? `in ${projectNote.split(' · ')[0]}` : 'in the selected period'}${projects.active.length ? ' for the chosen projects' : ''}.`.replace(/in (?=\d)/, 'on ') : waiting}</p>}
+      <section className="proc-kpi-card" aria-label={valuesTitle}>
+        <div className="proc-kpi-heading"><div><h2 className="proc-kpi-title">{valuesTitle}</h2><p>{valuesPeriod}{values.active.length > 0 && values.total > 0 && ` · showing ${values.rows.length} of ${values.total} ${plural}`}</p></div>
+          {kinds.length > 1 && <div className="proc-overview-segmented proc-kpi-kinds" role="group" aria-label="Show PO value by">{kinds.map(item => <button key={item} type="button" aria-pressed={kind === item} onClick={() => setValueBy(item)}>{item[0].toUpperCase() + item.slice(1)}</button>)}</div>}
+          <div className="proc-kpi-controls"><ProjectPicker key={kind} noun={kind} plural={plural} options={values.options} chosen={values.active} onChange={next => setChosen({ ...chosen, [kind]: next })} /><GrainSelect label="Show values for" value={valuesIn} onChange={setValuesIn} /></div></div>
+        {values.rows.length ? <ul className="proc-kpi-projects">{values.rows.map(row => <li key={row.key}>
+          <span title={row.name || row.label}>{open && row.key !== 'none' ? <button type="button" onClick={() => open(row.key)} aria-label={`Filter by ${kind} ${row.label}`}>{row.label}</button> : row.label}</span><strong title={orders(row.order_count)}>{aed(row.amount)}</strong><Bar percent={row.percent} />
+        </li>)}</ul> : <p className="proc-overview-empty">{analysis && !loading && (values.active.length || valuesIn) ? `No purchase orders have been issued ${valuesIn === 'day' ? `on ${valuesPeriod}` : `in ${valuesIn ? valuesPeriod.replace('Year ', '') : 'the selected period'}`}${values.active.length ? ` for the chosen ${plural}` : ''}.` : waiting}</p>}
       </section>
     </div>
 
@@ -65,4 +68,4 @@ export default function PurchaseOrderAnalysis({ report, view, ready, loading, is
     </section>
   </>
 }
-PurchaseOrderAnalysis.propTypes = { report: PropTypes.object.isRequired, view: PropTypes.object.isRequired, issuedBy: PropTypes.string.isRequired, onIssuedBy: PropTypes.func.isRequired, ready: PropTypes.bool.isRequired, loading: PropTypes.bool, onOpenOrders: PropTypes.func, onProject: PropTypes.func.isRequired, overview: PropTypes.node }
+PurchaseOrderAnalysis.propTypes = { report: PropTypes.object.isRequired, ready: PropTypes.bool.isRequired, loading: PropTypes.bool, onProject: PropTypes.func.isRequired, onSupplier: PropTypes.func.isRequired, overview: PropTypes.node }

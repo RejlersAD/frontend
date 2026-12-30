@@ -36,24 +36,23 @@ export function overviewRows(report, grain, view) {
   })
 }
 
-/** Projects of one grain, narrowed to the chosen ones, and every project that can be chosen. */
-export const projectKey = row => row.project_id || 'none'
-export function projectRows(report, grain, chosen) {
-  const periods = report.issued_periods?.projects || {}, all = report.order_analysis?.projects || []
-  const rows = (grain ? periods[grain] : all) || []
-  const options = new Map([...all, ...Object.values(periods).flat()].map(row => [projectKey(row), { key: projectKey(row), label: row.project, name: row.name }]))
+// What the PO value section can list: the server's list, and the fields that identify and name a row.
+export const VALUE_KINDS = {
+  project: { list: 'projects', plural: 'projects', id: 'project_id' },
+  supplier: { list: 'suppliers', plural: 'suppliers', id: 'supplier_id' },
+  service: { list: 'services', plural: 'services', id: 'service_id' },
+}
+
+/** Rows of one kind and grain, narrowed to the chosen ones, and everything that can be chosen. */
+export function valueRows(report, kind, grain, chosen) {
+  const { list, id } = VALUE_KINDS[kind], read = row => ({ ...row, key: row[id] || 'none', label: row[kind] })
+  const periods = report.issued_periods?.[list] || {}, all = report.order_analysis?.[list] || []
+  const rows = ((grain ? periods[grain] : all) || []).map(read)
+  const options = new Map([...all, ...Object.values(periods).flat()].map(read).map(({ key, label, name }) => [key, { key, label, name }]))
   // A choice that has left the figures is ignored, so the list can never be stuck on nothing.
   const active = chosen.filter(key => options.has(key))
   return {
-    rows: active.length ? rows.filter(row => active.includes(projectKey(row))) : rows, total: rows.length, active,
+    rows: active.length ? rows.filter(row => active.includes(row.key)) : rows, total: rows.length, active,
     options: [...options.values()].sort((a, b) => (a.key === 'none') - (b.key === 'none') || a.label.localeCompare(b.label, 'en', { numeric: true })),
   }
-}
-
-/** Issued POs in the server's current day, month or year, with the view that lists exactly them. */
-export function issuedIn(report, grain, view) {
-  const { day = '', month = '', year = '' } = report.issued_periods?.current || {}
-  if (grain === 'day') return { key: day, count: days(report).find(row => row.day === day)?.order_count || 0, view: { ...view, day, month: '' } }
-  if (grain === 'month') return { key: month, count: months(report).find(row => row.month === month)?.order_count || 0, view: { ...view, day: '', month } }
-  return { key: year, count: years(report).find(row => row.year === year)?.order_count || 0, view: { ...view, day: '', month: '', period_start: `${year}-01-01`, period_end: `${year}-12-31` } }
 }

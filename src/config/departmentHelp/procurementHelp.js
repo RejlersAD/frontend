@@ -6,14 +6,13 @@ const access = area => `Staff with ${area} access. If a button is missing or gre
 export const PROCUREMENT_HELP_ARTICLES = [
   guide({
     id: 'procurement-dashboard', title: 'Procurement overview', summary: 'PO value, savings, cycle time and suppliers at a glance.',
-    purpose: 'The starting page for Procurement. It shows PO value, budget savings, how quickly approved requisitions become purchase orders, supplier ICV scores and supplier status for the projects and period you choose.',
+    purpose: 'The starting page for Procurement. It shows PO value, budget savings, PO value by project, supplier and service, supplier ICV scores and supplier status for the projects and period you choose.',
     who: access('Procurement'),
     steps: [
       'Choose the period, the project and, if you need it, a range of supplier ICV scores.',
-      'On POs issued, choose Daily, Monthly or Yearly to count the orders of that day, month or year.',
       'Press More filters to report on your projects, a department or your own dates.',
       'Press Needs action to see the open work.',
-      'In PO value by project, choose which projects to list, and whether to show the day, month or year.',
+      'In PO value by project, press Supplier or Service to change the list. Then choose what to list, and whether to show the day, month or year.',
       'In PO Overview, choose Daily, Monthly or Yearly, then press a bar to filter the page by it.',
       'Press Open in register or View all suppliers to see the records behind the figures.',
       'Press Clear filters to return to the full report.',
@@ -36,6 +35,7 @@ export const PROCUREMENT_HELP_ARTICLES = [
     problems: [
       ['Could not update', 'The page is showing the last figures it received. Check your connection, then press Refresh report.'],
       ['A saving shows a dash', 'The PO has no linked requisition with a budget in AED, or several orders share that requisition.'],
+      ['The same service is listed twice', 'Services come from the Product/Service text of the requisition. Use the same wording on each requisition to count them together.'],
       ['A cycle time shows a dash', 'The requisition approval date or the PO issue date is not recorded.'],
       ['An ICV score shows a dash', 'No ICV score is recorded for that supplier. Add it in Vendors.'],
       ['PO values unavailable: an approved FX rate is missing', 'Finance must add the exchange rate for that currency.'],
@@ -122,6 +122,7 @@ export const PROCUREMENT_HELP_ARTICLES = [
     buttons: [
       ['Save', 'Saves your work without sending it for approval. Drafts are also saved automatically.'],
       ['Send for Approval', 'Sends the recommendation to the approvers.'],
+      ['Create PO', 'On the last step. Once the recommendation is approved, copies its details into a new draft purchase order and opens it.'],
       ['Record signed PDF', 'Attaches a signed copy. RADAI checks that it matches the PR number.'],
       ['Create New (project / department)', 'Adds a project or department reference that is not in the list.'],
       ['PO Applicable?', 'Choose No when the purchase does not need a purchase order.'],

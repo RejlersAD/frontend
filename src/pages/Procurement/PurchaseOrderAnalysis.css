@@ -1,33 +1,26 @@
 .proc-overview-heading h1 { white-space: nowrap; }
 .proc-overview-eyebrow { margin: 0; color: #0b766d !important; font-size: 11px !important; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
-.proc-kpi-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--proc-overview-gap); }
+.proc-kpi-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--proc-overview-gap); }
 .proc-kpi-card { display: flex; flex-direction: column; min-width: 0; padding: 14px var(--proc-overview-inset); border: 1px solid var(--proc-overview-border); border-radius: var(--proc-overview-radius); background: #fff; }
 .proc-kpi-card h2 { margin: 0; color: var(--proc-overview-muted); font-size: 12px; font-weight: 500; line-height: 18px; }
 .proc-kpi-card h2.proc-kpi-title { color: var(--proc-overview-ink); font-size: 15px; font-weight: 650; line-height: 21px; }
 .proc-kpi-card p { margin: 0; color: var(--proc-overview-muted); font-size: 11px; line-height: 17px; }
-.proc-kpi-card > strong, .proc-overview-workspace .proc-kpi-cards button { display: block; align-self: flex-start; margin: 2px 0; color: var(--proc-overview-ink); font-size: 24px; font-weight: 700; line-height: 31px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
-.proc-kpi-cards button:hover, .proc-kpi-projects button:hover { color: var(--proc-overview-blue); text-decoration: underline; text-underline-offset: 3px; }
-.proc-kpi-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 18px; }
-.proc-kpi-card-head select { height: 26px; max-width: 96px; margin-right: -6px; border: 1px solid var(--proc-overview-border); border-radius: 5px; padding: 0 4px; background: #fff; color: var(--proc-overview-ink); font-size: 11px; font-weight: 600; }
+.proc-kpi-card > strong { display: block; align-self: flex-start; margin: 2px 0; color: var(--proc-overview-ink); font-size: 24px; font-weight: 700; line-height: 31px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
+.proc-kpi-projects button:hover { color: var(--proc-overview-blue); text-decoration: underline; text-underline-offset: 3px; }
 .proc-kpi-table small { font-size: 10px; }
 .proc-kpi-bar { display: block; flex: none; height: 8px; margin: 5px 0; border-radius: 4px; background: #e2e8f0; overflow: hidden; }
 .proc-kpi-bar > span { display: block; height: 100%; border-radius: 4px; background: #0d9488; }
-.proc-compliance { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 8px 28px; padding: 14px var(--proc-overview-inset); border-top: 1px solid var(--proc-overview-border); background: #f8fafd; }
-.proc-compliance h3 { margin: 0; font-size: 14px; font-weight: 650; line-height: 20px; }
-.proc-compliance p { margin: 0; color: var(--proc-overview-muted); font-size: 11px; line-height: 17px; }
-.proc-compliance > strong { font-size: 24px; font-weight: 700; line-height: 31px; letter-spacing: -.4px; font-variant-numeric: tabular-nums; }
-.proc-compliance.is-met :is(b, strong) { color: #14693a; }
-.proc-compliance.is-late :is(b, strong) { color: #9a4b00; }
-.proc-compliance.is-late .proc-kpi-bar > span { background: #d97706; }
-.proc-compliance-meter { position: relative; }
-.proc-compliance-meter > i { position: absolute; top: 1px; width: 2px; height: 16px; border-radius: 1px; background: var(--proc-overview-ink); }
 .proc-kpi-projects { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 4px 28px; margin: 6px 0 0; padding: 0; list-style: none; }
 .proc-kpi-projects { flex: 1 1 0; align-content: start; min-height: 190px; overflow-y: auto; }
 .proc-layout-row .proc-kpi-heading { flex: none; }
 .proc-layout-row .proc-kpi-controls { flex: 1 1 210px; }
+.proc-kpi-kinds { flex: 1 1 100%; }
+.proc-kpi-kinds button { flex: 1; }
 .proc-layout-row .proc-picker { flex: 1 1 110px; min-width: 0; }
 .proc-layout-row .proc-picker-trigger { width: 100%; min-width: 0; max-width: none; }
 .proc-kpi-projects li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.proc-kpi-projects li > span:first-child { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.proc-kpi-projects li button { text-align: left; }
 .proc-kpi-projects .proc-kpi-bar { grid-column: 1 / -1; }
 .proc-kpi-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .proc-kpi-controls { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -57,17 +50,12 @@
 .proc-kpi-table .is-late { color: #b4232f; font-weight: 600; }
 .proc-kpi-table .is-met { color: #14693a; font-weight: 600; }
 @container (max-width: 860px) {
-  .proc-kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container (max-width: 860px) {
   .proc-kpi-projects { flex: none; min-height: 0; max-height: 260px; }
   .proc-layout-row .proc-kpi-controls { flex: 0 1 260px; }
 }
-@container (max-width: 640px) {
-  .proc-compliance { grid-template-columns: minmax(0, 1fr) auto; }
-  .proc-compliance-meter { grid-column: 1 / -1; }
-}
 @container (max-width: 520px) {
+  .proc-kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .proc-kpi-cards > :first-child { grid-column: 1 / -1; }
   .proc-picker-panel { right: auto; left: 0; }
-  .proc-kpi-card > strong, .proc-overview-workspace .proc-kpi-cards button { font-size: 18px; line-height: 25px; }
+  .proc-kpi-card > strong { font-size: 18px; line-height: 25px; }
 }

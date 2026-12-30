@@ -16,22 +16,6 @@ function ChartTooltip({ active, payload }) {
 }
 ChartTooltip.propTypes = { active: PropTypes.bool, payload: PropTypes.array }
 
-/** How many issued POs met the PR-to-PO target; the line on the bar marks the target. */
-function Compliance({ analysis }) {
-  const { percent = null, target_percent: target = 90, target_days: days = 10, within_target: within, measured_orders: measured } = analysis?.compliance || {}
-  const state = percent == null ? '' : percent >= target ? 'is-met' : 'is-late'
-  return <section className={`proc-compliance ${state}`} aria-label="PR to PO compliance">
-    <div><h3>PR <span aria-hidden="true">→</span><span className="proc-overview-sr-only">to</span> PO compliance</h3><p>Target: ≥{target}% issued within {days} working days</p></div>
-    <strong>{percent == null ? '—' : `${percent}%`}</strong>
-    <div className="proc-compliance-meter">
-      <span className="proc-kpi-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, Math.max(0, percent || 0))}%` }} /></span>
-      <i style={{ left: `${target}%` }} aria-hidden="true" />
-      <p>{measured ? <><b>{percent >= target ? 'Target met' : 'Below target'}</b> · {number(within)} of {orders(measured)} within target</> : analysis?.order_count ? 'No PO has both an approval and an issue date yet.' : 'No issued POs to measure in this view.'}</p>
-    </div>
-  </section>
-}
-Compliance.propTypes = { analysis: PropTypes.object }
-
 /** Issued purchase orders per day, month or year. Choosing a bar filters the page. */
 export default function PurchaseOrderOverview({ report, view, year, ready, loading, grain, onGrain, onDay, onMonth, onYear, footerLink }) {
   const [measure, setMeasure] = useState('amount')
@@ -62,7 +46,6 @@ export default function PurchaseOrderOverview({ report, view, year, ready, loadi
     </div>
     <dl className="proc-overview-totals">
       <div><dt>PO value</dt><dd>{analysis ? aed(analysis.amount, 'compact') : '—'}</dd></div>
-      <div><dt>POs issued</dt><dd>{analysis ? number(analysis.order_count) : '—'}</dd></div>
       <div><dt>Average ICV score</dt><dd>{icv?.average == null ? '—' : `${icv.average}%`}{icv && analysis.order_count > 0 && <small>{number(icv.scored_orders)} of {orders(analysis.order_count)} with a score</small>}</dd></div>
     </dl>
     {empty ? <p className="proc-overview-empty">{empty}</p> : <div className="proc-overview-chart" role="img" aria-label={`${subtitle}. ${rows.filter(row => row.order_count).map(row => `${row.fullLabel}: ${aed(row.amount)}, ${orders(row.order_count)}`).join('; ')}`}>
@@ -87,7 +70,6 @@ export default function PurchaseOrderOverview({ report, view, year, ready, loadi
       </div>
       {footerLink}
     </div>
-    <Compliance analysis={analysis} />
   </section>
 }
 PurchaseOrderOverview.propTypes = {

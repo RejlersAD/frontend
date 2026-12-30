@@ -120,7 +120,8 @@
 .proc-overview-controls-strip strong { color: #163967; font-size: 13px; line-height: 17px; font-weight: 650; }
 .proc-overview-controls-strip small { grid-column: 1 / -1; font-size: 10px; line-height: 13px; }
 /* Main section on the left, its companion on the right; they share one height. */
-.proc-layout-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--proc-overview-gap); }
+/* The companion is exactly as wide as the last key figure above it. */
+.proc-layout-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, calc((100% - 2 * var(--proc-overview-gap)) / 3)); gap: var(--proc-overview-gap); }
 .proc-overview-controls-details { border: 1px solid var(--proc-overview-border); border-radius: var(--proc-overview-radius); background: white; }
 .proc-overview-controls-details:not([open]) { border-color: transparent; background: transparent; }
 .proc-overview-controls-details > summary { padding: 6px var(--proc-overview-inset); color: var(--proc-overview-muted); font-size: 11px; }
@@ -193,10 +194,6 @@
 .proc-quick footer a { width: 100%; }
 
 /* Sections follow the width left beside the sidebar, not the width of the screen. */
-@container (min-width: 1240px) {
-  /* The companion is exactly as wide as the last key figure above it. */
-  .proc-layout-row { grid-template-columns: minmax(0, 3fr) minmax(0, calc((100% - 3 * var(--proc-overview-gap)) / 4)); }
-}
 @container (max-width: 860px) {
   .proc-layout-row { grid-template-columns: minmax(0, 1fr); }
 }

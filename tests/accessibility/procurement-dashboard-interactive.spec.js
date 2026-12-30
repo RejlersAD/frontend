@@ -30,23 +30,28 @@ const orderAnalysis = (rows, access) => {
   return {
     order_count: rows.length, amount: String(total), savings, compliance,
     icv: { average: rows.some(row => ICV[row[2]]) ? 42.5 : null, scored_orders: rows.filter(row => ICV[row[2]]).length },
-    projects: projectValues(rows),
+    projects: projectValues(rows), services: serviceValues(rows),
     months: rows.length ? [{ month: '2026-01', order_count: rows.length, amount: String(total), savings, compliance }] : [],
     orders: access.orders ? rows.map(row => ({ id: row[0], record: row[1], title: `Title ${row[1]}`, project: PROJECTS[row[2]][1], supplier: row[3], status: LABELS[row[5]], po_date: `${row[4]}-10`, requisition: null, value: String(row[6]), budget: BUDGETS[row[0]] ? String(BUDGETS[row[0]]) : null, saving: BUDGETS[row[0]] ? String(BUDGETS[row[0]] - row[6]) : null, requisition_approved_on: null, issued_on: null, cycle_days: CYCLES[row[0]] ?? null, within_target: CYCLES[row[0]] == null ? null : CYCLES[row[0]] <= 10, icv_percent: ICV[row[2]] ? '42.50' : null, icv_expiry: ICV[row[2]] ? '2020-01-01' : null, icv_status: ICV[row[2]] ? 'Expired' : 'Not recorded', href: `/procurement/orders/${row[0]}` })) : [],
-    suppliers: access.suppliers && rows.length ? [{ supplier: rows[0][3], order_count: rows.length, amount: String(total), icv_percent: '42.50', icv_expiry: '2020-01-01', icv_status: 'Expired' }] : [],
+    suppliers: access.suppliers && rows.length ? supplierValues(rows) : [],
   }
 }
 
 const PROJECTS = { s1: ['p1', 'RAD', 'Project RAD'], s2: ['p2', 'RIN', 'Project RIN'] }
 const projectValues = rows => Object.entries(PROJECTS).map(([supplier, [id, code, name]]) => [rows.filter(row => row[2] === supplier), id, code, name]).filter(([own]) => own.length)
   .map(([own, id, code, name]) => ({ project_id: id, project: code, name, order_count: own.length, amount: String(sum(own)), percent: sum(own) / sum(rows) * 100 }))
+const grouped = (rows, id, name) => [...new Set(rows.map(id))].map(key => rows.filter(row => id(row) === key)).map(own => ({ ...name(own[0]), order_count: own.length, amount: String(sum(own)), percent: sum(own) / sum(rows) * 100 })).sort((a, b) => b.amount - a.amount)
+const supplierValues = rows => grouped(rows, row => row[2], row => ({ supplier_id: row[2], supplier: row[3] }))
+const SERVICES = { o1: 'Annual renewal of the 3D modelling software, single network licence, for all project teams in Abu Dhabi and offshore', o2: 'Laser scan' }
+const serviceValues = rows => grouped(rows, row => SERVICES[row[0]] || '', row => ({ service_id: SERVICES[row[0]]?.toLowerCase() || null, service: SERVICES[row[0]] || 'No product or service recorded' }))
 const issuedPeriods = (rows, query) => {
   const day = query.day || '2026-09-15', month = query.month || day.slice(0, 7)
   let running = 0
   const group = (key, buckets) => buckets.map(([bucket, own]) => { running += sum(own); return { [key]: bucket, amount: String(sum(own)), order_count: own.length, cumulative_amount: String(running) } })
   const days = group('day', [...new Set(rows.map(poDate))].sort().map(day => [day, rows.filter(row => poDate(row) === day)]))
   running = 0
-  return { current: { day, month, year: '2026' }, projects: { day: projectValues(rows.filter(row => poDate(row) === day)), month: projectValues(rows.filter(row => row[4] === month)), year: projectValues(rows) }, days, years: group('year', [['2025', rows.slice(0, 1)], ['2026', rows]]) }
+  const each = values => ({ day: values(rows.filter(row => poDate(row) === day)), month: values(rows.filter(row => row[4] === month)), year: values(rows) })
+  return { current: { day, month, year: '2026' }, projects: each(projectValues), suppliers: each(supplierValues), services: each(serviceValues), days, years: group('year', [['2025', rows.slice(0, 1)], ['2026', rows]]) }
 }
 
 const report = (query, access) => {
@@ -166,32 +171,17 @@ test('issued orders can be counted and filtered by day, month, year and ICV scor
   await page.setViewportSize({ width: 1672, height: 1200 })
   const state = await open(page)
   await ready(page)
-  const figures = page.getByRole('region', { name: 'Key figures' }), overview = page.getByRole('region', { name: 'PO Overview' })
-  const count = page.getByLabel('Count POs issued'), bars = overview.locator('.recharts-bar-rectangle path')
+  const overview = page.getByRole('region', { name: 'PO Overview' })
+  const bars = overview.locator('.recharts-bar-rectangle path')
   await expect(overview).toContainText('42.5%')
   await expect(overview).toContainText('2 of 3 POs with a score')
   await expect(page.getByRole('region', { name: 'Purchase order table' })).toContainText('42.5% expired')
 
-  // The card counts the current day, month or year and the chart follows it.
-  await count.selectOption('day')
-  await expect(figures).toContainText('15 September 2026')
-  await expect(overview).toContainText('by day, February 2026')
-  await count.selectOption('month')
-  await expect(figures).toContainText('September 2026')
-  await count.selectOption('year')
-  await expect(figures.getByRole('button', { name: 'POs issued: 3. Show records' })).toBeVisible()
-  await expect(bars).toHaveCount(2)
-
-  // A day filters the page, and its number opens exactly its orders.
+  // A day filters the page.
   await overview.getByRole('button', { name: 'Daily' }).click()
   await overview.getByLabel('Filter by day').fill('2026-02-10')
   await expect(spent(page)).toHaveText('AED 140,000')
   expect(new URL(page.url()).search).toBe('?day=2026-02-10')
-  await count.selectOption('day')
-  await figures.getByRole('button', { name: 'POs issued: 2. Show records' }).click()
-  await expect(page.getByRole('dialog').getByRole('listitem')).toHaveCount(2)
-  expect(state.records.at(-1)).toMatchObject({ set: 'issued_orders', day: '2026-02-10' })
-  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Day: 10 February 2026. Remove filter' }).click()
   await ready(page)
   await bars.first().click()
@@ -220,7 +210,7 @@ test('PO value by project can be narrowed to projects and to a day, month or yea
   await expect(names).toHaveText([/RAD.*200,000/, /RIN.*60,000/])
   const requests = state.dashboard.length
 
-  await card.getByRole('button', { name: 'Projects shown: All projects' }).click()
+  await card.getByRole('button', { name: 'Showing: All projects' }).click()
   await page.getByRole('checkbox', { name: /RIN/ }).check()
   await axe(page, '.proc-picker')
   await page.screenshot({ path: info.outputPath('project-picker.png') })
@@ -229,28 +219,67 @@ test('PO value by project can be narrowed to projects and to a day, month or yea
   await page.screenshot({ path: info.outputPath('project-picker-phone.png') })
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.keyboard.press('Escape')
-  await expect(card.getByRole('button', { name: 'Projects shown: RIN' })).toBeFocused()
+  await expect(card.getByRole('button', { name: 'Showing: RIN' })).toBeFocused()
   await expect(names).toHaveText([/RIN.*60,000/])
   await expect(card).toContainText('showing 1 of 2 projects')
 
-  await card.getByLabel('Show project values').selectOption('month')
+  await card.getByLabel('Show values for').selectOption('month')
   await expect(card).toContainText('No purchase orders have been issued in September 2026 for the chosen projects.')
-  await card.getByLabel('Show project values').selectOption('day')
+  await card.getByLabel('Show values for').selectOption('day')
   await expect(card).toContainText('issued on 15 September 2026')
-  await card.getByLabel('Show project values').selectOption('year')
+  await card.getByLabel('Show values for').selectOption('year')
   await expect(names).toHaveCount(1)
   // Only this section changed: the totals stay and nothing was asked of the server.
   await expect(spent(page)).toHaveText('AED 260,000')
   expect(state.dashboard.length).toBe(requests)
 
   // It also follows the page filters.
-  await card.getByLabel('Show project values').selectOption('month')
+  await card.getByLabel('Show values for').selectOption('month')
   await page.getByLabel('Filter by month').selectOption('2026-02')
   await expect(card).toContainText('February 2026')
   await expect(names).toHaveText([/RIN.*60,000/])
-  await card.getByRole('button', { name: 'Projects shown: RIN' }).click()
+  await card.getByRole('button', { name: 'Showing: RIN' }).click()
   await page.getByRole('button', { name: 'Show all projects' }).click()
   await expect(names).toHaveText([/RAD.*80,000/, /RIN.*60,000/])
+  expect(state.pageErrors).toEqual([])
+})
+
+test('PO value can be listed by supplier and by service', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 1100 })
+  const state = await open(page)
+  await ready(page)
+  const kinds = page.getByRole('group', { name: 'Show PO value by' }), names = page.locator('.proc-kpi-projects li')
+  const requests = state.dashboard.length
+
+  await kinds.getByRole('button', { name: 'Service' }).click()
+  const service = page.getByRole('region', { name: 'PO value by service' })
+  await expect(names).toHaveText([/Annual renewal.*120,000/, /Laser scan.*80,000/, /No product or service recorded.*60,000/])
+  await expect(service.getByRole('listitem').getByRole('button')).toHaveCount(0)
+  await axe(page, '.proc-overview-workspace')
+  await page.screenshot({ path: info.outputPath('by-service.png'), fullPage: true })
+  await service.getByRole('button', { name: 'Showing: All services' }).click()
+  await page.getByRole('checkbox', { name: 'Laser scan' }).check()
+  await page.keyboard.press('Escape')
+  await expect(names).toHaveText([/Laser scan/])
+  await expect(service).toContainText('showing 1 of 3 services')
+
+  // Each list keeps its own choice, and the period applies to all three.
+  await service.getByLabel('Show values for').selectOption('year')
+  await kinds.getByRole('button', { name: 'Supplier' }).click()
+  const supplier = page.getByRole('region', { name: 'PO value by supplier' })
+  await expect(names).toHaveText([/Alpha.*200,000/, /Beta.*60,000/])
+  await expect(supplier).toContainText('Year 2026')
+  await page.screenshot({ path: info.outputPath('by-supplier.png'), fullPage: true })
+  expect(state.dashboard.length).toBe(requests)
+
+  // A supplier filters the page, as a project does.
+  await supplier.getByRole('button', { name: 'Filter by supplier Beta Trading' }).click()
+  await expect(spent(page)).toHaveText('AED 60,000')
+  await expect(page.getByRole('button', { name: 'Supplier: Beta Trading. Remove filter' })).toBeVisible()
+  await kinds.getByRole('button', { name: 'Service' }).click()
+  await expect(names).toHaveText([/No product or service recorded/])
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await noSideways(page)).toBeTruthy()
   expect(state.pageErrors).toEqual([])
 })
 
@@ -282,11 +311,10 @@ test('the management overview follows the department sample', async ({ page }) =
   await expect(page.getByRole('heading', { name: 'Procurement Intelligence' })).toBeVisible()
   const region = name => page.getByRole('region', { name, exact: true })
   for (const text of ['AED 260,000', 'AED 50,000', '20%', '2 of 3 POs can be compared with a budget']) await expect(region('Key figures')).toContainText(text)
-  // Compliance is part of PO Overview, and shows once.
-  await expect(region('PO Overview').getByRole('region', { name: 'PR to PO compliance' })).toContainText('Below target')
-  await expect(region('PR to PO compliance')).toHaveCount(1)
-  await expect(region('PR to PO compliance')).toContainText('50%')
-  await expect(region('PR to PO compliance')).toContainText('1 of 2 POs within target')
+  // Taken off the page at the department's request.
+  const main = page.locator('.proc-overview-workspace')
+  for (const text of ['POs issued', 'PO compliance', 'PO acknowledgement', 'Receipt coverage']) await expect(main.getByText(text)).toHaveCount(0)
+  await expect(region('Procurement controls')).toContainText('Supplier master completeness')
   for (const name of ['Alerts', 'Recommended reports', 'Actions']) await expect(region(name)).toHaveCount(0)
 
   const names = region('Purchase order table').getByRole('rowheader')
@@ -313,6 +341,7 @@ test('a person without register access sees figures but no way into the records'
   await open(page, { access: { requisitions: false, orders: false, receipts: false, suppliers: false, invoices: false } })
   await expect(spent(page)).toHaveText('AED 260,000', { timeout: 120000 })
   await expect(supplierList(page)).toHaveCount(0)
+  await expect(page.getByRole('group', { name: 'Show PO value by' })).toHaveCount(0)
   const main = page.locator('.proc-overview-workspace')
   await expect(main.getByRole('link', { name: 'Open in register' })).toHaveCount(0)
   await expect(main.getByRole('button', { name: /Review/ })).toHaveCount(0)
