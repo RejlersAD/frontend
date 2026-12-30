@@ -18,10 +18,16 @@
 .sok-placeholder p { margin: 0; }
 .sok-viewer .sales-proposal-pdf-viewer { display: block; height: auto; min-height: 0; }
 .sok-viewer .sppdf-navigation, .sok-viewer .sppdf-page-caption { display: none; }
+/* The slide box has one fixed 16:9 height, loading or drawn, and the status floats over it.
+   A height that changed while drawing toggled the side panel's scrollbar, which changed the
+   width and started another redraw: the "Rendering PDF page…" blinking loop. */
 .sok-viewer .sppdf-stage {
   height: auto; min-height: 0; padding: 0; overflow: hidden; scrollbar-gutter: auto;
+  aspect-ratio: 16 / 9; display: grid; place-content: center;
 }
-.sok-viewer .sppdf-stage:has(.sppdf-loading) { aspect-ratio: 16 / 9; }
+.sok-viewer .sppdf-loading {
+  position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0;
+}
 .sok-viewer .sppdf-paper { box-shadow: none; }
 .sok-pager { justify-content: center; padding: 5px; border-top: 1px solid #dce3ee; }
 .sok-pager span { min-width: 88px; text-align: center; font-variant-numeric: tabular-nums; }
