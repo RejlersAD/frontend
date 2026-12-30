@@ -1,5 +1,5 @@
 // RADAI Intelligence chat: files people can attach, and files an answer can be downloaded as.
-export const CHAT_FILE_LIMIT_MB = 12
+export const CHAT_FILE_LIMIT_MB = 32
 export const CHAT_FILE_TYPES = ['pdf', 'docx', 'xlsx', 'xlsm', 'pptx', 'csv', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']
 export const CHAT_FILE_ACCEPT = CHAT_FILE_TYPES.map(type => `.${type}`).join(',')
 export const CHAT_FILE_MAX = 10  // files the server reads for one question
@@ -14,7 +14,7 @@ export const isImageFile = name => IMAGES.includes(extension(name))
 export function chatFileProblem(file) {
   const type = extension(file.name)
   if (SAVE_AS[type]) return `${file.name}: old format. Open it, choose File > Save As > ${SAVE_AS[type]}, then attach that file.`
-  if (!CHAT_FILE_TYPES.includes(type)) return `${file.name}: this type can't be read. Use PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV or text.`
+  if (!CHAT_FILE_TYPES.includes(type)) return `${file.name}: this type can't be read. Use PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV, text or a picture (PNG, JPG).`
   if (!file.size) return `${file.name}: the file is empty.`
   if (file.size > CHAT_FILE_LIMIT_MB * 1024 * 1024) return `${file.name}: larger than ${CHAT_FILE_LIMIT_MB} MB.`
   return ''

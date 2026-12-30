@@ -94,7 +94,7 @@ export const sendAIMessage = (id, conversationId, question, requestId, provider,
 // the server writes {"type":"delta","text"} lines, then one "done" (the usual payload) or "error" line.
 // Sign-in problems (401/403) are re-sent through sendAIMessage so the usual refresh and sign-out handling
 // applies; the request ID makes that safe. Resolves with the same payload as sendAIMessage.
-export const streamAIMessage = async (id, conversationId, question, requestId, provider, model, attachmentIds = [], webSearch = false, skillId = null, { onDelta, signal } = {}) => {
+export const streamAIMessage = async (id, conversationId, question, requestId, provider, model, attachmentIds = [], webSearch = false, skillId = null, { onDelta, onWait, signal } = {}) => {
   const body = { question, request_id: requestId, provider, model, attachment_ids: attachmentIds, stream: true, ...(webSearch ? { web_search: true } : {}), ...(skillId ? { skill_id: skillId } : {}) }
   const token = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN)
   const fallback = () => sendAIMessage(id, conversationId, question, requestId, provider, model, attachmentIds, webSearch, skillId)
@@ -120,6 +120,7 @@ export const streamAIMessage = async (id, conversationId, question, requestId, p
       if (!line.trim()) continue
       const event = JSON.parse(line)
       if (event.type === 'delta') onDelta?.(event.text)
+      else if (event.type === 'wait') onWait?.()  // still thinking; the connection is alive
       else if (event.type === 'done') return event
       else if (event.type === 'error') throw fail(event.status || 502, { detail: event.detail })
     }

@@ -354,7 +354,7 @@ export default function RadaiAIWorkspace({ project, onStartChat, onProjectUpdate
             className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-8 text-center transition-colors ${dragging ? 'border-[var(--rd-primary)] bg-[var(--rd-primary-soft)]' : 'border-[var(--rd-border)] bg-[var(--rd-surface)]'}`}>
             <UploadCloud size={28} className="text-[var(--rd-primary)]" />
             <p className="mt-2 text-sm font-medium">Drop files here, or <button type="button" className="text-[var(--rd-primary)] underline" onClick={() => fileInput.current?.click()} disabled={busy}>browse</button></p>
-            <p className={`mt-1 text-xs ${muted}`}>PDF, DOCX, XLSX, PPTX, CSV, TXT · 12 MB each · Scanned PDFs without text need review</p>
+            <p className={`mt-1 text-xs ${muted}`}>PDF, DOCX, XLSX, PPTX, CSV, TXT · 32 MB each · Scanned PDFs without text need review</p>
             <label htmlFor="ai-project-file" className="sr-only">Upload knowledge</label>
             <input ref={fileInput} id="ai-project-file" type="file" multiple accept={ACCEPT} className="sr-only" onChange={event => uploadFiles(event.target.files)} disabled={busy} />
             {busy && <p className="mt-2 text-xs" role="status">Uploading and reading files…</p>}

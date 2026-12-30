@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, Copy, Cpu, FileSearch, Shuffle } from "lucide-react";
+import { AlertTriangle, BookOpenCheck, Calculator, Check, Copy, Cpu, Eye, FileSearch, Shuffle } from "lucide-react";
 
 // The Rejlers triangle mark, drawn in the current text colour so it follows light and dark themes.
 export function RejlersMark({ size = 18, className = "" }) {
@@ -57,6 +57,8 @@ export function AnswerMeta({ message }) {
   const documents = sources.length - web;
   const evidence = [documents && `${documents} document source${documents === 1 ? "" : "s"}`, web && `${web} web source${web === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
   const skipped = message.token_usage?.fallback_from || [];
+  const coverage = sources.find((source) => source.coverage)?.coverage;
+  const partial = coverage && (coverage.partial || coverage.selected_pages < coverage.total_pages);
   const switched = skipped.length
     ? skipped.map((row) => `${PROVIDER_NAMES[row.provider] || row.provider} (${row.model}): ${FALLBACK_REASONS[row.reason] || FALLBACK_REASONS.unavailable}`).join("\n")
     : "";
@@ -69,6 +71,18 @@ export function AnswerMeta({ message }) {
           Switched from {skipped[0].model || PROVIDER_NAMES[skipped[0].provider] || skipped[0].provider}
           <span className="sr-only">. {switched}</span>
         </span>
+      )}
+      {message.token_usage?.mode === "estimate" && (
+        <span title={`RADAI used its man-hour estimate method: every discipline asked for, judgement-based hours, assumptions and client questions.${message.token_usage.estimate_model ? ` It used ${message.token_usage.estimate_model} instead of the low-cost default model.` : ""}`}><Calculator size={12} aria-hidden="true" />Estimate</span>
+      )}
+      {coverage && (
+        <span className={partial ? "radai-ai-meta-fallback" : ""} title={partial ? "Only part of the source files was given to the model. Ask about one file or section for full coverage." : "All extracted text of the attached files, or of the project files read for this estimate, was given to the model."}>
+          {partial ? <AlertTriangle size={12} aria-hidden="true" /> : <BookOpenCheck size={12} aria-hidden="true" />}
+          {partial ? `Read ${coverage.selected_pages} of ${coverage.total_pages} pages` : "Files read in full"}
+        </span>
+      )}
+      {sources.some((source) => source.viewed) && (
+        <span title={`Claude saw the original pages: text, symbols, diagrams and scans.${sources.some((source) => source.enlarged) ? " Drawing sheets were also given enlarged." : ""} It can still misread small or unclear symbols, so check important items.${message.token_usage?.files_model ? ` RADAI used ${message.token_usage.files_model} instead of the low-cost default model.` : ""}`}><Eye size={12} aria-hidden="true" />Pages and drawings seen</span>
       )}
       <span title="Evidence supplied with the question"><FileSearch size={12} aria-hidden="true" />{evidence || "General knowledge"}</span>
     </div>
@@ -94,7 +108,7 @@ AnswerMeta.propTypes = {
   message: PropTypes.shape({
     model: PropTypes.string,
     sources: PropTypes.array,
-    token_usage: PropTypes.shape({ fallback_from: PropTypes.array, provider_model: PropTypes.string }),
+    token_usage: PropTypes.shape({ fallback_from: PropTypes.array, provider_model: PropTypes.string, mode: PropTypes.string, estimate_model: PropTypes.string, files_model: PropTypes.string }),
   }).isRequired,
 };
 

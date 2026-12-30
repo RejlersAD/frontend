@@ -689,6 +689,7 @@ export default function RadaiAIProjectPage() {
       waitForText();
       const result = await streamAIMessage(project?.id, id, question, requestId, selectedProvider, selectedModel, attachmentIds, webSearch && webStatus.allowed, activeSkill?.id, {
         signal: controller.signal,
+        onWait: waitForText,
         onDelta: (text) => {
           waitForText();
           setPending((current) => current && { ...current, text: current.text + text });
@@ -1559,7 +1560,7 @@ export default function RadaiAIProjectPage() {
                         <span className="text-xs truncate max-w-[140px]">
                           {att.name}
                         </span>
-                        {isImageFile(att.name) && <span className="text-[11px] text-[var(--rd-text-muted)]" title="RADAI can't read pictures in chat yet. Attach the PDF, Word or Excel original instead.">picture, not read</span>}
+                        {isImageFile(att.name) && <span className="text-[11px] text-[var(--rd-text-muted)]" title="Claude reads pictures and scans. Other AI models read text only.">picture, read by Claude</span>}
                         {att.truncated && <span className="text-[11px] text-[var(--rd-text-muted)]" title="This file is very long: RADAI reads the first part only.">partly read</span>}
                         <button
                           type="button"
@@ -1740,7 +1741,7 @@ export default function RadaiAIProjectPage() {
                     blocked={blockedModels}
                     value={selectedModel}
                     onChange={setSelectedModel}
-                    title={modelScope === "general" ? (models[0]?.provider === "free" ? "General chat uses free AI sources first (Gemini free tier, Groq, OpenRouter, local models) and paid Gemini Flash only if they're all used up. Choose another platform and model for this chat if you need one." : "General chat starts on Gemini Flash, the low-cost model. Choose another platform and model for this chat if you need one.") : undefined}
+                    title={modelScope === "general" ? (models[0]?.provider === "free" ? "General chat uses free AI sources first (Gemini free tier, Groq, OpenRouter, local models) and paid Gemini Flash only if they're all used up. Choose another platform and model for this chat if you need one." : "General chat starts on Gemini Flash, the low-cost model. Questions about attached files use Claude Opus 5.5 when it is available. Choose another platform and model for this chat if you need one.") : undefined}
                     className="min-w-0 shrink rounded-lg border border-[var(--rd-border-soft)] bg-[var(--rd-surface)] px-2 py-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--rd-accent)]"
                   />
                   <button

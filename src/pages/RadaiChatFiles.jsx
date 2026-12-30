@@ -109,7 +109,7 @@ export function useFileDrop(enabled, onFiles) {
 export function DropOverlay() {
   return (
     <div className="radai-ai-drop" role="status">
-      <div><FileUp size={30} aria-hidden="true" /><strong>Drop files to attach them</strong><span>Word, Excel, PowerPoint, PDF, CSV or text · up to 12 MB each</span></div>
+      <div><FileUp size={30} aria-hidden="true" /><strong>Drop files to attach them</strong><span>Word, Excel, PowerPoint, PDF, CSV, text or pictures · up to 32 MB each</span></div>
     </div>
   )
 }
