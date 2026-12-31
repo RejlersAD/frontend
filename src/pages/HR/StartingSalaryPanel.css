@@ -1,0 +1,15 @@
+.starting-salary { display: grid; gap: 10px; align-content: start; }
+.starting-salary h2 svg { width: 20px; height: 20px; }
+.starting-salary dl { display: grid; gap: 6px; font-size: 13px; }
+.starting-salary dl > div, .starting-salary-total { display: flex; justify-content: space-between; gap: 12px; }
+.starting-salary dd, .starting-salary-total strong { font-variant-numeric: tabular-nums; }
+.starting-salary-total { border-top: 1px solid var(--case-line); padding-top: 7px; font-size: 13px; font-weight: 700; }
+.starting-salary form { display: grid; gap: 10px; }
+.starting-salary label { display: block; font-size: 12px; margin-bottom: 4px; }
+.starting-salary input, .starting-salary select { width: 100%; min-height: 36px; padding: 6px 9px; border: 1px solid var(--case-line); border-radius: 5px; background: var(--case-surface); color: var(--case-ink); }
+.starting-salary input[aria-invalid="true"] { border-color: #c81e3a; }
+.starting-salary-error { color: #b51b32; font-size: 12px; margin-top: 3px; }
+.starting-salary-missing { font-size: 13px; color: #985100; background: #fff5e2; border-radius: 6px; padding: 9px 11px; }
+.starting-salary footer { display: flex; justify-content: flex-end; gap: 8px; }
+.dark .starting-salary-error { color: #ff9daa; }
+.dark .starting-salary-missing { color: #ffd9a0; background: #3d2c10; }

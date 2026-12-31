@@ -237,3 +237,6 @@
 .dark .employee-create-workspace .employee-create-callout.is-ready { background: #153b31; color: #96e6c2; }
 .dark .employee-create-steps > button[aria-current] { border-color: #78afff; }
 .employee-create-candidate-error{color:#9f2635;margin-top:6px}
+.employee-create-salary { border: 1px solid var(--ec-line); border-radius: 8px; padding: 12px 16px 16px; min-width: 0; }
+.employee-create-salary legend { padding: 0 6px; font-weight: 700; font-size: 14px; }
+.employee-create-salary > .employee-create-hint { margin: 0 0 12px; }

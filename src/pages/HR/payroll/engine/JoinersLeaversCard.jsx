@@ -15,15 +15,19 @@ const STATE = {
   waiting: ['Waiting for a rebuild', OPEN],
   check: ['Check', OPEN],
   not_on_payroll: ['Not on payroll', OPEN],
+  not_on_draft: ['Not on this draft', OPEN],
   done: ['On payslip', DONE],
   by_hand: ['Entered by hand', DONE],
   left_out: ['Cancelled before', 'bg-slate-100 text-slate-600'],
 }
 const HELP = {
-  not_on_payroll: 'Add their salary in Employees, then rebuild this draft.',
+  not_on_payroll: 'Enter their salary in Onboarding or Employees, then rebuild this draft.',
+  not_on_draft: 'Added to payroll after this draft was built.',
   waiting: 'The amount is in Adjustments but not on the payslip yet.',
 }
-const canAdd = (row) => ['unsent', 'waiting', 'left_out'].includes(row.state) && !row.problem
+const MISSED = 'missed-pay'
+const idOf = (row) => `${row.kind}:${row.employee_no}`  // one person can have both kinds
+const canAdd = (row) => ['unsent', 'waiting', 'left_out', 'not_on_draft'].includes(row.state) && !row.problem
 
 export default function JoinersLeaversCard({ runId, version, onChanged }) {
   const [data, setData] = useState(null)
@@ -34,7 +38,7 @@ export default function JoinersLeaversCard({ runId, version, onChanged }) {
   const show = useCallback((next) => {
     setData(next)
     setSelected(new Set(next.can_send && !next.blocked_reason
-      ? next.rows.filter((row) => (row.state === 'unsent' && row.preselect) || row.state === 'waiting').map((row) => row.employee_no) : []))
+      ? next.rows.filter((row) => (row.state === 'unsent' && row.preselect) || row.state === 'waiting' || row.state === 'not_on_draft').map(idOf) : []))
   }, [])
 
   useEffect(() => {
@@ -55,7 +59,12 @@ export default function JoinersLeaversCard({ runId, version, onChanged }) {
   const add = async () => {
     setBusy(true); setError('')
     try {
-      show(await payrollEngineService.addJoinersLeavers(runId, [...selected]))
+      const chosen = data.rows.filter((row) => selected.has(idOf(row)) && row.state !== 'not_on_draft')
+      show(await payrollEngineService.addJoinersLeavers(runId, {
+        employee_nos: chosen.filter((row) => row.kind !== MISSED).map((row) => row.employee_no),
+        missed_pay_nos: chosen.filter((row) => row.kind === MISSED).map((row) => row.employee_no),
+        rebuild: true,
+      }))
       onChanged()
     } catch (e) { setError(payrollError(e)) } finally { setBusy(false) }
   }
@@ -82,16 +91,16 @@ export default function JoinersLeaversCard({ runId, version, onChanged }) {
             const [label, tone] = STATE[row.state] || STATE.check
             const amount = Number(row.amount)
             return (
-              <li key={row.employee_no} className="flex flex-wrap items-start gap-3 py-2.5">
-                {editable && <input type="checkbox" className="mt-1" aria-label={`Select ${row.employee_name}`} checked={selected.has(row.employee_no)}
-                  disabled={busy || !canAdd(row)} onChange={() => toggle(row.employee_no)} />}
+              <li key={idOf(row)} className="flex flex-wrap items-start gap-3 py-2.5">
+                {editable && <input type="checkbox" className="mt-1" aria-label={`Select ${row.employee_name}`} checked={selected.has(idOf(row))}
+                  disabled={busy || !canAdd(row)} onChange={() => toggle(idOf(row))} />}
                 <div className="min-w-0 flex-1 basis-60 text-sm">
                   <p className="font-medium text-slate-800">{row.employee_name} <span className="font-normal text-slate-500">#{row.employee_no}</span></p>
                   <p className="text-slate-600">{row.reason}</p>
                   {row.calculation && <p className="text-xs text-slate-500">{row.calculation}</p>}
                   {[HELP[row.state], ...row.notes].filter(Boolean).map((note) => <p key={note} className="text-xs text-amber-700">{note}</p>)}
                 </div>
-                {amount > 0 && <p className="text-sm font-medium tabular-nums text-slate-800">−{formatCurrency(amount)}</p>}
+                {amount > 0 && <p className="text-sm font-medium tabular-nums text-slate-800">{row.kind === MISSED ? '+' : '−'}{formatCurrency(amount)}</p>}
                 <span className={`whitespace-nowrap rounded-md px-2 py-1 text-xs font-medium ${tone}`}>{row.problem || label}</span>
               </li>
             )
@@ -100,7 +109,7 @@ export default function JoinersLeaversCard({ runId, version, onChanged }) {
       )}
       {editable && selectable && (
         <div className="mt-3 flex flex-wrap items-center justify-end gap-3">
-          <span className="text-xs text-slate-500">The deductions are added and this draft is rebuilt.</span>
+          <span className="text-xs text-slate-500">The amounts are added and this draft is rebuilt.</span>
           <button type="button" onClick={add} disabled={busy || selected.size === 0}
             className="rounded-md bg-indigo-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-40">
             {busy ? 'Adding…' : `Add ${selected.size} to payslips`}

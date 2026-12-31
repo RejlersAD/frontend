@@ -70,6 +70,14 @@ const payrollEngineService = {
   decideRosterCheck: (id, payload) =>
     unwrap(apiClient.post(`${BASE}/roster-check/${id}/`, payload, { suppressErrorToast: true })),
 
+  // Starting salary of a new joiner, entered in Onboarding. 403 means: do not show salaries at all.
+  getStartingSalaryForm: () =>
+    unwrap(apiClient.get(`${BASE}/starting-salary/`, { suppressErrorToast: true })),
+  getStartingSalary: (userId) =>
+    unwrap(apiClient.get(`${BASE}/starting-salary/${userId}/`, { suppressErrorToast: true })),
+  saveStartingSalary: (userId, payload) =>
+    unwrap(apiClient.post(`${BASE}/starting-salary/${userId}/`, payload, { suppressErrorToast: true })),
+
   // Increments, promotions, bonuses and pay history of one employee; `preview: true` only calculates
   getCompensation: (employeeId) =>
     unwrap(apiClient.get(`${BASE}/compensation/${employeeId}/`, { suppressErrorToast: true })),
@@ -162,8 +170,8 @@ const payrollEngineService = {
       { note, ...(joinersLeaversChecked ? { joiners_leavers_checked: true } : {}) }, { suppressErrorToast: true })),
   getJoinersLeavers: (id) =>
     unwrap(apiClient.get(`${BASE}/runs/${id}/joiners-leavers/`, { suppressErrorToast: true })),
-  addJoinersLeavers: (id, employeeNos) =>
-    unwrap(apiClient.post(`${BASE}/runs/${id}/joiners-leavers/`, { employee_nos: employeeNos }, { suppressErrorToast: true })),
+  addJoinersLeavers: (id, payload) =>
+    unwrap(apiClient.post(`${BASE}/runs/${id}/joiners-leavers/`, payload, { suppressErrorToast: true })),
 
   financeApproveRun: (id, note = '') =>
     unwrap(apiClient.post(`${BASE}/runs/${id}/finance-approve/`, { note })),

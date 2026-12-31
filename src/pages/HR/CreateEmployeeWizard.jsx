@@ -22,6 +22,15 @@ import {
   serializeEmployeeDraft,
   validateEmployeeStep,
 } from "./employeeCreationData";
+import payrollEngineService from "../../services/payrollEngine.service";
+import {
+  emptySalary,
+  formatMoney,
+  hasSalary,
+  SALARY_FIELDS,
+  salaryErrors,
+  salaryTotal,
+} from "./startingSalary";
 import "./CreateEmployeeWizard.css";
 
 const ENDPOINT = "/onboarding/onboarding";
@@ -106,6 +115,9 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
   ];
   const [step, setStep] = useState(initialDraft?.step || 0);
   const [errors, setErrors] = useState({});
+  // Kept apart from the form data, so a salary is never written to the saved draft in this browser.
+  const [salary, setSalary] = useState(emptySalary);
+  const [salaryForm, setSalaryForm] = useState(null);
   const [managers, setManagers] = useState([]);
   const [managerSearch, setManagerSearch] = useState("");
   const [managerState, setManagerState] = useState("loading");
@@ -150,6 +162,36 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
     Boolean(selectedManager);
   const fullName =
     `${data.first_name} ${data.surname}`.trim() || "New employee";
+
+  const showSalary =
+    Boolean(salaryForm?.can_edit) &&
+    data.branch === "RAD" &&
+    data.business_unit !== "EDC" &&
+    data.business_unit !== companyForBranch("RIN");
+  const updateSalary = (name, value) => {
+    setSalary((current) => ({ ...current, [name]: value }));
+    setErrors((current) => ({ ...current, [`salary_${name}`]: undefined }));
+    setSubmitError("");
+  };
+
+  useEffect(() => {
+    let active = true;
+    // Refused for anyone who cannot open Payroll: the salary section then stays hidden.
+    payrollEngineService
+      .getStartingSalaryForm()
+      .then((form) => {
+        if (!active) return;
+        setSalaryForm(form);
+        setSalary((current) => ({
+          ...current,
+          payment_mode: current.payment_mode || form.default_payment_mode,
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -310,6 +352,11 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
           ? "Wait for the reporting managers to load"
           : "Select an active reporting manager from the list";
     }
+    if (index >= 2 && showSalary) {
+      Object.entries(salaryErrors(salary)).forEach(([key, message]) => {
+        validation[`salary_${key}`] = message;
+      });
+    }
     return validation;
   };
   const focusError = (validation) => {
@@ -388,6 +435,8 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
       });
     if (photo) payload.append("photo", photo);
     if (candidateId) payload.append("candidate_id", String(candidateId));
+    if (showSalary && hasSalary(salary))
+      payload.append("starting_salary", JSON.stringify(salary));
     try {
       const response = await apiClient.post(
         `${ENDPOINT}/create_employee/`,
@@ -1083,6 +1132,64 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
                       readOnly
                       hint="Defaults to six calendar months from the start date. HR may select a custom period."
                     />
+                    {showSalary && (
+                      <fieldset
+                        className="employee-create-span employee-create-salary"
+                        aria-describedby="employee-salary-hint"
+                      >
+                        <legend>Starting salary (monthly)</legend>
+                        <p className="employee-create-hint" id="employee-salary-hint">
+                          Goes straight to Payroll, which starts paying from the
+                          joining date. You can also enter it later in the
+                          onboarding case. It is not kept in a saved draft.
+                        </p>
+                        <div className="employee-create-field-grid">
+                          {SALARY_FIELDS.map(([key, label]) => (
+                            <Field
+                              key={key}
+                              name={`salary_${key}`}
+                              label={`${label} (${salaryForm.currency})`}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={salary[key]}
+                              onChange={(event) =>
+                                updateSalary(key, event.target.value)
+                              }
+                              error={errors[`salary_${key}`]}
+                            />
+                          ))}
+                          <Field
+                            name="salary_payment_mode"
+                            label="Payment method"
+                            error={errors.salary_payment_mode}
+                          >
+                            <select
+                              id="employee-salary_payment_mode"
+                              name="salary_payment_mode"
+                              value={salary.payment_mode}
+                              onChange={(event) =>
+                                updateSalary("payment_mode", event.target.value)
+                              }
+                            >
+                              {salaryForm.payment_modes.map((mode) => (
+                                <option key={mode.code} value={mode.code}>
+                                  {mode.label}
+                                </option>
+                              ))}
+                            </select>
+                          </Field>
+                          <Field
+                            name="salary_total"
+                            label="Monthly total"
+                            value={formatMoney(
+                              salaryTotal(salary),
+                              salaryForm.currency,
+                            )}
+                            readOnly
+                          />
+                        </div>
+                      </fieldset>
+                    )}
                     <div className="employee-create-span">
                       <Field name="notes" label="Onboarding notes (optional)">
                         <textarea
@@ -1162,6 +1269,44 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
                         ["Notes", data.notes || "—"],
                       ],
                     },
+                    ...(showSalary
+                      ? [
+                          {
+                            title: "Starting salary",
+                            step: 2,
+                            rows: hasSalary(salary)
+                              ? [
+                                  ...SALARY_FIELDS.map(([key, label]) => [
+                                    label,
+                                    formatMoney(
+                                      String(salary[key]).replace(/,/g, ""),
+                                      salaryForm.currency,
+                                    ),
+                                  ]),
+                                  [
+                                    "Monthly total",
+                                    formatMoney(
+                                      salaryTotal(salary),
+                                      salaryForm.currency,
+                                    ),
+                                  ],
+                                  [
+                                    "Payment method",
+                                    salaryForm.payment_modes.find(
+                                      (mode) =>
+                                        mode.code === salary.payment_mode,
+                                    )?.label || "—",
+                                  ],
+                                ]
+                              : [
+                                  [
+                                    "Salary",
+                                    "Not entered. They are not paid until it is.",
+                                  ],
+                                ],
+                          },
+                        ]
+                      : []),
                   ].map((section, index) => (
                     <section
                       className="employee-create-review"
@@ -1172,7 +1317,7 @@ export default function CreateEmployeeWizard({ onCancel, onCreated, candidateId 
                         <button
                           type="button"
                           className="employee-create-link"
-                          onClick={() => goTo(index)}
+                          onClick={() => goTo(section.step ?? index)}
                         >
                           Edit {section.title.toLowerCase()}
                         </button>
