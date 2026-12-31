@@ -24,6 +24,7 @@ export const HR_STATUSES = {
   inactive:  { label: 'Inactive',   dot: 'bg-slate-400',   tone: 'bg-slate-100 text-slate-600 border-slate-200' },
   suspended: { label: 'Suspended',  dot: 'bg-red-500',     tone: 'bg-red-100 text-red-700 border-red-200' },
   pending:   { label: 'Pending',    dot: 'bg-amber-500',   tone: 'bg-amber-100 text-amber-700 border-amber-200' },
+  no_login:  { label: 'No login',   dot: 'bg-amber-500',   tone: 'bg-amber-100 text-amber-700 border-amber-200' },
   on_leave:  { label: 'On Leave',   dot: 'bg-blue-500',    tone: 'bg-blue-100 text-blue-700 border-blue-200' },
 }
 
@@ -150,7 +151,7 @@ export const HR_KPIS = [
     accent: 'from-emerald-500 to-teal-600',
     calmTone: 'border-emerald-200 bg-gradient-to-br from-white to-emerald-50/70 text-emerald-800 dark:border-emerald-900 dark:from-slate-900 dark:to-emerald-950/20 dark:text-emerald-300',
     icon: 'CheckBadgeIcon',
-    match: e => e.status === 'active',
+    match: e => e.status === 'active' || e.no_login === true,
     sub: 'Currently working',
   },
   {
@@ -1149,12 +1150,26 @@ export const normalizeEmployee = (raw) => {
   }
   return {
     ...raw,
+    // Same rule as the Users page: a login that is switched off is not an active one.
+    ...(raw.status === 'active' && user.is_active === false ? { status: 'inactive' } : {}),
     user,
     roles,
     modules: Array.isArray(raw.modules) ? raw.modules : [],
     engineer_profile: raw.engineer_profile || {},
   }
 }
+
+// Current staff on payroll who have no RADAI login. The Employees page lists logins,
+// so without these rows it leaves out people the Payroll page counts.
+export const employeesWithoutLogin = (summary) =>
+  (Array.isArray(summary?.results) ? summary.results : [])
+    .filter(row => !row.user_id && row.on_payroll && ['active', 'probation', 'notice_period'].includes(row.employment_status))
+    .map(row => normalizeEmployee({
+      id: `no-login-${row.id}`, canonical_employee: row.id, no_login: true, status: 'no_login', is_active: false,
+      first_name: row.first_name, last_name: row.last_name, full_name: row.full_name, email: row.email || '',
+      employee_id: row.employee_number, department: row.department, job_title: row.designation,
+      employment_status: row.employment_status, join_date: row.join_date, exit_date: row.exit_date, created_at: row.created_at,
+    }))
 
 export default {
   HR_STATUSES,

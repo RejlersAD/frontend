@@ -27,6 +27,15 @@ import MultiRoleModal from '../components/MultiRoleModal';
 import SimpleCreateUserForm from '../components/UserCreation/SimpleCreateUserForm';
 import EditUserModal from '../components/UserManagement/EditUserModal';
 
+// The server gives its reason as detail, error or message.
+const accountActionError = (error, fallback) => {
+  const data = error.response?.data;
+  const reason = data?.detail || data?.error || data?.message;
+  if (reason) return `${fallback}: ${reason}`;
+  if (error.response?.status >= 500) return `${fallback}: the server had a problem. Nothing was changed.`;
+  return error.response ? fallback : `${fallback}: no answer from the server. Refresh the list to check.`;
+};
+
 // ── Soft-coded copy for the Reset Password confirmation modal ──────────────
 // All visible strings and the default password come from one place — easy to change.
 const RESET_MODAL_COPY = {
@@ -851,8 +860,9 @@ const UserManagement = () => {
       setNotification({
         show: true,
         type: 'error',
-        message: error.response?.data?.message || `Failed to ${action} user`
+        message: accountActionError(error, `Failed to ${action} user`)
       });
+      await dispatch(fetchUsers());
     } finally {
       setActionLoading({ [`status_${userId}`]: false });
     }
@@ -883,8 +893,9 @@ const UserManagement = () => {
       setNotification({
         show: true,
         type: 'error',
-        message: error.response?.data?.message || 'Failed to delete user'
+        message: accountActionError(error, 'Failed to delete user')
       });
+      await dispatch(fetchUsers());
     } finally {
       setActionLoading({ [`delete_${userId}`]: false });
     }

@@ -24,6 +24,7 @@ import { useSelector } from "react-redux";
 import * as HeroIcons from "@heroicons/react/24/outline";
 import { BsMicrosoftTeams } from "react-icons/bs";
 import rbacService from "../../services/rbac.service";
+import hrCoreService from "../../services/hrCore.service";
 import useOrganizationCatalog from "../../hooks/useOrganizationCatalog";
 import { organizationDepartmentOptions, organizationRoleLabels } from "../../utils/organizationCatalog";
 import analyticsService from "../../services/analyticsService";
@@ -92,6 +93,7 @@ import {
   matchDiscipline,
   getStatusMeta,
   normalizeEmployee,
+  employeesWithoutLogin,
 } from "../../config/hrEmployees.config";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -5019,6 +5021,10 @@ export default function HREmployees() {
   }, [authCurrentUser, rbacCurrentUser]);
 
   const openEmp = useCallback((emp, tab = null, startEditing = false) => {
+    if (emp?.no_login) {
+      setSearchNotice({ kind: "info", text: `${fullName(emp)} has no RADAI login, so there is no profile to open. Their pay details are on the Payroll page.` });
+      return;
+    }
     setSelectedTab(tab);
     setSelectedEdit(startEditing);
     setSelectedEmp(emp);
@@ -5032,11 +5038,17 @@ export default function HREmployees() {
     setLoading(true);
     setError(null);
     try {
-      const resp = await rbacService.getUsers({
-        page_size: HR_DATA_FETCH_PAGE_SIZE,
-      });
+      const [resp, summary] = await Promise.all([
+        rbacService.getUsers({ page_size: HR_DATA_FETCH_PAGE_SIZE }),
+        hrCoreService.getWorkforceSummary().catch((err) => {
+          console.error("[HR] Failed to load staff without a login:", err);
+          return null;
+        }),
+      ]);
       const list = extractUserList(resp).map(normalizeEmployee);
-      setEmployees(list);
+      setEmployees([...list, ...employeesWithoutLogin(summary)]);
+      if (!summary)
+        setSearchNotice({ kind: "warn", text: "Staff on payroll without a login could not be loaded, so they are missing from this list." });
     } catch (err) {
       console.error("[HR] Failed to load employees:", err);
       setError(err?.message || "Network error");
@@ -5085,6 +5097,10 @@ export default function HREmployees() {
         return;
       }
       if (action !== "deactivate") return;
+      if (emp?.no_login) {
+        openEmp(emp);
+        return;
+      }
       // Resignation / termination dialog: aligned with offboarding (see onboarding/separation.py).
       setSeparationTarget(emp);
     },

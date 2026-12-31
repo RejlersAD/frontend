@@ -42,7 +42,7 @@ export default function EmployeeDirectoryWorkspace({ employees, filteredEmployee
   const selectedEmployee = employee && rich?.id === employee.id ? { ...employee, ...rich } : employee
   useEffect(() => {
     setRich(null); setDetailError(''); setCopyMessage('')
-    if (!employee?.id || !panelOpen) return
+    if (!employee?.id || !panelOpen || employee.no_login) return
     let current = true
     setDetailLoading(true)
     rbacService.getUserById(employee.id).then(response => {
