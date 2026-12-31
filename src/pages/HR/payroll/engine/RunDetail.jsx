@@ -14,6 +14,7 @@ import BulkDeductionModal from './BulkDeductionModal'
 import PayrollApprovalDialog from './PayrollApprovalDialog'
 import ComparisonPanel from './ComparisonPanel'
 import ExternalUploadPanel from './ExternalUploadPanel'
+import JoinersLeaversCard from './JoinersLeaversCard'
 import './payrollTable.css'
 import { payrollApprovalTransitions } from '../../../../utils/approvalCapabilities'
 
@@ -164,11 +165,22 @@ export default function RunDetail({ runId, onBack, canvasModeKey }) {
       setError('This approval is no longer available to you at the current stage.')
       return
     }
+    let failure = ''
     try {
-      await payrollEngineService[approvalAction.fn](run.id, note)
+      try {
+        await payrollEngineService[approvalAction.fn](run.id, note)
+      } catch (e) {
+        const refusal = e?.response?.data
+        if (refusal?.code !== 'joiners_leavers') throw e
+        setApprovalAction(null) // the question must not open behind the approval window
+        if (!(await radaiConfirm(`${refusal.error}\n\nApprove anyway?`))) return
+        await payrollEngineService[approvalAction.fn](run.id, note, { joinersLeaversChecked: true })
+          .catch((again) => { failure = payrollError(again) })
+      }
       setApprovalAction(null)
     } finally {
       await load()
+      if (failure) setError(failure)
     }
   }
 
@@ -452,6 +464,10 @@ export default function RunDetail({ runId, onBack, canvasModeKey }) {
             ))}
           </div>
         </div>
+      )}
+
+      {[WORKFLOW_STATUS.DRAFT, WORKFLOW_STATUS.HR_APPROVED].includes(run.status) && (
+        <JoinersLeaversCard runId={run.id} version={`${run.status}-${run.generated_at}`} onChanged={load} />
       )}
 
       {/* External File Import — collapsible, shown right after KPI tiles */}

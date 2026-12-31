@@ -156,8 +156,14 @@ const payrollEngineService = {
       `${BASE}/runs/${id}/refresh-hours-from-timesheet/${force ? '?force=true' : ''}`,
     )),
 
-  hrApproveRun: (id, note = '') =>
-    unwrap(apiClient.post(`${BASE}/runs/${id}/hr-approve/`, { note })),
+  // `joinersLeaversChecked` confirms the server's warning about people who join or leave
+  hrApproveRun: (id, note = '', { joinersLeaversChecked = false } = {}) =>
+    unwrap(apiClient.post(`${BASE}/runs/${id}/hr-approve/`,
+      { note, ...(joinersLeaversChecked ? { joiners_leavers_checked: true } : {}) }, { suppressErrorToast: true })),
+  getJoinersLeavers: (id) =>
+    unwrap(apiClient.get(`${BASE}/runs/${id}/joiners-leavers/`, { suppressErrorToast: true })),
+  addJoinersLeavers: (id, employeeNos) =>
+    unwrap(apiClient.post(`${BASE}/runs/${id}/joiners-leavers/`, { employee_nos: employeeNos }, { suppressErrorToast: true })),
 
   financeApproveRun: (id, note = '') =>
     unwrap(apiClient.post(`${BASE}/runs/${id}/finance-approve/`, { note })),
